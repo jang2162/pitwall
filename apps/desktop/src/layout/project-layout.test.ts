@@ -3,6 +3,8 @@ import { createDockview, type DockviewApi } from "dockview-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EDITOR_PANEL, openTab } from "../editor/editor-tabs";
+import { dragTabOnto } from "../test-support/dock-drag";
+import { DOCK_DRAG } from "./dock-drag";
 import { EDITOR_AREA_GROUP, isEditorGroup, isSlotPanel, newEditorGroup } from "./dock-groups";
 import {
   acceptsDrop,
@@ -47,6 +49,7 @@ function dockview(): DockviewApi {
   const element = document.createElement("div");
   document.body.append(element);
   const api = createDockview(element, {
+    ...DOCK_DRAG,
     createComponent: () => ({ element: document.createElement("div"), init: () => {} }),
     createTabComponent: () => ({ element: document.createElement("div"), init: () => {} }),
   });
@@ -1025,33 +1028,6 @@ describe("moving a tool window", () => {
     watched.dispose();
   });
 });
-
-/**
- * dockview 의 HTML5 끌기를 흘린다: `panelId` 의 탭에서 끌기를 시작해 `target`(그룹이면 그 내용, 요소면 그 요소) 위로 끌고 놓는다. happy-dom 은 요소
- * 크기가 0 이라 dockview 가 놓을 자리를 셈하지 않으므로 내용 요소에 크기를 준다. 놓을 자리 표시가 떴는지(`overlay`)를 돌려준다.
- */
-function dragTabOnto(
-  panelId: string,
-  target: { element: HTMLElement } | HTMLElement,
-  { x = 100, y = 300 }: { x?: number; y?: number } = {},
-) {
-  const tab = document.querySelector<HTMLElement>(`.dv-tab[data-tab-panel-id="${panelId}"]`)!;
-  const content =
-    "element" in target
-      ? target.element.querySelector<HTMLElement>(".dv-content-container")!
-      : (target as HTMLElement);
-  Object.defineProperty(content, "offsetWidth", { configurable: true, get: () => 260 });
-  Object.defineProperty(content, "offsetHeight", { configurable: true, get: () => 600 });
-  const transfer = new DataTransfer();
-  const at = { bubbles: true, cancelable: true, dataTransfer: transfer, clientX: x, clientY: y };
-  tab.dispatchEvent(new DragEvent("dragstart", at));
-  content.dispatchEvent(new DragEvent("dragenter", at));
-  content.dispatchEvent(new DragEvent("dragover", at));
-  const overlay = content.querySelector(".dv-drop-target-dropzone") !== null;
-  content.dispatchEvent(new DragEvent("drop", at));
-  tab.dispatchEvent(new DragEvent("dragend", at));
-  return { overlay };
-}
 
 describe("dockview drags into a dock", () => {
   it("refuses drops into a dock, collapsed or not", () => {

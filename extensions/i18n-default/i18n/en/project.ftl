@@ -46,6 +46,11 @@ tool-window-header-place-right-bottom = Right Bottom
 tool-window-header-place-bottom = Bottom
 tool-window-header-place-centre = Centre
 tool-window-header-place-floating = Floating window
+# Follows the pointer while a whole tab group is dragged. $count: number of tabs in the group
+dragged-tabs = { $count ->
+    [one] { $count } tab
+   *[other] { $count } tabs
+}
 # $name: tool window name (tool-window-*)
 tool-window-placeholder = { $name } tool window
 

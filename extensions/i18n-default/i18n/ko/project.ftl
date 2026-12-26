@@ -46,6 +46,8 @@ tool-window-header-place-right-bottom = 오른쪽 아래
 tool-window-header-place-bottom = 하단
 tool-window-header-place-centre = 가운데
 tool-window-header-place-floating = 떠 있는 창
+# 탭 그룹을 통째로 끌 때 포인터를 따라다닌다. $count: 그룹의 탭 수
+dragged-tabs = 탭 { $count }개
 # $name: 툴 윈도우 이름(tool-window-*)
 tool-window-placeholder = { $name } 툴 윈도우
 

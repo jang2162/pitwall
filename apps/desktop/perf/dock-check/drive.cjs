@@ -250,6 +250,159 @@ const SCENES = {
       await t.drag(again, { x: again.x + 40, y: again.y + 160 }, { shift: true });
     }
   },
+  "reorder tabs and drop into another strip": async (t) => {
+    await t.call(openTwo);
+    for (const p of ["c", "d"])
+      await t.call((path) => window.dock.openTab(window.dock.api, { path }), `/p/${p}`);
+    const order = async () => (await t.look()).editors;
+    t.expect("opened", await order(), [["a"], ["b", "c", "d"]]);
+    const side = async (title, dx) => {
+      const { tab } = await t.spots(title);
+      return { x: tab.x + dx, y: tab.y };
+    };
+    await t.drag((await t.spots("b")).tab, await side("d", 6));
+    t.expect("b after d", await order(), [["a"], ["c", "d", "b"]]);
+    await t.drag((await t.spots("b")).tab, await side("c", -6));
+    t.expect("b before c", await order(), [["a"], ["b", "c", "d"]]);
+    await t.drag((await t.spots("a")).tab, await side("c", -6));
+    t.expect("a between b and c, its empty group closes", await order(), [["b", "a", "c", "d"]]);
+    await t.keeps("after the moves");
+  },
+  "split to each side and show where": async (t) => {
+    await t.call(openTwo);
+    await t.drag((await t.spots("a")).tab, (await t.spots("b")).content);
+    const { content } = await t.spots("a");
+    const edges = {
+      left: { x: 270, y: content.y },
+      right: { x: 1010, y: content.y },
+      top: { x: content.x, y: 45 },
+      bottom: { x: content.x, y: 590 },
+    };
+    for (const [name, to] of Object.entries(edges)) {
+      const { tab } = await t.spots("a");
+      await t.page.mouse.move(tab.x, tab.y);
+      await t.page.mouse.down();
+      await t.page.mouse.move(to.x, to.y, { steps: 10 });
+      const shown = await t.page.evaluate(() => {
+        const el = document.querySelector(".dv-drop-target-selection");
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { w: r.width, h: r.height, color: getComputedStyle(el).backgroundColor };
+      });
+      t.expect(`${name}: half of the group is marked`, shown && shown.w * shown.h > 0, true);
+      t.expect(
+        `${name}: in a colour`,
+        /^(transparent|rgba\(0, 0, 0, 0\))$/.test(shown?.color),
+        false,
+      );
+      if (process.env.SHOTS)
+        await t.page.screenshot({ path: `${process.env.SHOTS}/split-${name}.png` });
+      await t.page.mouse.up();
+      const now = await t.keeps(`split ${name}`);
+      t.expect(`${name}: two groups`, now.editors.length, 2);
+      const [a, b] = ["a", "b"].map(
+        (x) => now.editorBoxes[now.editors.findIndex((g) => g[0] === x)],
+      );
+      const placed = { left: a.x < b.x, right: a.x > b.x, top: a.y < b.y, bottom: a.y > b.y };
+      t.expect(`${name}: on that side`, placed[name], true);
+      await t.drag((await t.spots("a")).tab, (await t.spots("b")).content);
+      t.expect(`${name}: one group again`, (await t.keeps("joined")).editors.length, 1);
+    }
+  },
+  "give up a drag": async (t) => {
+    await t.call(openTwo);
+    const { mouse, keyboard } = t.page;
+    const clean = async (what) => {
+      const now = await t.keeps(what);
+      t.expect(`${what}: nothing moved`, now.editors, [["a"], ["b"]]);
+      const left = await t.page.evaluate(
+        () => document.querySelectorAll(".dv-drop-target-dropzone, .dv-tab-ghost-drag").length,
+      );
+      t.expect(`${what}: nothing is left on screen`, left, 0);
+    };
+    const start = async (button = "left") => {
+      const { tab } = await t.spots("a");
+      const { content } = await t.spots("b");
+      await mouse.move(tab.x, tab.y);
+      await mouse.down({ button });
+      await mouse.move(content.x, content.y, { steps: 6 });
+    };
+    await start();
+    await keyboard.press("Escape");
+    await mouse.move(700, 300);
+    await mouse.up();
+    await clean("Escape");
+    await start();
+    await mouse.move(-30, 300);
+    await mouse.up();
+    await clean("outside the window");
+    for (const button of ["right", "middle"]) {
+      await start(button);
+      await mouse.up({ button });
+      await clean(`${button} button`);
+    }
+    const { tab } = await t.spots("a");
+    await t.page.mouse.move(tab.x, tab.y);
+    await mouse.down();
+    await mouse.move(tab.x + 3, tab.y + 2);
+    await mouse.up();
+    await clean("a small slip");
+  },
+  "scroll an overflowing strip": async (t) => {
+    for (let i = 0; i < 30; i++)
+      await t.call((path) => window.dock.openTab(window.dock.api, { path }), `/p/file-${i}`);
+    const strip = () =>
+      t.page.evaluate(() => {
+        const group = window.dock.api.panels.find((p) => p.title === "file-0").group;
+        const el = window.dock.api.groups
+          .find((g) => g.id === group.id)
+          .element.querySelector(".dv-tabs-container");
+        const r = el.getBoundingClientRect();
+        return {
+          left: r.left,
+          right: r.right,
+          at: el.scrollLeft,
+          max: el.scrollWidth - el.clientWidth,
+        };
+      });
+    const before = await strip();
+    t.expect("the strip overflows", before.max > 0, true);
+    const { mouse } = t.page;
+    // 넘친 탭 목록의 단추가 마지막 탭을 조금 가린다 — 그 앞 탭을 잡는다. 왼쪽 끝에 대고 있으면 처음까지 굴러간다.
+    const { tab } = await t.spots("file-28");
+    await mouse.move(tab.x, tab.y);
+    await mouse.down();
+    await mouse.move(before.left + 8, tab.y, { steps: 10 });
+    await t.page.waitForFunction(
+      () => [...document.querySelectorAll(".dv-tabs-container")].every((el) => el.scrollLeft === 0),
+      null,
+      { timeout: 10000 },
+    );
+    await mouse.up();
+    const { editors } = await t.look();
+    t.expect("dropped among the first tabs", editors[0].indexOf("file-28") <= 1, true);
+  },
+  "move a floating window by its title bar": async (t) => {
+    await t.call(openTwo);
+    await t.call(() => window.dock.moveToolWindow(window.dock.api, "terminal", "floating"));
+    const bar = () =>
+      t.page.evaluate(() => {
+        const r = document.querySelector(".dv-floating-titlebar").getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      });
+    const from = await bar();
+    // 첫 사건에 문턱을 넘게 단번에 움직인다.
+    await t.page.mouse.move(from.x, from.y);
+    await t.page.mouse.down();
+    await t.page.mouse.move(from.x + 60, from.y + 40);
+    await t.page.mouse.move(from.x + 90, from.y + 60);
+    await t.page.mouse.up();
+    const to = await bar();
+    t.expect("the window follows", [to.x - from.x, to.y - from.y], [90, 60]);
+    t.expect("it still floats", (await t.keeps("moved")).floating, [["terminal"]]);
+    await t.drag(to, (await t.spots("b")).content, { shift: true });
+    t.expect("⇧ docks it", (await t.keeps("docked")).floating, []);
+  },
   // F6.
   "refuse the window edges and the cells": async (t) => {
     await t.call(openTwo);

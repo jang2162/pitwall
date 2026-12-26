@@ -16,11 +16,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   type DockviewApi,
-  DockviewReact,
   type DockviewReadyEvent,
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
-  themeLight,
 } from "dockview-react";
 import { FolderInput } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -49,6 +47,7 @@ import { useUnsavedPrompt } from "../editor/unsaved-dialog";
 import { watchFiles } from "../fs/file-watch";
 import { useKeymap, useRegisterActions, useRegistryVersion } from "../keymap/keymap-provider";
 import type { KeymapNative } from "../keymap/native";
+import { DockView } from "../layout/dock-view";
 import { useProjectStrings } from "../layout/strings";
 import { NotificationProvider, useNotify } from "../notifications/notifications";
 import { projectOpenInbox } from "../project-open";
@@ -347,9 +346,9 @@ function FileWindowBody({
     <EditorWorkspaceProvider workspace={workspace}>
       <PreviewHostProvider host={previewHost}>
         <div className="flex min-h-0 flex-1 flex-col">
-          <DockviewReact
+          <DockView
             className="min-h-0 min-w-0 flex-1"
-            theme={themeLight}
+            draggedTabs={strings.draggedTabs}
             components={COMPONENTS}
             tabComponents={TAB_COMPONENTS}
             onReady={onReady}

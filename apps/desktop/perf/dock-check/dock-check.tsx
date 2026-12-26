@@ -17,10 +17,8 @@ import "../bench.css";
 
 import {
   type DockviewApi,
-  DockviewReact,
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
-  themeLight,
 } from "dockview-react";
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,9 +26,15 @@ import { createRoot } from "react-dom/client";
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { EDITOR_PANEL, EDITOR_TAB_HEADER, openTab, splitRight } from "../../src/editor/editor-tabs";
 import { SLOT_COMPONENT } from "../../src/layout/dock-groups";
+import { DockView } from "../../src/layout/dock-view";
 import * as layout from "../../src/layout/project-layout";
 import { documentThemeApplier } from "../../src/theme/adapters";
 import { parseTheme } from "../../src/theme/tokens";
+
+// 앱의 웹뷰처럼 HTML5 끌기를 막는다 — Tauri 의 드래그 드롭 처리기가 가져가 페이지에 오지 않는다(src/layout/dock-drag.ts). 막지 않으면
+// 앱에서 움직이지 않는 끌기가 여기서는 통과한다.
+for (const type of ["dragenter", "dragover", "dragleave", "drop"])
+  window.addEventListener(type, (e) => e.stopImmediatePropagation(), true);
 
 documentThemeApplier(document.documentElement)(parseTheme(defaultTheme), "light");
 
@@ -69,10 +73,10 @@ function Page() {
   }, [api]);
   return (
     <div className="flex h-screen w-screen">
-      <DockviewReact
+      <DockView
         ref={root}
         className="min-w-0 flex-1"
-        theme={themeLight}
+        draggedTabs={(count) => `${count} tabs`}
         components={{ toolWindow: Content, [EDITOR_PANEL]: Content, [SLOT_COMPONENT]: Slot }}
         tabComponents={{ [EDITOR_TAB_HEADER]: Tab, [SLOT_COMPONENT]: SlotTab }}
         onReady={({ api: ready }) => {

@@ -14,11 +14,9 @@ import "dockview-react/dist/styles/dockview.css";
 import type { UiLogger } from "@pitwall/logger";
 import {
   type DockviewApi,
-  DockviewReact,
   type DockviewReadyEvent,
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
-  themeLight,
 } from "dockview-react";
 import {
   Bell,
@@ -227,6 +225,7 @@ import {
   mergeLeftOn,
   type ProjectState,
 } from "./project-state";
+import { DockView } from "./dock-view";
 import { useProjectStrings } from "./strings";
 import { type BarDrag, barDrag, startBarDrag, takeSuppressedClick } from "./tool-window-bar-drag";
 import { ToolWindowHeader } from "./tool-window-header";
@@ -631,6 +630,7 @@ export function ProjectDock({
 }) {
   const [api, setApi] = useState<DockviewApi>();
   const root = useRef<HTMLDivElement>(null);
+  const { draggedTabs } = useProjectStrings();
 
   const onReady = ({ api }: DockviewReadyEvent) => {
     console.info("[layout]", restoreLayout(api, storage));
@@ -666,10 +666,10 @@ export function ProjectDock({
 
   return (
     <EmptyAreaContext.Provider value={emptyArea}>
-      <DockviewReact
+      <DockView
         ref={root}
         className="min-w-0 flex-1"
-        theme={themeLight}
+        draggedTabs={draggedTabs}
         components={COMPONENTS}
         tabComponents={TAB_COMPONENTS}
         onReady={onReady}

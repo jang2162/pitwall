@@ -17,6 +17,7 @@ import {
 } from "./project-layout";
 import { ProjectDock } from "./project-window";
 import { projectStrings } from "./strings";
+import { dragTabOnto } from "../test-support/dock-drag";
 import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
@@ -183,28 +184,8 @@ it("moves tool windows into a preset without mounting their content again", asyn
 it("refuses a centre tab dragged into a dock", async () => {
   const api = await mount(memoryStorage());
   await act(async () => moveToolWindow(api, "git", "centre"));
-  const tab = document.querySelector<HTMLElement>('.dv-tab[data-tab-panel-id="git"]')!;
-  const content = edge(api).element.querySelector<HTMLElement>(".dv-content-container")!;
-  // happy-dom 은 요소 크기가 0 이라 dockview 가 놓을 자리를 셈하지 않는다.
-  Object.defineProperty(content, "offsetWidth", { configurable: true, get: () => 260 });
-  Object.defineProperty(content, "offsetHeight", { configurable: true, get: () => 600 });
-  const transfer = new DataTransfer();
-  const at = {
-    bubbles: true,
-    cancelable: true,
-    dataTransfer: transfer,
-    clientX: 100,
-    clientY: 300,
-  };
-  await act(async () => {
-    tab.dispatchEvent(new DragEvent("dragstart", at));
-    content.dispatchEvent(new DragEvent("dragenter", at));
-    content.dispatchEvent(new DragEvent("dragover", at));
-  });
-  expect(content.querySelector(".dv-drop-target-dropzone")).toBeNull();
-  await act(async () => {
-    content.dispatchEvent(new DragEvent("drop", at));
-    tab.dispatchEvent(new DragEvent("dragend", at));
-  });
+  let overlay = true;
+  await act(async () => void ({ overlay } = dragTabOnto("git", edge(api))));
+  expect(overlay).toBe(false);
   expect(toolWindowPlace(api, "git")).toBe("centre");
 });

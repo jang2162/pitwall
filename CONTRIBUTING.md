@@ -156,8 +156,8 @@ Vitest 는 CSS 를 처리하지 않는다 — `?raw` 로 CSS 를 불러도 오�
 
 데스크톱 앱(`mise run dev`)을 손으로 확인할 때:
 
-- WKWebView 의 HTML5 드래그 앤 드롭(dockview 탭 이동 등)은 합성 입력(`orca computer drag`·CGEvent)으로 시작되지 않는다. 앱 안에서 확인하려면 debug 빌드의 Web Inspector(⌥⌘I) 콘솔에서 dockview api 로 같은 이동(`panel.api.moveTo`)을 부른다 — api 는 `.dv-dockview` 의 가장 가까운 React 요소에서 fiber 를 올라가 `onApi` prop 을 가진 컴포넌트의 첫 state(없으면 `alternate`)에 있다. 드래그 입력 자체는 Chromium(Playwright 로 개발 서버를 연다) 또는 사람이 확인한다.
-- 포인터 사건으로 만든 끌기(툴 윈도우 바 단추, `apps/desktop/src/layout/tool-window-bar-drag.ts`)는 `orca computer drag` 로 된다. 다만 `orca computer drag` 는 누르기부터 놓기까지 한 번에 보내므로 끄는 동안의 화면(놓을 자리 강조 등)은 찍을 수 없다 — 그것은 시험(happy-dom 의 클래스)으로 본다(V1-46).
+- **HTML5 드래그 앤 드롭은 앱의 웹뷰에서 움직이지 않는다** — Tauri 의 드래그 드롭 처리기가 `dragover` · `drop` 을 가져간다(`apps/desktop/src/layout/dock-drag.ts` 머리 주석). 합성 입력이 못 시작하는 것이 아니라 사람이 해도 안 된다. 브라우저(Playwright 로 연 개발 서버)에서는 되므로 끌기를 브라우저로만 보고 확인했다고 적지 않는다. 끌기는 포인터 사건으로 만든다.
+- 포인터 사건으로 만든 끌기(탭 `apps/desktop/src/layout/dock-drag.ts`, 툴 윈도우 바 단추 `tool-window-bar-drag.ts`)는 창이 뒤에 있어도 `orca computer drag` 로 된다. 다만 `orca computer drag` 는 누르기부터 놓기까지 한 번에 보내므로 끄는 동안의 화면(놓을 자리 강조 등)은 찍을 수 없다 — 그것은 시험(happy-dom 의 클래스)으로 본다(V1-46).
 - `orca computer click` 은 팝업 메뉴를 여는 요소(접근성 트리의 `pop up button` — 도구 창의 ⋮ 등)를 요소 번호로도 좌표로도 누르지 않는다(「this would open a menu over the user's screen and take their keyboard」). `--restore-window` 는 사람의 화면을 가져가므로 묻기 전에는 쓰지 않는다 — 웹 메뉴는 같은 컴포넌트를 헤드리스 WebKit 검사 페이지(`apps/desktop/perf/focus-check` · `perf/button-check`)에서 열어 확인한다(V1-46).
 - 웹뷰의 스크롤 막대(macOS 오버레이)는 굴린 직후 1초쯤만 잡힌다 — `orca computer drag` 나 마우스 올리기로는 막대 대신 본문을 끌어 글을 고르고 포커스를 편집기로 옮긴다(오류 없음). 막대를 끌어야 하면 CGEvent 로 휠 이벤트를 먼저 보내 막대를 띄우고 곧바로 누르고 끈다(화면 좌표 = 창 위치 + 창 기준 좌표).
 - 실기에서 사람의 실제 설정 파일이 그대로인지 해시로 볼 때 `~/.claude.json` 은 빼고 따로 본다 — Claude Code 가 늘 고쳐 해시가 언제나 바뀐다. 이 파일은 `mcpServers.pitwall` 과 `pitwall` 을 가진 프로젝트 항목을 시작 전과 비교한다.

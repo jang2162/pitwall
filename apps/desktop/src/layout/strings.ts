@@ -23,6 +23,8 @@ export function projectStrings(t: Translate) {
     toolWindows: Object.fromEntries(
       PANELS.map((p) => [p.id, t(toolWindowMessage(p.id))]),
     ) as Record<string, string>,
+    /** 탭 줄 빈자리를 끌 때 포인터를 따라다니는 글(layout/dock-view.tsx). */
+    draggedTabs: (count: number) => t("dragged-tabs", { count }),
     toolWindowAction: (name: string) => t("action-tool-window", { name }),
     hideAllToolWindows: t("action-tool-window-hide-all"),
     layoutActions: {

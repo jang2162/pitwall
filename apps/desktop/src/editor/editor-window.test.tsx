@@ -35,10 +35,11 @@ import { projectOpenInbox } from "../project-open";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
+import { dragTabOnto } from "../test-support/dock-drag";
 import { expectOnTooltipLayer, showTestTooltip } from "../test-support/editor-tooltips";
 import { act, endTest, it } from "../test-support/ended-test";
 import { type DbDocumentSpec, dbDocumentKey } from "../db/documents/spec";
-import { EDITOR_PANEL, openTab, tabParams } from "./editor-tabs";
+import { EDITOR_PANEL, openTab, tabParams, togglePinned } from "./editor-tabs";
 import { cursorOf } from "./editor-workspace";
 import { tooltipHostOf } from "./tooltip-layer";
 import { editorContext } from "./extensions";
@@ -1319,9 +1320,14 @@ it("edits, marks the tab unsaved and saves on ⌘S with the version it read, onc
   expect(dirtyTabs()).toEqual([]);
 });
 
-it("keeps undo history, the selection and unsaved text when a tab moves to another group", async () => {
+it("keeps undo history, the selection, unsaved text and the pin when a tab is dragged to a new group", async () => {
   await mount();
+  await openRequest(MAIN);
   await openRequest(LIB, 10, 1);
+  const panel = dock!.panels.find(
+    (p) => (p.params as { path?: string } | undefined)?.path === LIB,
+  )!;
+  await act(async () => togglePinned(panel));
   const before = views()[0]!;
   await typeInto(before, before.state.doc.line(10).from, "edited ");
   await act(async () =>
@@ -1329,16 +1335,15 @@ it("keeps undo history, the selection and unsaved text when a tab moves to anoth
       selection: { anchor: before.state.doc.line(12).from, head: before.state.doc.line(12).to },
     }),
   );
-  const panel = dock!.panels.find((p) => p.api.component === EDITOR_PANEL)!;
-  await act(async () => {
-    const group = dock!.addGroup({ referenceGroup: panel.group.id, direction: "right" });
-    panel.api.moveTo({ group, position: "center" });
-  });
+  const from = panel.group;
+  // 내용의 오른쪽 끝에 놓는다.
+  await act(async () => void dragTabOnto(panel.id, from, { x: 255 }));
   await settle();
-  expect(dock!.groups.filter((g) => g.panels.includes(panel))).toHaveLength(1);
+  expect(from.panels.map((p) => p.title)).toEqual(["main.rs"]);
+  expect(panel.group.panels).toEqual([panel]);
+  expect(tabParams(panel).pinned).toBe(true);
 
-  const [after] = views();
-  expect(views()).toHaveLength(1);
+  const after = views().find((v) => v === before);
   expect(after!.state.doc.line(10).text).toBe("edited line 10 — some text");
   expect(after!.state.selection.main).toMatchObject({
     from: after!.state.doc.line(12).from,
