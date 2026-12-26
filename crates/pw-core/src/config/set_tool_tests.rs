@@ -595,7 +595,7 @@ fn a_broken_file_is_reported_without_its_text() {
     fs::create_dir_all(f.root.join(".pitwall")).unwrap();
     fs::write(
         f.personal(),
-        "schema = 1\n[sample]\ncount = secret-value-xyz\n",
+        "schema = 1\n[sample]\ncount = canary-value-6b20fe\n",
     )
     .unwrap();
     let e = f
@@ -603,7 +603,10 @@ fn a_broken_file_is_reported_without_its_text() {
         .unwrap_err();
     let text = format!("{} {}", e.message, e.data.clone().unwrap_or_default());
     assert!(text.contains("line 3"), "{text}");
-    assert!(!text.contains("xyz"), "값이 오류에 실렸다: {text}");
+    assert!(
+        !text.contains("canary") && !text.contains("6b20fe"),
+        "값이 오류에 실렸다: {text}"
+    );
 }
 
 /// RPC 로 쓰면 열린 프로젝트의 설정을 곧바로 다시 읽는다(리뷰 R1).

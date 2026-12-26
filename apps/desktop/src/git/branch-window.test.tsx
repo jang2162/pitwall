@@ -725,16 +725,18 @@ it("keeps favorites in the project state and lists them first", async () => {
 });
 
 it("skips saved favorites whose branch is gone (deleted or renamed) and keeps the rest", async () => {
-  host.savedState = {
-    version: 1,
-    favoriteBranches: ["refs/heads/gone", "refs/heads/feature", "refs/remotes/origin/renamed"],
-  };
+  const saved = ["refs/heads/gone", "refs/heads/feature", "refs/remotes/origin/renamed"];
+  host.savedState = { version: 1, favoriteBranches: saved };
   await mount();
   await branchKey();
   const favorites = values().filter((v) => v?.startsWith("favorite:"));
   expect(favorites).toEqual(["favorite:refs/heads/feature"]);
-  // 저장본에 남은 이름은 지우지 않는다(되살아난 브랜치는 다시 즐겨찾기로 보인다).
-  expect(host.stateWrites).toEqual([]);
+  // 저장본에 남은 이름은 지우지 않는다(되살아난 브랜치는 다시 즐겨찾기로 보인다). 저장본에 배치가 없어 창은 배치를 한 번 쓴다 —
+  // 그 쓰기를 기다려 즐겨찾기가 그대로인지 본다.
+  await vi.waitFor(() => expect(host.stateWrites.length).toBeGreaterThan(0));
+  for (const write of host.stateWrites) {
+    expect(write).toMatchObject({ favoriteBranches: saved });
+  }
 });
 
 it("switches the active worktree through the open-request path and reopens the watch there", async () => {

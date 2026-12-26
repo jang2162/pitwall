@@ -240,10 +240,14 @@ fn key_narrows_to_that_table_or_key() {
 /// 키 이름이 비밀을 가리키면 값을 가린다 — 배열 안의 테이블에 든 것도.
 #[test]
 fn secret_keys_are_redacted() {
+    // 우연히 나올 수 없는 긴 값이다 — 짧으면 임시 폴더의 무작위 이름에 걸린다.
+    const TOKEN: &str = "canary-token-5d1f7a";
+    const PASSWORD: &str = "canary-password-83be2c";
+    const USER: &str = "canary-user-c94e06";
     let f = fixture(ConfigMode::Repository);
-    f.global(
-        "schema = 1\n[db]\napi_token = \"sk-1\"\nmax_rows = 10\n[[hooks]]\nname = \"x\"\npassword = \"p\"\n[auth]\nuser = \"u1\"\n",
-    );
+    f.global(&format!(
+        "schema = 1\n[db]\napi_token = \"{TOKEN}\"\nmax_rows = 10\n[[hooks]]\nname = \"x\"\npassword = \"{PASSWORD}\"\n[auth]\nuser = \"{USER}\"\n",
+    ));
     let result = f.get(false, None);
     let token = entry(&result, "db.api_token").unwrap();
     assert_eq!(
@@ -258,11 +262,15 @@ fn secret_keys_are_redacted() {
     // 잎 이름은 평범해도 위 표 이름이 비밀 단어면 가린다.
     let user = entry(&result, "auth.user").unwrap();
     assert_eq!((user.value.clone(), user.redacted), (json!(REDACTED), true));
-    let all = serde_json::to_string(&result).unwrap();
-    assert!(
-        !all.contains("sk-1") && !all.contains("\"p\"") && !all.contains("u1"),
-        "{all}"
-    );
+    // 값이 다른 글에 섞여 새는 것도 잡게 따옴표 없이 전체에서 찾는다. `files` 의 임시 폴더 경로는 먼저 바꿔 둔다.
+    let base = serde_json::to_string(&normalize(f._tmp.path()).unwrap()).unwrap();
+    let all = serde_json::to_string(&result)
+        .unwrap()
+        .replace(base.trim_matches('"'), "<tmp>");
+    assert!(all.contains("<tmp>"), "{all}");
+    for secret in [TOKEN, PASSWORD, USER] {
+        assert!(!all.contains(secret), "{secret} leaked: {all}");
+    }
 }
 
 /// 파싱 오류의 글(문제 줄의 값을 인용한다)은 싣지 않고 파일만 알린다.

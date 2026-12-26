@@ -113,8 +113,8 @@ async fn people_only_keys_are_refused_without_asking() {
     let rows = host.audit_rows(cases.len());
     for row in rows.iter().filter(|r| r.tool == "settings_set") {
         assert_eq!(row.outcome, "denied", "{row:?}");
-        assert!(!row.args.contains("xyz"), "감사에 값 원문: {}", row.args);
-        assert!(!row.detail.clone().unwrap_or_default().contains("xyz"));
+        assert!(!row.args.contains("-xyz"), "감사에 값 원문: {}", row.args);
+        assert!(!row.detail.clone().unwrap_or_default().contains("-xyz"));
     }
     session.close().await;
 }
