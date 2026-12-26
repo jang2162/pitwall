@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 // 칸 나누기(split.tsx): 크기 맞추기의 셈, 끌기 · 화살표 · 두 번 누르기, 창이 좁아졌다 넓어질 때, 기억하기.
 
+import { readFileSync } from "node:fs";
+
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createPaneSizes, type PaneSizes } from "./pane-sizes";
-import { fitPanes, PaneSizesProvider, Split } from "./split";
+import { fitPanes, PaneSizesProvider, Split, WINDOW_LINE } from "./split";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -217,6 +219,26 @@ it("does not draw the panes again while dragging", () => {
   pointer(separators()[0]!, "pointerup", 260);
   expect(shown("a")).toBe("259px");
   expect(renders).toBe(before);
+});
+
+it("leaves room for the thicker line between two documents", () => {
+  const sized = (divides?: "documents") => [
+    {
+      key: "a",
+      min: 100,
+      sized: { id: "t.d", label: "A", initial: { px: 9999 }, divides },
+      children: null,
+    },
+    { key: "rest", min: 240, children: null },
+  ];
+  const wide = (divides?: "documents") => {
+    act(() => root.render(<Split direction="row" panes={sized(divides)} />));
+    return now();
+  };
+  expect(wide()).toBe(1002 - 240 - 1);
+  expect(wide("documents")).toBe(1002 - 240 - WINDOW_LINE);
+  const styles = readFileSync("src/styles.css", "utf8");
+  expect(styles).toContain(`--app-window-line-width: ${WINDOW_LINE}px;`);
 });
 
 it("takes the focus but starts no text selection when pressed", () => {

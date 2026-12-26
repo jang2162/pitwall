@@ -234,6 +234,8 @@ body {
 /* 선은 두 가지다(docs/design/10-ui.md 「구분선」): 창과 창 사이는 진하게, 한 창 안은 옅게. macOS 의 「대비 증가」 에서는 둘 다 글자의 색이다. */
 :root {
   --app-window-line: var(--pw-ui-windowBorder);
+  /* 창 사이의 선의 두께. ui/split.tsx 의 `WINDOW_LINE` 과 같다. 창 안의 선은 1px 이다. */
+  --app-window-line-width: 2px;
   --app-inner-line: var(--pw-ui-innerBorder);
 }
 @media (prefers-contrast: more) {
@@ -259,11 +261,38 @@ body {
 /* 나란히 놓은 두 문서(diff · 디스크와 비교 · 병합) 사이. */
 .pw-document-divider {
   --ui-border: var(--app-window-line);
+  /* 부품의 잡는 자리(4 + 1 + 4)에서 선만 두껍게. 홀수 폭이면 짝수 두께의 선이 픽셀 사이에 걸린다. */
+  width: calc(8px + var(--app-window-line-width));
+}
+@media (pointer: coarse) {
+  .pw-document-divider {
+    width: calc(16px + var(--app-window-line-width));
+  }
+}
+.pw-document-divider:not([data-dragging])::before {
+  width: var(--app-window-line-width);
+}
+/* dockview 는 1px 로 긋는다. */
+:root
+  .dv-split-view-container.dv-separator-border.dv-horizontal
+  > .dv-view-container
+  > .dv-view:not(:first-child)::before {
+  width: var(--app-window-line-width);
+}
+:root
+  .dv-split-view-container.dv-separator-border.dv-vertical
+  > .dv-view-container
+  > .dv-view:not(:first-child)::before {
+  height: var(--app-window-line-width);
 }
 
 /* 나란히 보기의 옛 쪽 폭(git/diff/diff-view.tsx · editor/disk-banner.tsx 의 손잡이가 바꾼다). 새 쪽은 나머지다. */
 .pw-diff-split .cm-mergeViewEditors > .cm-mergeViewEditor:first-child {
   flex: 0 0 var(--diff-old, 50%);
+}
+/* 손잡이의 선이 새 쪽의 줄 번호 칸을 덮지 않게 비운다. */
+.pw-diff-split .cm-mergeViewEditors > .cm-mergeViewEditor:last-child {
+  margin-left: var(--app-window-line-width);
 }
 
 /* 프로젝트 창 grid 뼈대의 자리 패널(src/layout/dock-groups.ts `SLOT_COMPONENT`)은 탭 줄에서 자리를 차지하지 않는다. */

@@ -545,7 +545,7 @@ function ToolWindowBar({ side, api }: { side: "left" | "right"; api: DockviewApi
     // 낮은 창에서 단추가 넘치면 굴린다. 스크롤바는 폭을 먹어 그리지 않는다.
     <nav
       aria-label={side === "left" ? T.toolWindowBar.left : T.toolWindowBar.right}
-      className={`flex w-[var(--app-size-rail)] flex-none scrollbar-none flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-[var(--app-window-line)] bg-ui-toolbar py-1 ${side === "left" ? "border-r" : "border-l"}`}
+      className={`flex w-[var(--app-size-rail)] flex-none scrollbar-none flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-[var(--app-window-line)] bg-ui-toolbar py-1 ${side === "left" ? "border-r-(length:--app-window-line-width)" : "border-l-(length:--app-window-line-width)"}`}
     >
       {cell(top, "")}
       {cell(

@@ -22,6 +22,8 @@ import { createPaneSizes, type PaneSizes } from "./pane-sizes";
 
 /** 손잡이가 차지하는 자리(보이는 선, px). */
 const LINE = 1;
+/** 두 문서 사이의 선. styles.css 의 `--app-window-line-width` 와 같다. */
+export const WINDOW_LINE = 2;
 
 const PaneSizesContext = createContext<PaneSizes>(createPaneSizes());
 
@@ -128,7 +130,7 @@ export function useSplit(
     total === 0
       ? []
       : fitPanes(
-          total - LINE * sized.length,
+          total - sized.reduce((sum, p) => sum + (p.divides ? WINDOW_LINE : LINE), 0),
           sized.map((p, i) => ({ want: wants[i]!, min: p.min })),
           rest,
         );

@@ -22,6 +22,7 @@ import {
   resolveAppearance,
   themeAppearances,
   tokenCssVar,
+  type TokenName,
   TOKENS,
 } from "./tokens";
 
@@ -104,7 +105,7 @@ describe("parseTheme", () => {
     } = defaultThemeFile.variants.light;
     const theme = parseTheme({ ...defaultThemeFile, variants: { light } });
     expect(theme.variants.light!["ui.windowBorder"]).toBe(
-      "color-mix(in srgb, #dfe1e5 45%, #5c606d)",
+      "color-mix(in srgb, #dfe1e5 82%, #5c606d)",
     );
     expect(theme.variants.light!["ui.innerBorder"]).toBe(
       "color-mix(in srgb, #dfe1e5 60%, transparent)",
@@ -115,13 +116,16 @@ describe("parseTheme", () => {
     ).toThrow("light.ui.innerBorder");
   });
 
+  /** 창 사이의 선은 연하되(주인 결정, 2026-12-27) 창 안의 선 · 보통 테두리보다 또렷하다. 두께도 두 배다(ui/split.test.tsx). */
   it("draws a stronger line between windows than the plain border", () => {
     for (const appearance of ["light", "dark"] as const) {
       const values = defaultTheme.variants[appearance]!;
-      const on = (token: "ui.windowBorder" | "ui.border") =>
-        contrast(values[token], values["ui.panelBackground"]);
-      expect(on("ui.windowBorder")).toBeGreaterThan(2.5);
-      expect(on("ui.windowBorder")).toBeGreaterThan(on("ui.border") * 1.8);
+      const on = (token: "ui.windowBorder" | "ui.border", ground: TokenName) =>
+        contrast(values[token], values[ground]);
+      for (const ground of ["ui.panelBackground", "editor.background"] as const) {
+        expect(on("ui.windowBorder", ground)).toBeGreaterThan(on("ui.border", ground) * 1.3);
+        expect(on("ui.windowBorder", ground)).toBeLessThan(2.1);
+      }
     }
   });
 
