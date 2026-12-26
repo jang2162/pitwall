@@ -56,6 +56,18 @@ export function settingsStrings(t: Translate) {
       overriddenClear: t("settings-keys-overridden-clear"),
       defaultIs: (value: string) => t("settings-keys-default", { value }),
       unset: t("settings-keys-unset"),
+      /** 고르는 값을 그대로 보이지 않는 키: 값마다 화면의 이름과, 고르면 달라지는 것. */
+      named: {
+        "update.channel": {
+          hint: t("settings-update-channel-hint"),
+          values: {
+            stable: t("settings-update-channel-stable"),
+            preview: t("settings-update-channel-preview"),
+          },
+        },
+      } as Readonly<
+        Partial<Record<string, { hint: string; values: Readonly<Partial<Record<string, string>>> }>>
+      >,
       name: t("settings-keys-name"),
       notJson: t("settings-keys-not-json"),
       secret: t("settings-keys-secret"),

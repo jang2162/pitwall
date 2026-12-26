@@ -417,6 +417,47 @@ it("searches the keys by name and description", async () => {
   expect(row("editor.font_family")).toBeNull();
 });
 
+it("names the update channels in the app's language and keeps the stored values", async () => {
+  host.keys.push(
+    key("update.channel", { kind: "choice", choices: ["stable", "preview"] }, "global", {
+      default: "stable",
+      description: { ko: "업데이트 채널", en: "Update channel" },
+    }),
+  );
+  // 앞 버전이 저장한 값이 그대로 읽힌다.
+  host.values[""]!.entries.push(entry("update.channel", "preview", "global"));
+  await mount();
+  const line = row("update.channel")!;
+  const select = line.querySelector("select")!;
+  expect([...select.options].map((o) => [o.value, o.text])).toEqual([
+    ["stable", "정식"],
+    ["preview", "시험"],
+  ]);
+  expect(select.value).toBe("preview");
+  expect(line.textContent).toContain("업데이트 채널");
+  expect(line.textContent).toContain("정식 버전이 나오기 전에 먼저 써 보는 버전");
+  expect(line.textContent).toContain("더 높은 정식 버전이 나오면 업데이트합니다");
+  expect(line.textContent).toContain("기본값 정식");
+  await act(async () => {
+    setValue(select, "stable");
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await settle();
+  expect(sets()).toEqual([
+    { scope: "global", projectId: null, key: "update.channel", value: "stable" },
+  ]);
+  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    setValue(search, "시험");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(row("update.channel")).toBeTruthy();
+  expect(row("editor.font_size")).toBeNull();
+  const en = settingsStrings(bundledTranslator("en")).keys.named["update.channel"]!;
+  expect(en.values).toEqual({ stable: "Stable", preview: "Preview" });
+  expect(en.hint).toContain("keeps its current version until a higher stable version is released");
+});
+
 it("does not show a secret value", async () => {
   await mount();
   const secret = row("sample.api_token")!;

@@ -13,8 +13,8 @@ pw_core::setting_keys! {
     SettingKey::new(
         crate::update::CHANNEL_KEY,
         KeyKind::Choice(&["stable", "preview"]),
-        "업데이트 채널(stable, preview)",
-        "Automatic update channel: stable or preview",
+        "업데이트 채널",
+        "Update channel",
     )
     .default_value(KeyDefault::Text("stable"))
     // 기기마다 고른다(19-v1-plan V1-28) — 동기화하지 않는다.

@@ -18,6 +18,10 @@
 //! main.rs) [`install_on_exit`] 가 설치한다. 앱이 자기 실행 파일을 git 의 암호 도우미(`pitwall askpass`)로 다시 띄우므로, 도는
 //! 중에 바꿔 끼우면 옛 앱이 새 버전의 도우미와 말하게 된다. Windows 의 설치는 앱을 곧바로 끝내 미저장 편집도 묻지 못한다.
 //!
+//! 채널을 바꾸면 앞 채널에서 받아 둔 것을 버린다 — 정식으로 되돌린 뒤 앱을 껐는데 시험 버전이 설치되지 않게. 바뀐 것을 안 때
+//! ([`follow_channel`]), 묻고 받는 사이([`fetch`]), 설치 직전([`install_on_exit`], 설정 파일을 다시 읽는다)에 본다. 버전을 내리지는
+//! 않는다 — 플러그인의 기본 비교(더 높을 때만)를 그대로 쓴다.
+//!
 //! 다시 시작: 곧바로 `app.restart()` 하지 않고 「종료」(⌘Q)와 같은 길로 모든 창에 닫기를 요청한다(`menu::quit`) — 창 닫기
 //! 요청을 지나야 미저장 편집을 묻는다(docs/design/10-ui.md 「탭 · 에디터 영역」). 한 창이라도 [취소] 하면 웹뷰가 `window_close_cancelled` 를
 //! 부르고 다시 시작만 거둔다 — 받은 패키지는 들고 있다가 다음에 앱을 끝낼 때 설치한다.
@@ -34,6 +38,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
+use pw_core::Subscription;
 use pw_core::config::ConfigStore;
 use pw_i18n::{FluentArgs, I18n};
 use semver::Version;
@@ -80,6 +85,23 @@ impl Settings {
             failure_note: state_dir.join(FAILURE_NOTE),
         }
     }
+
+    fn channel(&self) -> Channel {
+        self.global.as_ref().map_or(Channel::Stable, channel)
+    }
+
+    /// 파일을 다시 읽어 답한다 — 고친 직후라 파일 감시가 아직 읽지 않았을 수 있다. 읽지 못하면 앞서 읽은 값이다.
+    fn channel_on_disk(&self) -> Channel {
+        if let Some(global) = &self.global {
+            let _ = global.reload();
+        }
+        self.channel()
+    }
+}
+
+fn current_channel<R: Runtime>(app: &AppHandle<R>) -> Channel {
+    app.try_state::<Settings>()
+        .map_or(Channel::Stable, |s| s.channel())
 }
 
 /// 시작 확인을 미루는 시간. 첫 화면(콜드 스타트 목표 1.5초)과 다투지 않게.
@@ -349,11 +371,11 @@ enum Trigger {
     Menu,
 }
 
-/// 받아서 서명을 확인한 패키지와, 앱이 끝난 뒤 다시 시작할지. `T` 는 앱에서 [`Package`] 다(시험은 글자를 넣는다).
+/// 받아서 서명을 확인한 패키지(와 그것을 찾은 채널), 앱이 끝난 뒤 다시 시작할지. `T` 는 앱에서 [`Package`] 다(시험은 글자를 넣는다).
 struct Pending<T>(Mutex<State<T>>);
 
 struct State<T> {
-    package: Option<T>,
+    package: Option<(Channel, T)>,
     restart: bool,
 }
 
@@ -370,12 +392,25 @@ impl<T> Pending<T> {
     }
 
     /// 패키지를 든다. 이미 든 것은 새것으로 바꾼다.
-    fn hold(&self, package: T) {
-        self.state().package = Some(package);
+    fn hold(&self, channel: Channel, package: T) {
+        self.state().package = Some((channel, package));
     }
 
-    fn holds(&self, same: impl FnOnce(&T) -> bool) -> bool {
-        self.state().package.as_ref().is_some_and(same)
+    fn holds(&self, channel: Channel, same: impl FnOnce(&T) -> bool) -> bool {
+        (self.state().package.as_ref()).is_some_and(|(from, p)| *from == channel && same(p))
+    }
+
+    /// `channel` 이 아닌 채널에서 받은 것을 버린다. 버렸으면 `true`.
+    fn keep_only(&self, channel: Channel) -> bool {
+        (self.state().package)
+            .take_if(|(from, _)| *from != channel)
+            .is_some()
+    }
+
+    /// 끝날 때 할 일이 없다.
+    fn is_idle(&self) -> bool {
+        let state = self.state();
+        state.package.is_none() && !state.restart
     }
 
     fn request_restart(&self) {
@@ -387,12 +422,34 @@ impl<T> Pending<T> {
         std::mem::take(&mut self.state().restart)
     }
 
-    /// 앱이 끝날 때 패키지와 다시 시작 여부를 꺼낸다.
-    fn take(&self) -> Option<(T, bool)> {
+    /// 앱이 끝날 때 패키지와 다시 시작 여부를 꺼낸다. `channel` 이 아닌 채널에서 받은 것은 주지 않는다.
+    fn take(&self, channel: Channel) -> (Option<T>, bool) {
+        self.keep_only(channel);
         let mut state = self.state();
         let restart = std::mem::take(&mut state.restart);
-        state.package.take().map(|package| (package, restart))
+        (state.package.take().map(|(_, package)| package), restart)
     }
+}
+
+/// 사람이 설치하겠다고 한 것을 받아 든다(이미 든 것이면 받지 않는다). 묻거나 받는 사이에 채널이 `channel` 에서 바뀌었으면 들지 않고
+/// `false` 다.
+async fn fetch<T, E>(
+    pending: &Pending<T>,
+    channel: Channel,
+    current: impl Fn() -> Channel,
+    same: impl FnOnce(&T) -> bool,
+    download: impl Future<Output = Result<T, E>>,
+) -> Result<bool, E> {
+    if current() != channel {
+        return Ok(false);
+    }
+    if !pending.holds(channel, same) {
+        pending.hold(channel, download.await?);
+    }
+    // 든 뒤에 본다 — 먼저 보면 그 사이의 변경을 [`follow_channel`] 도 놓친다(그때는 버릴 것이 없다).
+    let now = current();
+    pending.keep_only(now);
+    Ok(now == channel)
 }
 
 struct Package {
@@ -406,11 +463,27 @@ static PENDING: Pending<Package> = Pending::new();
 /// 설치가 실패해도 다시 띄운다 — 옛 버전이 떠서 까닭을 알린다. Windows 는 설치 프로그램을 띄우고 여기서 끝난다(다시 띄우는 것도
 /// 설치 프로그램이 한다).
 pub fn install_on_exit<R: Runtime>(app: &AppHandle<R>) {
-    let Some((Package { update, bytes }, restart)) = PENDING.take() else {
+    if PENDING.is_idle() {
         return;
-    };
+    }
+    let channel = app
+        .try_state::<Settings>()
+        .map_or(Channel::Stable, |s| s.channel_on_disk());
+    let (package, restart) = PENDING.take(channel);
+    if package.is_none() {
+        tracing::info!(
+            ?channel,
+            "the update came from another channel; not installed"
+        );
+        if !restart {
+            return;
+        }
+    }
     // 새 프로세스가 아직 살아 있는 이 앱을 「기존 앱」으로 보고 인자를 넘긴 뒤 끝나지 않게 소켓을 먼저 내려놓는다.
     tauri_plugin_single_instance::destroy(app);
+    let Some(Package { update, bytes }) = package else {
+        app.restart();
+    };
     let version = update.version.clone();
     tracing::info!(%version, restart, "installing the update before the app ends");
     let mut runnable = true;
@@ -510,6 +583,43 @@ pub fn on_startup<R: Runtime>(app: &AppHandle<R>, enabled: bool) {
     });
 }
 
+/// 전역 설정이 다시 읽힐 때마다(`events` — `i18n::subscribe`, 화면에서 바꿨든 파일을 고쳤든 같다) 채널이 바뀌었는지 본다. 바뀌었으면
+/// 메뉴에 남은 새 버전을 지우고, 받아 둔 것을 버린다. 버렸고 `recheck`([`auto_check`])면 새 채널로 다시 확인한다.
+pub fn follow_channel<R: Runtime>(app: &AppHandle<R>, events: Subscription, recheck: bool) {
+    let (source, target) = (app.clone(), app.clone());
+    tauri::async_runtime::spawn(follow(
+        events,
+        move || current_channel(&source),
+        move |channel| {
+            let dropped = PENDING.keep_only(channel);
+            tracing::info!(?channel, dropped, "update channel changed");
+            set_available(&target, None);
+            if dropped && recheck {
+                let app = target.clone();
+                tauri::async_runtime::spawn(async move { check(&app, Trigger::Startup).await });
+            }
+        },
+    ));
+}
+
+/// 견줄 채널은 부른 그 자리에서 읽는다 — 구독과 같은 때여야 그 사이의 변경을 놓치지 않는다(`i18n::follow` 와 같다).
+fn follow(
+    mut events: Subscription,
+    current: impl Fn() -> Channel + Send + 'static,
+    on_change: impl Fn(Channel) + Send + 'static,
+) -> impl Future<Output = ()> + Send + 'static {
+    let mut seen = current();
+    async move {
+        while events.recv().await.is_some() {
+            let next = current();
+            if next != seen {
+                seen = next;
+                on_change(next);
+            }
+        }
+    }
+}
+
 /// 메뉴 「업데이트 확인…」.
 pub fn on_menu<R: Runtime>(app: &AppHandle<R>) {
     let app = app.clone();
@@ -541,16 +651,20 @@ async fn check<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
         }
         return;
     }
-    run(app, trigger).await;
+    // 묻거나 받는 사이에 채널이 바뀌었으면 새 채널로 다시 본다.
+    while run(app, trigger).await == Checked::ChannelChanged {}
     CHECKING.store(false, Ordering::SeqCst);
 }
 
-async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
+#[derive(Debug, PartialEq, Eq)]
+enum Checked {
+    Done,
+    ChannelChanged,
+}
+
+async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) -> Checked {
     let current = app.package_info().version.to_string();
-    let channel = app
-        .try_state::<Settings>()
-        .and_then(|s| s.global.as_ref().map(channel))
-        .unwrap_or(Channel::Stable);
+    let channel = current_channel(app);
     tracing::info!(?trigger, ?channel, %current, "checking for updates");
     let update = match find(app, channel).await {
         Ok(update) => update,
@@ -560,7 +674,7 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
                 let text = say(app, "update-package-manager", &[("current", current)]);
                 notify(app, MessageDialogKind::Info, text).await;
             }
-            return;
+            return Checked::Done;
         }
         Err(e) => {
             let reason = e.reason();
@@ -573,7 +687,7 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
                 );
                 notify(app, MessageDialogKind::Error, text).await;
             }
-            return;
+            return Checked::Done;
         }
     };
     let Some(update) = update else {
@@ -583,7 +697,7 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
             let text = say(app, "update-none", &[("current", current)]);
             notify(app, MessageDialogKind::Info, text).await;
         }
-        return;
+        return Checked::Done;
     };
     tracing::info!(version = %update.version, url = %update.download_url, "update available");
     set_available(app, Some(update.version.clone()));
@@ -594,30 +708,49 @@ async fn run<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
     );
     if !ask(app, text).await {
         tracing::info!(version = %update.version, "update postponed");
-        return;
+        if current_channel(app) != channel {
+            set_available(app, None);
+        }
+        return Checked::Done;
     }
     let version = update.version.clone();
     // 창을 모두 닫은 뒤에야 실패하지 않게 먼저 본다.
     if on_read_only_volume() {
         tracing::warn!(%version, "the app runs from a read-only volume; update not downloaded");
         install_failed(app, version, Reason::ReadOnly).await;
-        return;
+        return Checked::Done;
     }
     // 앞서 받아 두고 [취소] 로 다시 시작만 거둔 버전이면 다시 받지 않는다.
-    if !PENDING.holds(|p| p.update.version == version) {
-        match update.download(|_, _| {}, || {}).await {
-            Ok(bytes) => PENDING.hold(Package { update, bytes }),
-            Err(e) => {
-                let reason = Reason::of(&e);
-                tracing::error!(%version, ?reason, error = %loggable(&e), "update not downloaded");
-                install_failed(app, version, reason).await;
-                return;
-            }
+    let same = version.clone();
+    let fetched = fetch(
+        &PENDING,
+        channel,
+        || current_channel(app),
+        |p| p.update.version == same,
+        async {
+            let bytes = update.download(|_, _| {}, || {}).await?;
+            Ok::<_, tauri_plugin_updater::Error>(Package { update, bytes })
+        },
+    )
+    .await;
+    match fetched {
+        Ok(true) => {}
+        Ok(false) => {
+            tracing::info!(%version, "update dropped: the channel changed");
+            set_available(app, None);
+            return Checked::ChannelChanged;
+        }
+        Err(e) => {
+            let reason = Reason::of(&e);
+            tracing::error!(%version, ?reason, error = %loggable(&e), "update not downloaded");
+            install_failed(app, version, reason).await;
+            return Checked::Done;
         }
     }
     tracing::info!(%version, "update ready; closing windows to install it and restart");
     PENDING.request_restart();
     crate::menu::quit(app);
+    Checked::Done
 }
 
 async fn install_failed<R: Runtime>(app: &AppHandle<R>, version: String, reason: Reason) {
@@ -801,26 +934,164 @@ mod tests {
     #[test]
     fn a_cancelled_close_withdraws_only_the_restart() {
         let pending = Pending::new();
-        pending.hold("2.0.0");
+        pending.hold(Channel::Stable, "2.0.0");
         pending.request_restart();
         // 한 창이 [취소] 했다: 알릴 것이 한 번 있고, 패키지는 남아 나중에 끝날 때 설치한다(다시 띄우지 않는다).
         assert!(pending.cancel_restart());
         assert!(!pending.cancel_restart());
-        assert!(pending.holds(|v| *v == "2.0.0"));
-        assert_eq!(pending.take(), Some(("2.0.0", false)));
-        assert_eq!(pending.take(), None);
+        assert!(pending.holds(Channel::Stable, |v| *v == "2.0.0"));
+        assert_eq!(pending.take(Channel::Stable), (Some("2.0.0"), false));
+        assert!(pending.is_idle());
     }
 
     #[test]
     fn closing_every_window_installs_and_restarts_once() {
         let pending = Pending::new();
-        assert_eq!(pending.take(), None, "nothing downloaded, nothing to do");
-        pending.hold("2.0.0");
-        pending.hold("2.0.1");
+        assert!(pending.is_idle(), "nothing downloaded, nothing to do");
+        pending.hold(Channel::Stable, "2.0.0");
+        pending.hold(Channel::Stable, "2.0.1");
         pending.request_restart();
-        assert_eq!(pending.take(), Some(("2.0.1", true)));
-        assert_eq!(pending.take(), None);
+        assert_eq!(pending.take(Channel::Stable), (Some("2.0.1"), true));
+        assert!(pending.is_idle());
         assert!(!pending.cancel_restart());
+    }
+
+    fn global_settings(root: &Path) -> (ConfigStore, Subscription, PathBuf) {
+        use pw_core::bus::DEFAULT_CAPACITY;
+        use pw_core::config::{AppPaths, ConfigSource};
+        use pw_core::{EventBus, Scope};
+
+        let paths = AppPaths::under(root);
+        std::fs::create_dir_all(&paths.config).unwrap();
+        let file = paths.config.join("settings.toml");
+        write_channel(&file, "preview");
+        let bus = EventBus::new(DEFAULT_CAPACITY);
+        let events = crate::i18n::subscribe(&bus);
+        let store = ConfigStore::open(ConfigSource::global(&paths), bus, Scope::Host);
+        (store, events, file)
+    }
+
+    fn write_channel(file: &Path, channel: &str) {
+        std::fs::write(
+            file,
+            format!("schema = 1\n[update]\nchannel = \"{channel}\"\n"),
+        )
+        .unwrap();
+    }
+
+    /// 받아 두고 정식으로 되돌린 뒤 앱을 끄면 시험 버전이 설치되지 않는다. 고른 다시 시작은 그대로다.
+    #[test]
+    fn a_package_of_another_channel_is_not_installed_when_the_app_ends() {
+        let pending = Pending::new();
+        pending.hold(Channel::Preview, "0.3.0-preview.1");
+        assert_eq!(pending.take(Channel::Stable), (None, false));
+        pending.hold(Channel::Preview, "0.3.0-preview.1");
+        pending.request_restart();
+        assert_eq!(pending.take(Channel::Stable), (None, true));
+        assert!(pending.is_idle());
+        pending.hold(Channel::Preview, "0.3.0-preview.1");
+        assert_eq!(
+            pending.take(Channel::Preview),
+            (Some("0.3.0-preview.1"), false)
+        );
+    }
+
+    /// 설정 파일을 손으로 고치고 곧바로 끄면 파일 감시가 아직 읽지 않았을 수 있다. 끝날 때는 파일을 다시 읽는다. 읽지 못하는 파일이면
+    /// 앞서 읽은 채널이다.
+    #[test]
+    fn ending_the_app_reads_the_channel_from_the_file_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (global, _events, file) = global_settings(tmp.path());
+        let settings = Settings::new(Some(global), tmp.path());
+        assert_eq!(settings.channel(), Channel::Preview);
+        write_channel(&file, "stable");
+        assert_eq!(settings.channel(), Channel::Preview, "아직 읽지 않았다");
+        assert_eq!(settings.channel_on_disk(), Channel::Stable);
+        std::fs::write(&file, "[update\n").unwrap();
+        assert_eq!(settings.channel_on_disk(), Channel::Stable);
+    }
+
+    #[tokio::test]
+    async fn switching_the_channel_drops_the_waiting_package_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (global, events, file) = global_settings(tmp.path());
+        let pending = std::sync::Arc::new(Pending::new());
+        pending.hold(Channel::Preview, "0.3.0-preview.1");
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (store, held) = (global.clone(), std::sync::Arc::clone(&pending));
+        let following = tokio::spawn(follow(
+            events,
+            move || channel(&store),
+            move |now| tx.send((now, held.keep_only(now))).unwrap(),
+        ));
+
+        // 채널과 무관한 변경에는 버리지 않는다.
+        std::fs::write(
+            &file,
+            "schema = 1\n[update]\nchannel = \"preview\"\ncheck_on_startup = false\n",
+        )
+        .unwrap();
+        global.reload().unwrap();
+        write_channel(&file, "stable");
+        global.reload().unwrap();
+        assert_eq!(rx.recv().await, Some((Channel::Stable, true)));
+        assert!(pending.is_idle());
+        // 되돌려도 버린 것은 돌아오지 않는다.
+        write_channel(&file, "preview");
+        global.reload().unwrap();
+        assert_eq!(rx.recv().await, Some((Channel::Preview, false)));
+        following.abort();
+    }
+
+    /// 받는 도중에 채널을 바꾸면 다 받아도 들지 않는다.
+    #[tokio::test]
+    async fn a_channel_switched_during_the_download_drops_the_package() {
+        let now = std::cell::Cell::new(Channel::Preview);
+        let pending = Pending::new();
+        let kept = fetch(&pending, Channel::Preview, || now.get(), |_| false, async {
+            now.set(Channel::Stable);
+            Ok::<_, ()>("0.3.0-preview.1")
+        })
+        .await;
+        assert_eq!(kept, Ok(false));
+        assert!(pending.is_idle());
+    }
+
+    /// 묻는 대화상자가 떠 있는 동안 바꿨으면 받지도 않는다.
+    #[tokio::test]
+    async fn a_channel_switched_before_the_answer_downloads_nothing() {
+        let pending = Pending::<&str>::new();
+        let kept = fetch(
+            &pending,
+            Channel::Preview,
+            || Channel::Stable,
+            |_| false,
+            async {
+                panic!("downloaded");
+                #[allow(unreachable_code)]
+                Ok::<_, ()>("")
+            },
+        )
+        .await;
+        assert_eq!(kept, Ok(false));
+    }
+
+    #[tokio::test]
+    async fn the_same_version_is_downloaded_once_per_channel() {
+        let pending = Pending::new();
+        let count = std::cell::Cell::new(0);
+        for (channel, downloads) in [
+            (Channel::Stable, 1),
+            (Channel::Stable, 1),
+            (Channel::Preview, 2),
+        ] {
+            let kept = fetch(&pending, channel, || channel, |v| *v == "2.0.0", async {
+                count.set(count.get() + 1);
+                Ok::<_, ()>("2.0.0")
+            })
+            .await;
+            assert_eq!((kept, count.get()), (Ok(true), downloads));
+        }
     }
 
     #[test]

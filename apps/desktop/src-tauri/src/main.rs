@@ -404,6 +404,7 @@ fn main() {
     let update_settings =
         update::Settings::new(host.config().map(|c| c.global.clone()), &paths.state);
     let auto_update = update::auto_check(RELEASE, custom_data(&paths).is_some());
+    let channel_events = i18n::subscribe(host.bus());
     let config_events = config_log::subscribe(host.bus());
     let router = Arc::new(HostRouter::new());
     router
@@ -497,6 +498,7 @@ fn main() {
             open_requests.attach(Arc::new(agent_open::WindowOpener::new(
                 app.handle().clone(),
             )));
+            update::follow_channel(app.handle(), channel_events, auto_update);
             update::on_startup(app.handle(), auto_update);
             approval_notice::install(app.handle());
             // 주 인스턴스만 MCP 소켓을 연다(떼어 띄우기 전의 프로세스 · 두 번째 실행은 여기 오지 않는다).

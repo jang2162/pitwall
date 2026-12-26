@@ -234,8 +234,13 @@ export function KeyTable({
   const q = query.trim().toLowerCase();
   const shown = keys.filter((def) => {
     if (!q) return true;
-    const text = `${def.key} ${ko ? def.description.ko : def.description.en}`.toLowerCase();
-    return text.includes(q);
+    const named = S.named[def.key];
+    const text = [
+      def.key,
+      ko ? def.description.ko : def.description.en,
+      ...(named ? [named.hint, ...Object.values(named.values)] : []),
+    ];
+    return text.join(" ").toLowerCase().includes(q);
   });
   if (shown.length === 0)
     return (
@@ -362,6 +367,8 @@ function KeyRow({
   };
   // 「기본값으로」 는 이 탭이 쓰는 자리의 파일에서 그 키를 지운다 — 그 자리에 적힌 값일 때만 켠다.
   const here = row.layer !== undefined && row.layer === (target === "global" ? "global" : target);
+  const named = S.named[row.def.key];
+  const standard = row.def.default;
   return (
     <div ref={rowRef} data-setting-key={row.key}>
       <SettingsRow
@@ -370,13 +377,14 @@ function KeyRow({
         statusLabel={row.layer && <span data-layer={row.layer}>{S.layer[row.layer]}</span>}
         description={
           <>
+            {named && <span className="block">{named.hint}</span>}
             <code className="font-mono break-all">
               <Visible text={row.key} />
             </code>
             {row.def.layers === "personal" && ` · ${S.personalOnly}`}
-            {row.def.default !== null &&
+            {standard !== null &&
               !row.redacted &&
-              ` · ${S.defaultIs(JSON.stringify(row.def.default))}`}
+              ` · ${S.defaultIs((typeof standard === "string" && named?.values[standard]) || JSON.stringify(standard))}`}
           </>
         }
         error={rowError(error)}
@@ -521,7 +529,7 @@ function Editor({
           {typeof current !== "string" && <option value="">{S.unset}</option>}
           {type.choices.map((c) => (
             <option key={c} value={c}>
-              {c}
+              {S.named[row.def.key]?.values[c] ?? c}
             </option>
           ))}
         </NativeSelect>

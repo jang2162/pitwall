@@ -169,9 +169,9 @@ const KEYS = [
   }),
   setting(
     "update.channel",
-    { kind: "choice", choices: ["stable", "beta", "nightly"] },
+    { kind: "choice", choices: ["stable", "preview"] },
     "global",
-    "업데이트를 받을 채널",
+    "업데이트 채널",
     { default: "stable" },
   ),
 ];

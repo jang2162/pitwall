@@ -38,7 +38,7 @@ channel = "preview"
 | 항목 | 타입 | 기본값 | 설명 |
 | --- | --- | --- | --- |
 | `ui.language` | 글 | `"system"` | UI 언어: `system`, `ko`, `en` 또는 다른 언어 태그 |
-| `update.channel` | 선택 | `"stable"` | 업데이트 채널: `stable` 또는 `preview` |
+| `update.channel` | 선택 | `"stable"` | 업데이트 채널: `stable`(정식) 또는 `preview`(시험) |
 | `update.check_on_startup` | 참·거짓 | `true` | 앱을 시작할 때 GitHub 에서 새 버전을 확인합니다. 꺼도 메뉴 항목은 동작합니다 |
 | `diagnostics.crash_reports` | 참·거짓 | `false` | 크래시 리포트 전송 동의입니다. 아직 아무것도 보내지 않습니다 |
 | `git.path` | 글 | 없음 | `git` 실행 파일입니다. 없으면 로그인 셸 `PATH` 의 `git` 을 씁니다 |
