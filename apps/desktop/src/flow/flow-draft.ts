@@ -79,6 +79,8 @@ export class FlowDraft {
   private future: string[] = [];
   private merge: { key: string; at: number } | undefined;
   private queue: Promise<unknown> = Promise.resolve();
+  /** 화면에는 있고 아직 저장하지 않은 옮김. */
+  private moved: Places = {};
   private readonly now: () => number;
 
   constructor(private readonly options: FlowDraftOptions) {
@@ -146,7 +148,7 @@ export class FlowDraft {
     this.past = [];
     this.future = [];
     this.merge = undefined;
-    this.show(draft, { savedText: file.text, places: placesOf(file.layout), disk: "same" });
+    this.show(draft, { savedText: file.text, places: this.placesIn(file), disk: "same" });
   }
 
   load(): Promise<void> {
@@ -248,7 +250,7 @@ export class FlowDraft {
     }
     if (file.hash === this.hash) {
       this.onDisk = undefined;
-      this.store.setState({ disk: "same", places: placesOf(file.layout) });
+      this.store.setState({ disk: "same", places: this.placesIn(file) });
       return;
     }
     if (!conflicted && !this.dirty) return this.take(file);
@@ -297,10 +299,25 @@ export class FlowDraft {
 
   /** 단계를 옮겼다. 흐름 파일은 건드리지 않는다. */
   move(places: Places): Promise<void> {
+    this.moved = { ...this.moved, ...places };
     this.store.setState((s) => ({ places: { ...s.places, ...places } }));
-    // 파일이 없는 흐름의 자리는 첫 저장 때 함께 적는다.
-    if (this.hash === undefined) return Promise.resolve();
-    return this.inLine(() => this.savePlaces());
+    return this.inLine(async () => {
+      const { moved } = this;
+      // 앞 차례가 함께 저장했다.
+      if (Object.keys(moved).length === 0) return;
+      try {
+        // 파일이 없는 흐름의 자리는 첫 저장 때 함께 적는다.
+        if (this.hash !== undefined) await this.savePlaces();
+      } finally {
+        // 저장하는 사이 또 옮겼으면 그 차례가 저장한다.
+        if (this.moved === moved) this.moved = {};
+      }
+    });
+  }
+
+  /** 디스크의 자리에 아직 저장하지 않은 옮김을 겹친 것. 옮기는 사이에 읽은 옛 자리가 옮긴 것을 덮지 않는다. */
+  private placesIn(file: FlowFile): Places {
+    return { ...placesOf(file.layout), ...this.moved };
   }
 
   private async savePlaces() {

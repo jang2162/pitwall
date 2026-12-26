@@ -1,5 +1,5 @@
 import { ERROR_CODE, type FlowEdit, RpcCallError, type RpcClient } from "@pitwall/rpc-client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { FlowDraft } from "./flow-draft";
 
@@ -146,6 +146,98 @@ describe("FlowDraft", () => {
     expect(h.disk).toBe("t");
     expect(draft.dirty).toBe(false);
     expect(state()).toMatchObject({ canUndo: false, places: { a: { x: 1, y: 2 } } });
+  });
+
+  /** 다음 `method` 하나의 답을 `answer` 를 부를 때까지 잡아 둔다. */
+  function hold(h: ReturnType<typeof host>, method: string) {
+    const call = h.client.call as (m: string, p: unknown) => Promise<unknown>;
+    const held = { waiting: false, answer: () => {} };
+    h.client.call = (async (m: string, p: unknown) => {
+      const result = await call(m, p);
+      if (m === method && !held.waiting) {
+        held.waiting = true;
+        await new Promise<void>((r) => (held.answer = r));
+      }
+      return result;
+    }) as typeof h.client.call;
+    return held;
+  }
+
+  it.each([
+    ["the first places", null],
+    ["later places", { a: { x: 9, y: 9 }, b: { x: 5, y: 5 } }],
+  ])("keeps a step moved while the file is being read again: %s", async (_, before) => {
+    const { h, draft, state } = await open("one");
+    h.layout = before;
+    // 저장하면 파일이 바뀌었다는 이벤트가 와서 다시 읽는다. 답이 오기 전에 옮긴다.
+    const read = hold(h, "flow.get");
+    const again = draft.diskChanged();
+    await vi.waitFor(() => expect(read.waiting).toBe(true));
+    const moved = draft.move({ a: { x: 1, y: 2 } });
+    read.answer();
+    await Promise.all([again, moved]);
+    expect(h.layout).toEqual({ ...before, a: { x: 1, y: 2 } });
+    expect(state().places).toEqual(h.layout);
+  });
+
+  it.each(["flow.get", "flow.saveLayout"])(
+    "never shows or saves an earlier place of a step moved twice during %s",
+    async (method) => {
+      const { h, draft, state } = await open("one");
+      h.layout = { a: { x: 0, y: 0 } };
+      const held = hold(h, method);
+      const first = method === "flow.get" ? draft.diskChanged() : draft.move({ b: { x: 7, y: 7 } });
+      await vi.waitFor(() => expect(held.waiting).toBe(true));
+      const saved: unknown[] = [];
+      const call = h.client.call as (m: string, p: { places?: unknown }) => Promise<unknown>;
+      h.client.call = (async (m: string, p: { places?: { a?: { x: number } } }) => {
+        if (m === "flow.saveLayout") saved.push(p.places?.a?.x);
+        return call(m, p);
+      }) as typeof h.client.call;
+      const one = draft.move({ a: { x: 1, y: 0 } });
+      const two = draft.move({ a: { x: 2, y: 0 } });
+      const seen: (number | undefined)[] = [];
+      const stop = draft.store.subscribe((s) => seen.push(s.places.a?.x));
+      held.answer();
+      await Promise.all([first, one, two]);
+      stop();
+      expect(new Set(seen)).toEqual(new Set(seen.length ? [2] : []));
+      expect(saved).toEqual([2]);
+      expect(h.layout?.a).toEqual({ x: 2, y: 0 });
+      expect(state().places).toEqual(h.layout);
+    },
+  );
+
+  it("does not put a saved move over a place changed outside", async () => {
+    const { h, draft, state } = await open("one");
+    await draft.move({ a: { x: 1, y: 1 } });
+    h.layout = { a: { x: 50, y: 50 } };
+    await draft.diskChanged();
+    expect(state().places).toEqual({ a: { x: 50, y: 50 } });
+    await draft.move({ b: { x: 3, y: 3 } });
+    expect(h.layout).toEqual({ a: { x: 50, y: 50 }, b: { x: 3, y: 3 } });
+  });
+
+  it("does not put a move from before the first save over a place changed outside", async () => {
+    const { h, draft } = await open(undefined, "new");
+    await draft.move({ a: { x: 1, y: 1 } });
+    await draft.save();
+    h.layout = { a: { x: 50, y: 50 } };
+    await draft.diskChanged();
+    await draft.move({ b: { x: 3, y: 3 } });
+    expect(h.layout).toEqual({ a: { x: 50, y: 50 }, b: { x: 3, y: 3 } });
+  });
+
+  it("saves a move made while the first save is running", async () => {
+    const { h, draft, state } = await open(undefined, "new");
+    const held = hold(h, "flow.save");
+    const saving = draft.save();
+    await vi.waitFor(() => expect(held.waiting).toBe(true));
+    const moved = draft.move({ a: { x: 1, y: 1 } });
+    held.answer();
+    await Promise.all([saving, moved]);
+    expect(h.layout).toEqual({ a: { x: 1, y: 1 } });
+    expect(state().places).toEqual(h.layout);
   });
 
   it("writes a new flow and its places on the first save", async () => {
