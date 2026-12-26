@@ -228,7 +228,8 @@ pub(crate) fn unambiguous_short(repo: &gix::Repository, full: &str) -> Option<St
         .iter()
         .find_map(|prefix| full.strip_prefix(prefix))?;
     let full_hex = matches!(short.len(), 40 | 64) && short.bytes().all(|b| b.is_ascii_hexdigit());
-    if short.is_empty() || is_pseudo_ref(short) || full_hex {
+    // 짧은 이름이 리비전으로만 읽힐 때 짧게 넘긴다.
+    if short.is_empty() || short.starts_with('-') || is_pseudo_ref(short) || full_hex {
         return None;
     }
     let exists = |name: &str| {

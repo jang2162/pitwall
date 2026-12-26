@@ -173,3 +173,22 @@ async fn a_merge_during_another_operation_fails_instead_of_reporting_it_as_stopp
         "git refuses: the merge in progress is not this write's"
     );
 }
+
+/// 이름이 어떻든 ref 는 리비전으로 넘긴다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unusually_named_ref_is_still_a_revision() {
+    let f = WriteFixture::new(true);
+    let _window = window(&f);
+    let (_, feature) = feature_ahead(&f);
+    f.repo
+        .git(&["update-ref", "refs/tags/--no-commit", &feature]);
+    let done = merge(
+        f.write.clone(),
+        f.caller(),
+        params(&f, "refs/tags/--no-commit", FastForward::Never),
+    )
+    .await
+    .unwrap();
+    assert_eq!(done.operation, None, "{done:?}");
+    assert_eq!(parents(&f, "HEAD")[1], feature);
+}
