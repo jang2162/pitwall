@@ -217,3 +217,59 @@ async fn a_session_allowance_covers_both_tools_of_one_connection() {
     second.close().await;
     session.close().await;
 }
+
+/// 요청 하나를 그 연결로 부른다.
+async fn call_as(host: &ToolHost, caller: pw_rpc::Caller, method: &str, params: Value) -> Value {
+    use pw_core::Host as _;
+    let mut connection = host.host.connect(caller).await.unwrap();
+    connection
+        .sink
+        .send(json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}));
+    loop {
+        let frame = connection.source.recv().await.unwrap();
+        if frame["id"] == 1 {
+            return frame;
+        }
+    }
+}
+
+/// 서버의 칸은 창의 Host 범위 연결만 고친다. 곳마다 다른 값은 그 프로젝트 탭과 창의 Host 범위 연결만 읽는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_windows_change_a_server_and_read_a_projects_values() {
+    use pw_rpc::{Caller, ConnectionScope, Role};
+    let host = ToolHost::app();
+    let (alpha, _) = trusted(&host, "alpha");
+    let (beta, _) = trusted(&host, "beta");
+    let caller = |scope: ConnectionScope, window: Option<&str>| Caller {
+        role: Role::Owner,
+        scope,
+        window: window.map(str::to_owned),
+    };
+    let own = || ConnectionScope::Project(alpha.clone());
+    let access = json!({"name": "box", "access": {"production": false, "agent": true, "agentApproval": "never"}});
+    let places = json!({"projectId": alpha});
+    let denied = pw_rpc::code::PERMISSION_DENIED;
+    for who in [
+        caller(ConnectionScope::Host, None),
+        caller(own(), Some("main")),
+        Caller::agent(Role::Owner),
+    ] {
+        let got = call_as(&host, who, "remote.hosts.setAccess", access.clone()).await;
+        assert_eq!(got["error"]["code"], denied, "{got}");
+    }
+    let window = caller(ConnectionScope::Host, Some("settings"));
+    let got = call_as(&host, window.clone(), "remote.hosts.setAccess", access).await;
+    assert_ne!(got["error"]["code"], denied, "{got}");
+    for who in [
+        caller(ConnectionScope::Host, None),
+        caller(ConnectionScope::Project(beta), Some("main")),
+        Caller::agent(Role::Owner),
+    ] {
+        let got = call_as(&host, who, "config.places", places.clone()).await;
+        assert_eq!(got["error"]["code"], denied, "{got}");
+    }
+    for who in [caller(own(), None), window] {
+        let got = call_as(&host, who, "config.places", places.clone()).await;
+        assert_eq!(got["result"]["files"], json!([]), "{got}");
+    }
+}

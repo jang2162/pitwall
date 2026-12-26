@@ -42,8 +42,8 @@ export const COMMON = ["name", "cwd", "env", "envFile", "before", "ready"] as co
 /** 폼 밖에 두고 그대로 보내는 공통 칸. */
 export const KEPT = ["profiles", "debug"] as const;
 
-/** 준비 조건(`[ready]`)을 둘 수 없는 종류 — 프로세스가 없다(`pw_run::config::ready`). */
-const NO_READY: readonly string[] = ["sql", "compound"];
+/** 준비 조건(`[ready]`)을 둘 수 없는 종류 — 이 컴퓨터에 프로세스가 없다(`pw_run::config::ready`). */
+const NO_READY: readonly string[] = ["sql", "compound", "ssh"];
 
 export function canWaitReady(type: string): boolean {
   return !NO_READY.includes(type);

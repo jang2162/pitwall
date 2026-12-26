@@ -78,6 +78,12 @@ describe("the run config form", () => {
           "files*:list",
           "transaction:enum",
         ],
+        "ssh": [
+          "args:list",
+          "host*:text",
+          "script*:text",
+          "timeout:text",
+        ],
       }
     `);
     expect(schema.commonRequired).toEqual(["name"]);
@@ -123,9 +129,10 @@ describe("the run config form", () => {
     expect(missingRequired(ready({ by: "log" }), schema)).toContain("readyLog");
     expect(missingRequired(form, schema)).toEqual([]);
     expect(configOf({ ...form, type: "sql" }, schema, config).ready).toBeNull();
-    expect(["shell", "npm", "sql", "compound"].map(canWaitReady)).toEqual([
+    expect(["shell", "npm", "sql", "compound", "ssh"].map(canWaitReady)).toEqual([
       true,
       true,
+      false,
       false,
       false,
     ]);

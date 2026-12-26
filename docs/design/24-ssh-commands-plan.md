@@ -92,7 +92,7 @@
 | SC-04 | 에이전트의 승인과 툴 `ssh_host_list` · `ssh_run` | `pw_run::runs::ssh_tool` · `pw_mcp` · `pw_remote::ssh::commands` | 끝 |
 | SC-05 | DB 터널에서 서버 목록 쓰기, 곳마다 다른 값 | `pw_db::tunnel` · `pw_core::config::places` | 끝(화면은 SC-07) |
 | SC-06 | 이미 붙어 있는 다른 머신의 요청과 실행(23 의 OV-07) | 있던 조회를 링크로 | 끝(화면은 SC-07) |
-| SC-07 | 화면 시안 | 저장소 밖 | |
+| SC-07 | 화면 | 시안을 냈고 확인을 기다린다 | |
 
 진짜 sshd 로 보는 시험은 `mise run test-ssh`(도커가 있어야 한다). 로그인 셸이 ash(BusyBox) · dash · bash · zsh · fish 인 다섯 사용자에게 보낸다.
 
