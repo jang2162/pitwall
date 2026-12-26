@@ -487,8 +487,8 @@ it("names the update channels in the app's language and keeps the stored values"
   ]);
   expect(select.value).toBe("preview");
   expect(line.textContent).toContain("업데이트 채널");
-  expect(line.textContent).toContain("정식 버전이 나오기 전에 먼저 써 보는 버전");
-  expect(line.textContent).toContain("더 높은 정식 버전이 나오면 업데이트합니다");
+  expect(line.textContent).toContain("시험을 선택하면 출시 전 버전도 받습니다");
+  expect(line.textContent).toContain("더 높은 정식 버전이 나올 때까지 지금 버전을 사용합니다");
   expect(line.textContent).toContain("기본값 정식");
   await act(async () => {
     setValue(select, "stable");
@@ -507,7 +507,7 @@ it("names the update channels in the app's language and keeps the stored values"
   expect(row("editor.font_size")).toBeNull();
   const en = settingsStrings(bundledTranslator("en")).keys.named["update.channel"]!;
   expect(en.values).toEqual({ stable: "Stable", preview: "Preview" });
-  expect(en.hint).toContain("keeps its current version until a higher stable version is released");
+  expect(en.hint).toContain("keeps this version until a higher stable version is released");
 });
 
 it("does not show a secret value", async () => {
