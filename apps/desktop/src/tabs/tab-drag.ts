@@ -7,6 +7,7 @@
 // 줄을 벗어나면 탭은 제자리에서 흐려지고, 거기부터는 Rust 가 포인터 아래의 창을 보고 정한다(새 창 · 다른 창의 탭 줄 — native.ts 의
 // `dragMove` · `drop`). 포인터를 잡고 있어 창 밖의 사건도 온다.
 
+import { missingTrafficLights } from "../full-screen/full-screen";
 import type { TabDragAt } from "./contract";
 
 /** 이만큼(px) 움직여야 끌기로 친다 — 그보다 작으면 누르기다. */
@@ -131,8 +132,8 @@ export function startTabDrag(
   let taken = false;
   const outsideAt = (): TabDragAt => ({
     ...at,
-    // 새 창에서는 끄는 탭이 줄의 맨 앞이다.
-    grabX: start.x + start.scroll - slots[from]!.left,
+    // 새 창에서는 끄는 탭이 줄의 맨 앞이고, 그 창에는 신호등이 있다.
+    grabX: start.x + start.scroll - slots[from]!.left + missingTrafficLights(),
     grabY: start.y,
     near: near(),
   });

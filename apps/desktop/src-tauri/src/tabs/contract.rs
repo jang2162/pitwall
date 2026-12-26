@@ -30,6 +30,7 @@
 //! | `tabs_set_visible` | `visible` | 부른 탭이 화면에 보이는가(`document.visibilityState`). 보이는 탭의 것만 듣는다 — [`TabList::front`] 를 고른다 |
 //! | `tabs_reload` | — | 죽은 탭의 오류 페이지가 부른다 — 프로젝트를 다시 읽는다 |
 //! | `window_bring_forward` | — | 앱이 포커스를 가졌으면 부른 웹뷰를 보이고 그 창을 앞으로 |
+//! | `window_full_screen` | — | 부른 웹뷰가 든 창이 전체 화면인가 |
 //! | `window_set_theme` | `theme` | 부른 웹뷰가 든 창의 테마(`null` 이면 시스템) |
 
 use serde::{Deserialize, Serialize};
@@ -52,6 +53,9 @@ pub const OVERVIEW_EVENT: &str = "tabs://overview";
 
 /// 이 웹뷰가 든 창의 테마가 바뀌었다. payload 는 `"light"` · `"dark"`.
 pub const THEME_CHANGED_EVENT: &str = "window://theme-changed";
+
+/// 이 웹뷰가 든 창이 전체 화면에 들어갔거나 나오기 시작했다. payload 는 전체 화면인가(`bool`). 때는 [`crate::full_screen`].
+pub const FULL_SCREEN_CHANGED_EVENT: &str = "window://full-screen-changed";
 
 /// 탭의 종류.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -252,6 +256,7 @@ mod tests {
                 "closeRequested": CLOSE_REQUESTED_EVENT,
                 "dragOver": DRAG_OVER_EVENT,
                 "failed": FAILED_EVENT,
+                "fullScreenChanged": FULL_SCREEN_CHANGED_EVENT,
                 "overview": OVERVIEW_EVENT,
                 "themeChanged": THEME_CHANGED_EVENT,
             },

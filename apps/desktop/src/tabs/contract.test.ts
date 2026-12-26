@@ -46,8 +46,10 @@ import {
   TABS_CHANGED_EVENT,
   TABS_FAILED_EVENT,
   TABS_OVERVIEW_EVENT,
+  WINDOW_FULL_SCREEN_CHANGED_EVENT,
   WINDOW_THEME_CHANGED_EVENT,
 } from "./contract";
+import { followFullScreen } from "../full-screen/full-screen";
 import { bringForward } from "../lsp/window-focus";
 import { tauriWindowTheme } from "../theme/adapters";
 
@@ -68,6 +70,7 @@ describe("the contract with src-tauri/src/tabs", () => {
       closeRequested: TAB_CLOSE_REQUESTED_EVENT,
       dragOver: TAB_DRAG_OVER_EVENT,
       failed: TABS_FAILED_EVENT,
+      fullScreenChanged: WINDOW_FULL_SCREEN_CHANGED_EVENT,
       overview: TABS_OVERVIEW_EVENT,
       themeChanged: WINDOW_THEME_CHANGED_EVENT,
     });
@@ -164,6 +167,9 @@ describe("tauriTabsNative", () => {
     await bringForward();
     vi.unstubAllGlobals();
     await tauriWindowTheme()!.set(null);
+    vi.stubGlobal("document", { documentElement: { toggleAttribute: () => {} } });
+    await followFullScreen();
+    vi.unstubAllGlobals();
     const called = Object.fromEntries(
       tauri.calls.map((c) => [c.command, Object.keys(c.args ?? {}).sort()]),
     );

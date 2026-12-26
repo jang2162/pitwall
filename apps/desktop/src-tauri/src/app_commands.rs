@@ -57,6 +57,7 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("open_file_as_project", &[File]),
     // 웹뷰가 든 창의 일(src/lsp/window-focus.ts, src/theme/adapters.ts) — 자기 창에만 닿는다(tabs/commands.rs).
     ("window_bring_forward", ALL),
+    ("window_full_screen", ALL),
     ("window_set_theme", ALL),
     // 탭 줄(src/tabs/native.ts, 뜻은 tabs/contract.rs) — 자기 창의 탭에만 닿는다.
     ("tabs_list", TABS),
@@ -137,6 +138,7 @@ mod tests {
         "install_shell_command",
         "note_input",
         "window_bring_forward",
+        "window_full_screen",
         "window_set_theme",
     ];
 

@@ -241,6 +241,7 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::tabs::commands::tabs_set_visible,
             crate::tabs::commands::tabs_reload,
             crate::tabs::commands::window_bring_forward,
+            crate::tabs::commands::window_full_screen,
             crate::tabs::commands::window_set_theme
         ]))
         .on_window_event(on_window_event)

@@ -153,15 +153,22 @@ body {
   display: none;
 }
 
-/* macOS overlay 타이틀바. 높이는 탭 줄과 같다 — 네이티브가 모든 창의 신호등을 그 높이의 가운데에 놓는다. 왼쪽 78px 은 신호등 자리다. */
+/* macOS overlay 타이틀바. 높이는 탭 줄과 같다 — 네이티브가 모든 창의 신호등을 그 높이의 가운데에 놓는다. 전체 화면에는 신호등이 없어 자리를 비우지
+   않는다(full-screen/full-screen.ts). */
+:root[data-platform="mac"] {
+  --app-traffic-lights: 78px;
+}
+:root[data-platform="mac"][data-full-screen] {
+  --app-traffic-lights: 0px;
+}
 :root[data-platform="mac"] .titlebar {
   display: flex;
   align-items: center;
   justify-content: center;
   flex: none;
   height: var(--app-size-tab-strip);
-  padding-left: 78px;
-  padding-right: 78px;
+  padding-left: max(var(--app-traffic-lights), 8px);
+  padding-right: max(var(--app-traffic-lights), 8px);
   font-weight: 600;
 }
 
@@ -188,7 +195,7 @@ body {
   font-size: var(--app-size-chrome-text);
 }
 :root[data-platform="mac"] .tab-strip {
-  padding-left: 78px;
+  padding-left: var(--app-traffic-lights);
 }
 
 /* 넘친 탭 줄은 굴리되 스크롤바를 그리지 않는다. 뒤엣것은 `scrollbar-width` 를 모르는 WebKit(macOS 15.2 앞)의 것이다. */

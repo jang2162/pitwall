@@ -13,6 +13,8 @@ export const TAB_DRAG_OVER_EVENT = "tabs://drag-over";
 export const TABS_OVERVIEW_EVENT = "tabs://overview";
 /** 이 웹뷰가 든 창의 테마가 바뀌었다(payload `"light"` · `"dark"`). */
 export const WINDOW_THEME_CHANGED_EVENT = "window://theme-changed";
+/** 이 웹뷰가 든 창이 전체 화면에 들어갔거나 나오기 시작했다. payload 는 전체 화면인가(`boolean`). */
+export const WINDOW_FULL_SCREEN_CHANGED_EVENT = "window://full-screen-changed";
 
 export type TabKind = "project" | "newTab";
 

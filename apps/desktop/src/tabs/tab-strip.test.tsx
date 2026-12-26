@@ -402,6 +402,22 @@ it("gives the slack above the page to the strip of the window that shows there",
   expect(calls.map(([name]) => name)).toEqual(["dragMove", "dragEnd", "reorder"]);
 });
 
+it("keeps the held spot under the pointer when a full screen window gives up a tab", async () => {
+  document.documentElement.dataset.platform = "mac";
+  document.documentElement.setAttribute("data-full-screen", "");
+  try {
+    await show([project("a"), project("b")]);
+    stayPut();
+    await dragA(60, 300);
+    // 새 창의 첫 탭은 신호등 뒤에서 시작한다.
+    const at = { x: 60, y: 300, grabX: 60 + 78, grabY: 10, near: false };
+    expect(calls.at(-1)).toEqual(["drop", "a", at]);
+  } finally {
+    document.documentElement.removeAttribute("data-full-screen");
+    delete document.documentElement.dataset.platform;
+  }
+});
+
 it("fades the tab outside the strip and takes it back inside", async () => {
   await show([project("a"), project("b"), project("c")]);
   stayPut();

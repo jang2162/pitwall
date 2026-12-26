@@ -306,6 +306,11 @@ pub async fn window_bring_forward<R: Runtime>(webview: Webview<R>) -> Result<(),
 }
 
 #[tauri::command]
+pub async fn window_full_screen<R: Runtime>(webview: Webview<R>) -> Result<bool, String> {
+    Ok(crate::full_screen::is_on(&webview.window()))
+}
+
+#[tauri::command]
 pub async fn window_set_theme<R: Runtime>(
     webview: Webview<R>,
     theme: Option<Theme>,

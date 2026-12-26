@@ -23,6 +23,7 @@
     "tabs_set_visible": ["visible"],
     "tabs_reload": [],
     "window_bring_forward": [],
+    "window_full_screen": [],
     "window_set_theme": ["theme"]
   },
   "events": {
@@ -30,6 +31,7 @@
     "closeRequested": "tabs://close-requested",
     "dragOver": "tabs://drag-over",
     "failed": "tabs://failed",
+    "fullScreenChanged": "window://full-screen-changed",
     "overview": "tabs://overview",
     "themeChanged": "window://theme-changed"
   },

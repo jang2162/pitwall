@@ -25,6 +25,7 @@ mod density;
 mod detach;
 mod diag;
 mod drop_import;
+mod full_screen;
 mod i18n;
 mod instance;
 mod ipc;
@@ -464,6 +465,7 @@ fn main() {
         .manage(perf)
         .manage(update_settings)
         .manage(density)
+        .manage(full_screen::FullScreen::default())
         .manage(mcp_sessions.clone())
         .manage(Arc::clone(&last_input))
         // 메뉴(`menu::build`)가 지금 언어로 글자를 만든다 — 메뉴보다 먼저 등록한다.
@@ -474,6 +476,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             {
                 tab_keys::watch_menu();
+                full_screen::watch(app.handle());
                 let lights = app.state::<density::Current>().lights.clone();
                 lights.install(app);
             }

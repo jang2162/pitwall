@@ -77,6 +77,7 @@ impl Fixture {
             .manage(Tabs::new(paths.data.join("session.json")))
             .manage(PendingOpens::default())
             .manage(FileWindows::default())
+            .manage(crate::full_screen::FullScreen::default())
             .manage(pw_mcp::sessions::Sessions::new())
             .build(mock_context(noop_assets()))
             .unwrap();
@@ -1045,6 +1046,7 @@ fn commands_accept_a_tab_webview() {
         (&a, "perf_report", json!({ "event": "typing", "data": {} })),
         ("welcome-1", "take_pending_find_project", json!({})),
         (&a, "window_bring_forward", json!({})),
+        (&a, "window_full_screen", json!({})),
         (&a, "window_set_theme", json!({ "theme": "dark" })),
         (&a, "window_set_theme", json!({ "theme": null })),
     ] {
@@ -1060,6 +1062,64 @@ fn commands_accept_a_tab_webview() {
             .unwrap()
             .contains("is not a bundle window"),
     );
+}
+
+/// 전체 화면은 창마다다. 숨은 탭도 듣고, 옮긴 탭은 받은 창의 것을 따른다.
+#[test]
+fn every_page_follows_the_full_screen_of_its_own_window() {
+    use crate::full_screen::tests::set;
+
+    let f = Fixture::new();
+    let (a, b) = (f.open("a"), f.open("b"));
+    let other = f.new_window();
+    let c = f.open("c");
+    let heard = Arc::new(Mutex::new(Vec::<(String, bool)>::new()));
+    for tab in [&a, &b, &c] {
+        let (heard, tab) = (Arc::clone(&heard), tab.clone());
+        f.webview(&tab.clone())
+            .listen(contract::FULL_SCREEN_CHANGED_EVENT, move |event| {
+                let on = serde_json::from_str(event.payload()).unwrap();
+                heard.lock().unwrap().push((tab.clone(), on));
+            });
+    }
+    let take = || {
+        let mut heard = std::mem::take(&mut *heard.lock().unwrap());
+        heard.sort();
+        heard
+    };
+    let asked = |tab: &str| f.invoke(tab, "window_full_screen", json!({})).unwrap();
+    let window = f.webview(&a).window();
+
+    set(&window, true);
+    // 탭 id 는 무작위라 어느 쪽이 앞인지 모른다.
+    let mut both = [(a.clone(), true), (b.clone(), true)];
+    both.sort();
+    assert_eq!(take(), both);
+    set(&window, true);
+    assert_eq!(take(), [], "nothing changed");
+    assert_eq!([asked(&a), asked(&b), asked(&c)], [true, true, false]);
+
+    // 전체 화면이 아닌 창으로, 다시 전체 화면인 창으로.
+    let home = window.label().to_owned();
+    for (to, on) in [(other, false), (home, true)] {
+        move_tab(
+            f.handle(),
+            &b,
+            &MoveTo::Window {
+                label: to,
+                index: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(take(), [(b.clone(), on)]);
+        assert_eq!(asked(&b), on);
+    }
+    move_tab(f.handle(), &b, &MoveTo::NewWindow(None)).unwrap();
+    assert_eq!(take(), [(b.clone(), false)]);
+
+    set(&window, false);
+    assert_eq!(take(), [(a.clone(), false)]);
+    assert_eq!(asked(&a), false);
 }
 
 /// 탭은 자기 창의 탭만 건드린다.

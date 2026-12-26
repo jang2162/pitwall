@@ -267,7 +267,7 @@ fn sent() -> MutexGuard<'static, VecDeque<bool>> {
 
 /// # Safety
 /// Foundation 이 떠 있어야 한다(macOS 앱은 늘 그렇다).
-unsafe fn string(text: &CStr) -> Retained<AnyObject> {
+pub unsafe fn string(text: &CStr) -> Retained<AnyObject> {
     let class = AnyClass::get(c"NSString").expect("Foundation is loaded");
     unsafe { msg_send![class, stringWithUTF8String: text.as_ptr()] }
 }

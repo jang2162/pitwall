@@ -1265,11 +1265,13 @@ pub fn move_tab<R: Runtime>(app: &AppHandle<R>, id: &str, to: &MoveTo) -> Result
             }
         };
         let done = put_into(&webview, &target)
+            .inspect(|()| crate::full_screen::tell(&webview, &target))
             .and_then(|()| webview.show())
             .and_then(|()| set_visible(&covered, false))
             .and_then(|()| set_visible(&uncover, true));
         done.map_err(|error| {
-            let back = put_into(&webview, &old);
+            let back =
+                put_into(&webview, &old).inspect(|()| crate::full_screen::tell(&webview, &old));
             let lost = back.is_err();
             warn_err("putting the tab back", back);
             let _ = if shown {
@@ -1960,6 +1962,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             }
         }
         WindowEvent::Destroyed => {
+            crate::full_screen::forget(window);
             let gone = {
                 let mut model = tabs.model();
                 model.set_focused(label, false);
