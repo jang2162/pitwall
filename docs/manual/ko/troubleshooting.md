@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/troubleshooting.md @ v0.3.0-preview.2 -->
+<!-- source: docs/manual/en/troubleshooting.md @ v0.3.0 -->
 
 # 문제 해결
 

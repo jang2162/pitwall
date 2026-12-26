@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/configuration.md @ v0.3.0-preview.2 -->
+<!-- source: docs/manual/en/configuration.md @ v0.3.0 -->
 
 # 설정
 
@@ -190,7 +190,7 @@ timeout = "30s"
 | `agent` | `false` | **에이전트의 명령 허용** |
 | `agent_approval` | `"ask"` | **승인 방식**: `ask`, `saved`, `session`, `never` |
 
-`ssh` 구성은 `before` 나 복합 구성의 단계로 사용할 수 없습니다. Pitwall 0.3.0-preview.1 이하에서는 `ssh` 구성을 사용할 수 없습니다.
+`ssh` 구성은 `before` 나 복합 구성의 단계로 사용할 수 없습니다. Pitwall 0.2.0 이하에서는 `ssh` 구성을 사용할 수 없습니다.
 
 데이터베이스 연결의 SSH 터널에도 저장한 호스트의 이름을 쓸 수 있습니다.
 

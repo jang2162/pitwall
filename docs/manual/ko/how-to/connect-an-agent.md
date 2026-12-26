@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/how-to/connect-an-agent.md @ v0.3.0-preview.2 -->
+<!-- source: docs/manual/en/how-to/connect-an-agent.md @ v0.3.0 -->
 
 # 에이전트 연결하기
 
