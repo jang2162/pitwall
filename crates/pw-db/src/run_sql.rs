@@ -833,6 +833,7 @@ impl DbSessions {
                 output.exited(RunExit {
                     code: Some(code),
                     signal: None,
+                    remote: None,
                 });
             });
             Ok(Arc::new(SqlRun {

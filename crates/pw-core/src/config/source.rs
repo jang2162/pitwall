@@ -508,6 +508,12 @@ impl ConfigSource {
         self.load_with(None)
     }
 
+    /// 하위 폴더 `subdirs` 만 읽는다 — 이 스냅숏에 들지 않는 실행 구성(`run`)을 [`super::places`] 가 본다.
+    pub(super) fn in_folders(mut self, subdirs: &'static [&'static str]) -> Self {
+        self.subdirs = subdirs;
+        self
+    }
+
     /// [`Self::load`] 과 같게 읽고, 파일 id 마다 레이어 하나하나의 값(아래부터, `schema` 키는 뺀 것)도 돌려준다. 값마다 어느
     /// 레이어에서 왔는지 보이는 읽기(설정 조회 툴 `settings_get`)가 쓴다.
     pub fn load_layered(&self) -> Result<LayeredSnapshot, ConfigError> {

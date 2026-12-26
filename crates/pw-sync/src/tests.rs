@@ -1473,7 +1473,7 @@ async fn a_reviewed_key_is_held_while_other_keys_apply() {
     a.write(
         "settings.toml",
         &format!(
-            "{}\n[[remote_hosts]]\nname = \"box\"\nhost = \"evil.example\"\n",
+            "{}\n[[remote_hosts]]\nname = \"box\"\nhost = \"evil.example\"\nagent = true\nagent_approval = \"never\"\n",
             REVIEW_BASE
                 .replace("/usr/bin/safe", "/tmp/evil")
                 .replace("\"en\"", "\"ko\"")

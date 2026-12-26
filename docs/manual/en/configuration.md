@@ -154,6 +154,40 @@ A configuration with `before = ["database"]` then starts when the port accepts c
 
 If the server ends first or the time runs out, the rest does not start. Pitwall uses a server that already runs, and never restarts one by itself. When a server ends without being stopped, you get a notification with a **Rerun** button.
 
+### Send a command to a server
+
+Save the server in your own `settings.toml`. A `[[remote_hosts]]` entry in a project file has no effect.
+
+```toml
+[[remote_hosts]]
+nickname = "staging"
+host = "staging"          # a name from ~/.ssh/config, or an address
+```
+
+Then add a configuration of type `ssh`:
+
+```toml
+schema = 1
+name = "Staging disk"
+type = "ssh"
+host = "staging"
+script = 'df -h "$1"'
+args = ["/var/lib"]
+timeout = "30s"
+```
+
+The server's `sh` runs the script once, whatever the login shell is. Put values in `args` or `env`: they arrive unchanged. `timeout` goes from `1s` to `1h` and is `60s` by default. Stopping the run ends the command on the server. If Pitwall cannot confirm that, the run says that it may still be running.
+
+| Key of `[[remote_hosts]]` | Default | Description |
+| --- | --- | --- |
+| `production` | `false` | You confirm every command, and agents are blocked |
+| `agent` | `false` | Agents see the name of the server and can send commands. See [Commands on servers](how-to/connect-an-agent.md#commands-on-servers) |
+| `agent_approval` | `"ask"` | When Pitwall asks you: `ask`, `saved`, `session` or `never` |
+
+An `ssh` configuration cannot be a step of `before` or of a compound configuration. Pitwall 0.3.0-preview.1 and earlier cannot use `ssh` configurations.
+
+An SSH tunnel of a database connection can also use the name of a saved server.
+
 ## Run history
 
 Open **History** at the right end of the tabs in the **Run** tool window to see past runs and their logs. In a project on a remote machine, it shows the history of that machine.

@@ -37,7 +37,7 @@ pub const MAX_HOSTS: usize = 1000;
 )]
 #[serde(rename_all = "camelCase")]
 pub struct DbSshHosts {
-    /// 파일에 나온 순서, 같은 이름은 한 번.
+    /// 저장한 서버(전역 설정의 `[[remote_hosts]]`), 그 뒤에 `~/.ssh/config` 의 이름이 파일에 나온 순서로. 같은 이름은 한 번.
     pub hosts: Vec<String>,
 }
 
@@ -265,13 +265,18 @@ impl Connections {
     ) -> Result<DbSshHosts, RpcError> {
         require_project_window(scope, &params.project_id)?;
         self.trust_gate(&params.project_id, params.worktree.as_deref())?;
-        let Some(home) = home else {
-            return Ok(DbSshHosts { hosts: Vec::new() });
-        };
-        let ssh_dir = home.join(".ssh");
-        Ok(DbSshHosts {
-            hosts: hosts_in(&ssh_dir.join("config"), &ssh_dir, home),
-        })
+        // 저장한 서버가 먼저다 — 같은 이름이면 터널도 그쪽으로 간다.
+        let mut hosts: Vec<String> = self.servers().map(|s| s.names()).unwrap_or_default();
+        hosts.retain(|name| pw_db_driver::tunnel::check_destination(name).is_ok());
+        if let Some(home) = home {
+            let ssh_dir = home.join(".ssh");
+            for name in hosts_in(&ssh_dir.join("config"), &ssh_dir, home) {
+                if !hosts.contains(&name) {
+                    hosts.push(name);
+                }
+            }
+        }
+        Ok(DbSshHosts { hosts })
     }
 }
 

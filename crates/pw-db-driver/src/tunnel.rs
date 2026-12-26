@@ -136,6 +136,18 @@ pub fn check_db_host(host: &str) -> Result<(), &'static str> {
     }
 }
 
+/// 사람이 저장한 서버로 가는 길 — 목적지의 이름 대신 쓴다. 전역 설정에서만 만든다(연결 설정 파일은 ssh 옵션을 줄 수 없다 — 결정 D47).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct TunnelRoute {
+    /// 호스트 이름 · 주소.
+    pub host: String,
+    /// 사람의 ssh 옵션과 사용자 · 포트.
+    pub options: Vec<String>,
+}
+
+/// [`ssh_args_via`] 의 앞에 늘 붙는 인자 수(`-N` 과 `-o` 셋).
+const FIXED_OPTIONS: usize = 7;
+
 /// ssh 의 인자(실행 파일 뒤). 머리 주석의 고정 argv.
 pub fn ssh_args(
     local_port: u16,
@@ -143,10 +155,30 @@ pub fn ssh_args(
     db_port: u16,
     destination: &str,
 ) -> DbResult<Vec<OsString>> {
+    check_destination(destination).map_err(|why| {
+        DbError::new(
+            DbErrorKind::Invalid,
+            format!("ssh tunnel destination {why}"),
+        )
+    })?;
+    ssh_args_via(local_port, db_host, db_port, destination, &[])
+}
+
+/// [`ssh_args`] 에 사람의 옵션을 더한 것. 고정 옵션이 앞이다 — ssh 는 먼저 나온 값을 쓴다.
+fn ssh_args_via(
+    local_port: u16,
+    db_host: &str,
+    db_port: u16,
+    destination: &str,
+    options: &[String],
+) -> DbResult<Vec<OsString>> {
     let refuse = |what: &str, why: &str| {
         DbError::new(DbErrorKind::Invalid, format!("ssh tunnel {what} {why}"))
     };
-    check_destination(destination).map_err(|why| refuse("destination", why))?;
+    // 저장한 서버의 주소는 대괄호 없는 IPv6 일 수 있다. 연결 설정의 목적지는 읽을 때 이미 [`check_destination`] 을 지났다.
+    if !ipv6_chars(destination) {
+        check_destination(destination).map_err(|why| refuse("destination", why))?;
+    }
     check_db_host(db_host).map_err(|why| refuse("db host", why))?;
     if db_port == 0 {
         return Err(DbError::new(
@@ -168,11 +200,12 @@ pub fn ssh_args(
         "ServerAliveInterval=30",
         "-o",
         "ControlPath=none",
-        "-L",
     ]
     .into_iter()
     .map(OsString::from)
+    .chain(options.iter().map(OsString::from))
     .chain([
+        OsString::from("-L"),
         OsString::from(format!("{LOOPBACK}:{local_port}:{host}:{db_port}")),
         OsString::from("--"),
         OsString::from(destination),
@@ -188,6 +221,8 @@ pub struct TunnelKey {
     pub destination: String,
     pub db_host: String,
     pub db_port: u16,
+    /// 저장한 서버면 그 길. 설정이 바뀌면 다른 터널이다.
+    pub route: Option<TunnelRoute>,
 }
 
 /// ssh 에 줄 askpass(M2-06). 환경(`SSH_ASKPASS` 등)과 「지금 사람에게 묻는 중인가」, 그리고 터널이 준비될 때까지 쥐고 있을 것(그
@@ -464,7 +499,11 @@ async fn spawn_until_ready(
     ready_timeout: Duration,
     records: Option<&std::path::Path>,
 ) -> Attempt {
-    let args = match ssh_args(port, &key.db_host, key.db_port, &key.destination) {
+    let (destination, options) = match &key.route {
+        Some(route) => (&route.host, route.options.as_slice()),
+        None => (&key.destination, [].as_slice()),
+    };
+    let args = match ssh_args_via(port, &key.db_host, key.db_port, destination, options) {
         Ok(args) => args,
         Err(e) => return Attempt::Failed(e),
     };

@@ -168,7 +168,13 @@ pub fn content(parts: &SeenParts<'_>) -> Result<SeenContent, String> {
     // argv 의 래퍼 경로는 루트를 이어 붙인 글이라 루트를 글 그대로와 실제 경로 둘로 본다.
     let roots: [&Path; 2] = [parts.root, &real_root];
     let mut runtime = Vec::new();
-    for path in runtime_files(&real_cwd, parts.home) {
+    // SSH 명령은 이 컴퓨터의 런타임 환경을 쓰지 않는다.
+    let local = !matches!(config.kind, RunKindConfig::Ssh { .. });
+    for path in local
+        .then(|| runtime_files(&real_cwd, parts.home))
+        .into_iter()
+        .flatten()
+    {
         let contents = read_small(&path).map_err(|why| {
             format!(
                 "`{}`: cannot read the runtime file {}: {why}",

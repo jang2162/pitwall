@@ -169,6 +169,13 @@ pub fn expand<'a>(
     let root = walk.node(key, config, true)?;
     let mut seen_sql = BTreeSet::new();
     for step in &walk.steps {
+        // 사슬의 승인은 단계를 묶어 한 번에 받는다 — 서버마다 다른 승인 방식을 담지 못한다(24-ssh-commands-plan.md SC-D6).
+        if matches!(step.config.kind, RunKindConfig::Ssh { .. }) {
+            return Err(format!(
+                "`{}` sends a command over ssh; ssh configurations run on their own, not as a step of a chain",
+                step.key
+            ));
+        }
         if matches!(step.config.kind, RunKindConfig::Sql { .. }) && !seen_sql.insert(&step.key) {
             return Err(format!(
                 "the sql configuration `{}` runs twice in this chain; an sql step runs once per chain",

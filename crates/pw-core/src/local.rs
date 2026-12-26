@@ -176,6 +176,7 @@ impl LocalHost {
                 registry.clone(),
                 config_writes.unwrap_or_default(),
             );
+            crate::config::places::register(&mut router, config.paths.clone(), registry.clone());
             crate::config::set_tool::register(
                 &mut router,
                 config.paths.clone(),

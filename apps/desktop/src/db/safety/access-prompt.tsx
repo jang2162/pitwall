@@ -79,7 +79,12 @@ export function approvalOf(request: DbApprovalRequest): DbApproval {
     case "file":
       return { kind: "file", realPath: request.realPath };
     case "tunnel":
-      return { kind: "tunnel", hostRef: request.hostRef, target: request.target };
+      return {
+        kind: "tunnel",
+        hostRef: request.hostRef,
+        target: request.target,
+        address: request.address,
+      };
     case "certFiles":
       return { kind: "certFiles", files: request.files, target: request.target };
   }
@@ -186,6 +191,11 @@ function Rows({ rows, testId }: { rows: [string, string][]; testId: string }) {
   );
 }
 
+/** 저장한 서버면 이름과 실제 주소를 함께 보인다. */
+function tunnelServer(hostRef: string, address?: string | null): string {
+  return address ? `${hostRef} (${address})` : hostRef;
+}
+
 /** 요청이 보이는 것(확인할 값과 대상). */
 function requestRows(request: DbApprovalRequest, T: DbAccessStrings): [string, string][] {
   switch (request.kind) {
@@ -194,7 +204,10 @@ function requestRows(request: DbApprovalRequest, T: DbAccessStrings): [string, s
     case "file":
       return [[T.field.path, request.realPath]];
     case "tunnel":
-      return [[T.field.destination, request.hostRef], ...targetRows(request.target, T)];
+      return [
+        [T.field.destination, tunnelServer(request.hostRef, request.address)],
+        ...targetRows(request.target, T),
+      ];
     case "certFiles": {
       const files: [string, string][] = [];
       if (request.files.sslrootcert) files.push([T.field.sslrootcert, request.files.sslrootcert]);
@@ -217,7 +230,7 @@ function previousRows(
     case "tunnel":
       return request.previous
         ? [
-            [T.field.destination, request.previous.hostRef],
+            [T.field.destination, tunnelServer(request.previous.hostRef, request.previous.address)],
             ...targetRows(request.previous.target, T),
           ]
         : undefined;

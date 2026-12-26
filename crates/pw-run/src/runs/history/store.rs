@@ -21,7 +21,8 @@ const BUSY: Duration = Duration::from_secs(2);
 const LOCK_GRACE: Duration = Duration::from_secs(60);
 
 /// 판 `i` → `i + 1`. id 는 `AUTOINCREMENT` — 지운 번호를 다시 쓰지 않는다(쪽 넘기기의 커서다).
-const MIGRATIONS: &[&str] = &["CREATE TABLE runs (
+const MIGRATIONS: &[&str] = &[
+    "CREATE TABLE runs (
          id          INTEGER PRIMARY KEY AUTOINCREMENT,
          run_id      TEXT NOT NULL UNIQUE,
          host        TEXT NOT NULL,
@@ -49,13 +50,16 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE runs (
      CREATE INDEX runs_project ON runs(project_id, id);
      CREATE INDEX runs_started ON runs(started_at);
      CREATE INDEX runs_open ON runs(host) WHERE outcome = 'running';
-     CREATE INDEX runs_logs ON runs(ended_at) WHERE log = 'kept';"];
+     CREATE INDEX runs_logs ON runs(ended_at) WHERE log = 'kept';",
+    // `RunExit::remote` 의 JSON. 칸만 더해 앞 판의 앱도 같은 파일을 읽고 쓴다.
+    "ALTER TABLE runs ADD COLUMN exit_remote TEXT;",
+];
 
 #[allow(clippy::cast_possible_truncation)] // 단계는 몇 개다.
 const SCHEMA: u32 = MIGRATIONS.len() as u32;
 
 const COLUMNS: &str = "id, run_id, project_id, config, name, kind, config_type, by_agent, client, worktree, cwd, profile,
-     started_at, ended_at, outcome, exit_code, exit_signal, stopped, unexpected, restart_of, log, log_bytes";
+     started_at, ended_at, outcome, exit_code, exit_signal, stopped, unexpected, restart_of, log, log_bytes, exit_remote";
 
 pub(super) struct Store {
     dir: PathBuf,
@@ -150,7 +154,7 @@ impl Store {
         let written = self.with(|conn| {
             conn.execute(
                 "UPDATE runs SET outcome = 'exited', ended_at = ?2, exit_code = ?3, exit_signal = ?4, stopped = ?5,
-                                 unexpected = ?6, log = ?7, log_bytes = ?8
+                                 unexpected = ?6, log = ?7, log_bytes = ?8, exit_remote = ?9
                  WHERE run_id = ?1 AND outcome = 'running'",
                 params![
                     info.run_id,
@@ -161,6 +165,7 @@ impl Store {
                     info.unexpected_exit,
                     log_name(state),
                     i64::try_from(bytes).unwrap_or(i64::MAX),
+                    exit.remote.and_then(|r| serde_json::to_string(&r).ok()),
                 ],
             )
         });
@@ -469,6 +474,10 @@ fn record(row: &Row<'_>) -> rusqlite::Result<Record> {
     let exit = RunExit {
         code: row.get(15)?,
         signal: row.get(16)?,
+        // 뒤 판이 더한 까닭은 읽지 못한다 — 끝 코드 없이 보인다.
+        remote: row
+            .get::<_, Option<String>>(22)?
+            .and_then(|text| serde_json::from_str(&text).ok()),
     };
     Ok(Record {
         id: row.get(0)?,

@@ -146,6 +146,7 @@ fn local_host_parts(
     Arc<pw_db::DbSessions>,
     Option<pw_remote::RemoteHosts>,
 ) {
+    let (servers_paths, servers_askpass) = (paths.clone(), askpass.clone());
     let assembled = pw_host::assemble(pw_host::HostParts {
         id: LOCAL_HOST_ID.into(),
         paths,
@@ -167,6 +168,15 @@ fn local_host_parts(
         settings_window: settings_window(),
         tokio: tauri::async_runtime::handle().inner().clone(),
     });
+    if let Some(remote) = &assembled.remote {
+        remote::attach_commands(
+            &assembled.runs,
+            &assembled.db_sessions,
+            remote,
+            &servers_askpass,
+            servers_paths,
+        );
+    }
     (assembled.host, assembled.db_sessions, assembled.remote)
 }
 

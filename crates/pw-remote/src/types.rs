@@ -159,6 +159,70 @@ pub struct RemoteLastLink {
     pub at: i64,
 }
 
+/// 에이전트가 이 서버에 명령을 보낼 때 언제 묻는가(설정 `agent_approval`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum RemoteAgentApproval {
+    #[default]
+    Ask,
+    Saved,
+    Session,
+    Never,
+}
+
+impl RemoteAgentApproval {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::Saved => "saved",
+            Self::Session => "session",
+            Self::Never => "never",
+        }
+    }
+}
+
+/// 서버의 에이전트 칸(24-ssh-commands-plan.md 「서버 목록의 새 칸」). 읽지 못한 값은 엄한 쪽으로 읽은 것이다.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    specta::Type,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteAccess {
+    pub production: bool,
+    /// 에이전트에게 이름을 보이고 명령을 받는다.
+    pub agent: bool,
+    pub agent_approval: RemoteAgentApproval,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteSetAccessParams {
+    /// 항목 이름.
+    pub name: String,
+    pub access: RemoteAccess,
+}
+
 /// 원격 호스트 하나(`remote.hosts.list`).
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
@@ -202,6 +266,9 @@ pub struct RemoteHostInfo {
     pub direct_port: Option<u16>,
     /// SSH 로 붙을 수 있는가(`false` 면 직접 연결만 — 코드로 페어링한 수동 배치 Relay).
     pub ssh: bool,
+    /// `~/.ssh/config` 에만 있는 호스트는 기본값이다 — 명령을 보내려면 전역 설정에 저장한다.
+    #[serde(default)]
+    pub access: RemoteAccess,
 }
 
 /// 링크가 무엇으로 붙었나. 사람에게 보인다 — 직접 연결이 안 되어 SSH 로 떨어졌으면 `ssh` 다.

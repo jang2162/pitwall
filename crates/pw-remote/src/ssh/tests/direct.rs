@@ -114,6 +114,7 @@ fn entry(direct: Option<u16>, ssh: bool) -> HostEntry {
         ssh_args: Vec::new(),
         direct,
         ssh,
+        access: Default::default(),
     }
 }
 

@@ -647,6 +647,8 @@ pub struct Connections {
     /// 자리([`Connections::load`] · [`Connections::refresh`])가 모두 여기에 더한다 — 연결 설정의 내용을 읽는 길은 그 둘뿐이다.
     /// 앱 실행을 넘어 영속한다(Host 의 상태 DB — M5-17b, [`Connections::attach`] 가 레지스트리를 붙인다).
     pub(crate) marks: crate::gate::MarkMemory,
+    /// 터널이 쓰는 저장한 서버([`Connections::attach_servers`]).
+    servers: OnceLock<Arc<dyn crate::tunnel::TunnelServers>>,
 }
 
 /// (프로젝트 id, 활성 워크트리) — 워크트리마다 공유 설정이 다를 수 있다.
@@ -784,7 +786,25 @@ impl Connections {
             writing: Mutex::new(()),
             settings: crate::settings::DbSettings::default(),
             marks: crate::gate::MarkMemory::default(),
+            servers: OnceLock::new(),
         }
+    }
+
+    /// 저장한 서버를 터널에서 쓰게 한다. 두 번째부터는 무시한다.
+    pub fn attach_servers(&self, servers: Arc<dyn crate::tunnel::TunnelServers>) {
+        let _ = self.servers.set(servers);
+    }
+
+    pub(crate) fn servers(&self) -> Option<&Arc<dyn crate::tunnel::TunnelServers>> {
+        self.servers.get()
+    }
+
+    /// 이 연결의 터널이 가는 저장한 서버. 목록에 없는 이름 · 터널이 없는 연결이면 `None`.
+    pub(crate) fn server_of(
+        &self,
+        config: &DbConnectionConfig,
+    ) -> Option<crate::tunnel::SavedServer> {
+        self.servers()?.find(&config.ssh_tunnel.as_ref()?.host_ref)
     }
 
     /// 두 번째부터는 무시한다.

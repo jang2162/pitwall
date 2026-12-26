@@ -64,6 +64,7 @@ impl ProcessLauncher for Fake {
             run.output.exited(RunExit {
                 code: Some(0),
                 signal: None,
+                remote: None,
             });
         }
         Ok(run)
@@ -85,6 +86,7 @@ impl RunKind for FakeRun {
         self.output.exited(RunExit {
             code: None,
             signal: Some("fake".into()),
+            remote: None,
         });
     }
 }
@@ -690,6 +692,7 @@ fn finished_run(f: &Fixture, bytes: usize) -> RunInfo {
     fake.output.exited(RunExit {
         code: Some(0),
         signal: None,
+        remote: None,
     });
     run
 }
@@ -2058,6 +2061,7 @@ mod confirm;
 mod chain_close;
 mod history;
 mod ready;
+mod ssh;
 
 // ---- 프로그램이 없을 때(22-run-history-plan RH-01) --------------------------------------------------------------------------
 

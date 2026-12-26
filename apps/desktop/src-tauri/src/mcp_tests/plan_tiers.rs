@@ -39,6 +39,8 @@ const PLAN_TIERS: &[(&str, Tier, &[Tier])] = &[
     // 끄기는 늘 `exec`.
     ("run_stop", Exec, &[Exec]),
     ("settings_set", Write, &[Write]),
+    // 저장한 서버에 보내는 명령: 묻는 방식은 사람이 서버마다 고른다(24-ssh-commands-plan.md).
+    ("ssh_run", Dangerous, &[Exec]),
 ];
 
 #[test]

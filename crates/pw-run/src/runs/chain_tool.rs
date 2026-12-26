@@ -554,6 +554,7 @@ impl Runs {
         Ok(RunToolStarted {
             run: tool_run(last),
             sql: (!summaries.is_empty()).then_some(Value::Object(summaries)),
+            ssh: None,
             audit,
             chain: launched.into_iter().map(tool_run).collect(),
         })

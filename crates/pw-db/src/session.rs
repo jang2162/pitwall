@@ -830,12 +830,13 @@ impl Running {
 /// 연결을 여는 터널(M3-11 — `crate::tunnel::SshTunnels`). 없으면 터널이 있는 연결은 열지 않는다.
 pub trait DbTunnels: Send + Sync {
     /// `spec` 의 `connect_to` 를 터널의 로컬 끝으로 채우고, 그 터널을 쓰는 동안 쥘 리스를 돌려준다. `root` 는 활성 워크트리 안의
-    /// 프로젝트 루트(런타임 환경을 고른다). 관문 · 신뢰 게이트 · 확인을 지난 뒤에만 부른다(`crate::connection`).
+    /// 프로젝트 루트(런타임 환경을 고른다). `server` 는 확인할 때 푼 저장한 서버다. 관문 · 신뢰 게이트 · 확인을 지난 뒤에만 부른다(`crate::connection`).
     fn open<'a>(
         &'a self,
         project_id: &'a str,
         root: &'a std::path::Path,
         host_ref: &'a str,
+        server: Option<&'a crate::tunnel::SavedServer>,
         spec: &'a mut pw_db_types::ConnectionSpec,
     ) -> pw_db_driver::BoxFuture<'a, Result<DbTunnelLease, RpcError>>;
 }
@@ -1015,6 +1016,11 @@ impl DbSessions {
     /// 터널(M3-11). 두 번째부터는 무시한다.
     pub fn attach_tunnels(&self, tunnels: Arc<dyn DbTunnels>) {
         let _ = self.tunnels.set(tunnels);
+    }
+
+    /// 터널이 쓰는 저장한 서버(`Connections::attach_servers`).
+    pub fn attach_servers(&self, servers: Arc<dyn crate::tunnel::TunnelServers>) {
+        self.connections.attach_servers(servers);
     }
 
     /// 그리드 보유 행 상한을 설정 대신 고정한다(시험 · 내장). `None` 이면 설정을 따른다.

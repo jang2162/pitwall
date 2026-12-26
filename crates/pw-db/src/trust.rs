@@ -175,6 +175,8 @@ pub enum DbApprovalRequest {
     Tunnel {
         host_ref: String,
         target: Box<DbSecretTarget>,
+        /// `host_ref` 가 저장한 서버면 그 주소.
+        address: Option<String>,
         previous: Option<Box<DbTunnelBinding>>,
     },
     /// 인증서 파일을 읽어 `target` 과의 TLS 에 쓴다(M3-11). `previous` 는 전에 확인한 (파일, 대상).
@@ -205,6 +207,8 @@ pub enum DbApproval {
     Tunnel {
         host_ref: String,
         target: Box<DbSecretTarget>,
+        #[serde(default)]
+        address: Option<String>,
     },
     CertFiles {
         files: DbCertFiles,
@@ -220,6 +224,9 @@ pub enum DbApproval {
 pub struct DbTunnelBinding {
     pub host_ref: String,
     pub target: DbSecretTarget,
+    /// 저장한 서버의 주소. 바뀌면 다시 묻는다. `~/.ssh/config` 의 이름이면 없다.
+    #[serde(default)]
+    pub address: Option<String>,
 }
 
 /// 인증서 파일(활성 워크트리 안의 루트 기준으로 풀고 링크를 끝까지 푼 실제 경로 — 드라이버도 그 경로를 읽는다). 적지 않은 것은 `null`.
@@ -328,6 +335,8 @@ pub struct ResolvedConnection {
     pub spec: ConnectionSpec,
     /// 터널 목적지(M3-11 이 `spec` 의 `connect_to` 를 채운다).
     pub tunnel: Option<String>,
+    /// 터널 목적지가 저장한 서버면 확인한 그 서버.
+    pub server: Option<crate::tunnel::SavedServer>,
     /// 활성 워크트리 안의 프로젝트 루트(터널의 ssh 가 쓸 런타임 환경을 고른다).
     pub root: PathBuf,
 }
@@ -377,6 +386,7 @@ pub(crate) struct Checked {
     allowed_roots: Vec<PathBuf>,
     /// SQLite 의 실제 경로(판정한 그 경로).
     file: Option<PathBuf>,
+    server: Option<crate::tunnel::SavedServer>,
 }
 
 fn approvals_file(data: &Path, project_id: &str) -> Option<PathBuf> {
@@ -597,6 +607,7 @@ impl Connections {
             file = Some(real);
         }
         let target = DbSecretTarget::of(config);
+        let server = self.server_of(config);
         // 터널 목적지 · 인증서 파일(M3-11): 저장한 연결(과 그 연결을 고치는 초안)만 묻는다 — 연결 id 없는 초안의 값은 창에서 사람이
         // 친 것이다(머리 주석). 기억한 확인이 지금과 정확히 같을 때만 묻지 않는다.
         if let Some(id) = connection_id {
@@ -604,12 +615,14 @@ impl Connections {
                 let now = DbTunnelBinding {
                     host_ref: tunnel.host_ref.clone(),
                     target: target.clone(),
+                    address: server.as_ref().map(|s| s.address.clone()),
                 };
                 let previous = approvals.tunnels.get(id);
                 if previous != Some(&now) {
                     return Err(Ok(Blocked::Approval(DbApprovalRequest::Tunnel {
                         host_ref: now.host_ref,
                         target: Box::new(now.target),
+                        address: now.address,
                         previous: previous.cloned().map(Box::new),
                     })));
                 }
@@ -705,6 +718,7 @@ impl Connections {
             password,
             allowed_roots,
             file,
+            server,
         })
     }
 
@@ -760,7 +774,7 @@ impl Connections {
         draft_secret: Option<Secret>,
     ) -> Result<ResolvedConnection, RpcError> {
         let (approvals, _) = self.approvals(&loaded.project.id)?;
-        let checked = self
+        let mut checked = self
             .check(
                 loaded,
                 connection_id,
@@ -773,10 +787,12 @@ impl Connections {
                 Ok(blocked) => blocked.into_error(connection_id),
                 Err(e) => e,
             })?;
+        let server = checked.server.take();
         let spec = build_spec(&config, &loaded.root, checked, &self.settings);
         Ok(ResolvedConnection {
             connection_id: connection_id.map(str::to_owned),
             tunnel: config.ssh_tunnel.as_ref().map(|t| t.host_ref.clone()),
+            server,
             root: loaded.root.clone(),
             config,
             spec,
@@ -827,15 +843,20 @@ impl Connections {
                 })?;
                 tracing::info!(target: "pw_db", project = %params.project_id, connection = %params.connection_id, %variable, "approved the env reference of a db connection");
             }
-            DbApproval::Tunnel { host_ref, target } => {
+            DbApproval::Tunnel {
+                host_ref,
+                target,
+                address,
+            } => {
                 let now = match &config.ssh_tunnel {
                     Some(tunnel) => DbTunnelBinding {
                         host_ref: tunnel.host_ref.clone(),
                         target: DbSecretTarget::of(config),
+                        address: self.server_of(config).map(|s| s.address),
                     },
                     None => return Err(changed()),
                 };
-                if now.host_ref != *host_ref || now.target != **target {
+                if now.host_ref != *host_ref || now.target != **target || now.address != *address {
                     return Err(changed());
                 }
                 let id = params.connection_id.clone();

@@ -145,6 +145,7 @@ fn mini() -> HostEntry {
         ssh_args: Vec::new(),
         direct: None,
         ssh: true,
+        access: Default::default(),
     }
 }
 

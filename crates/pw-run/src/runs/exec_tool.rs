@@ -101,6 +101,9 @@ pub struct RunToolStarted {
     /// it was stopped, and the files that did not run. The console output is also in `run_logs`.
     #[specta(type = Option<pw_rpc::JsonValue>)]
     pub sql: Option<Value>,
+    /// For a command sent over SSH (`ssh_run`, an `ssh` configuration), which waits up to 30 seconds: what it wrote.
+    #[serde(default)]
+    pub ssh: Option<super::SshToolOutput>,
     /// Audit details: the configuration id, its content hash and the run id (no command line or values).
     pub audit: String,
     /// For a configuration with `before` or a `compound` configuration: every run the chain started, in the order it started
@@ -128,7 +131,8 @@ rpc_method! {
     /// configuration content in a trusted project, or the `sql` configuration only queries. A configuration changed since
     /// (its file, its `.env` files, the script it names, the runtime files) is asked again. Untrusted projects do not run.
     /// An `sql` configuration's connection must have been opened by the person in Pitwall, and every statement that is not
-    /// a query is approved each time. A configuration with `before`, or a `compound` one, starts a chain: every step is in
+    /// a query is approved each time. An `ssh` configuration sends its command to a saved server, asks the way the person
+    /// chose for that server, and waits up to 30 seconds (see `ssh_run`). A configuration with `before`, or a `compound` one, starts a chain: every step is in
     /// the plan, each step before the last waits until the one before it exited with code 0, or is ready when it is a server
     /// (`ready` in its configuration — a server that already runs with the same content is used as it is) (a failure stops the
     /// chain and nothing after it starts; a step whose content changed while an earlier step ran stops with `planChanged`), and this
@@ -241,6 +245,14 @@ pub(super) enum Prepared {
         launch: Box<dyn SqlToolLaunch>,
         audit: String,
     },
+    Ssh {
+        launch: super::ssh::SshLaunch,
+        key: String,
+        name: String,
+        profile: Option<String>,
+        content: String,
+        audit: String,
+    },
 }
 
 /// 다시 실행의 앞 실행(사람이 띄웠는지 · 그 id).
@@ -252,7 +264,7 @@ pub(super) struct Before {
 }
 
 impl Runs {
-    fn exec_grant_for_agent(
+    pub(super) fn exec_grant_for_agent(
         &self,
         scope: &ConnectionScope,
         project_id: &str,
@@ -261,7 +273,7 @@ impl Runs {
         agent_grant(scope, &host.projects, project_id)
     }
 
-    fn trusted(&self, project_id: &str) -> bool {
+    pub(super) fn trusted(&self, project_id: &str) -> bool {
         self.inner
             .host()
             .is_ok_and(|h| h.projects.is_trusted(project_id))
@@ -380,6 +392,43 @@ impl Runs {
         let saw = seen
             .as_ref()
             .is_ok_and(|hash| host_projects.human_saw(&project_id, &key, hash));
+        if let Some(launch) = resolved.ssh {
+            // 해시를 내지 못했으면 본 것으로 기록하지 않는다.
+            let saved = seen.is_ok();
+            let audit = super::ssh_tool::audit_of(&launch, Some(&key));
+            let make = |saw: bool| {
+                super::ssh_tool::plan(
+                    &super::ssh_tool::SshPlan {
+                        method,
+                        summary: summary(&key, &config, before),
+                        launch: &launch,
+                        saved: saved.then_some((key.as_str(), content.as_str(), saw)),
+                        human,
+                        restart_of: before.map(|b| b.run_id.as_str()),
+                    },
+                    &planned.params,
+                )
+            };
+            // 아래 프로세스 구성과 같은 까닭으로, 지금 본 것이어도 본 적 없던 계획이 표와 맞으면 지난다.
+            let approved = match planned.approve(make(saw)?) {
+                Ok(approved) => approved,
+                Err(e) if saw && planned.ticket.is_some() => {
+                    planned.approve(make(false)?).map_err(|_| e)?
+                }
+                Err(e) => return Err(with_audit(e, &audit)),
+            };
+            return Ok((
+                approved,
+                Prepared::Ssh {
+                    launch,
+                    key,
+                    name: config.name.clone(),
+                    profile,
+                    content,
+                    audit,
+                },
+            ));
+        }
         let spec = RunSpec {
             config: key.clone(),
             argv: resolved.argv.clone(),
@@ -512,9 +561,41 @@ impl Runs {
                 Ok(RunToolStarted {
                     run: tool_run(info),
                     sql: None,
+                    ssh: None,
                     audit,
                     chain: Vec::new(),
                 })
+            }
+            Prepared::Ssh {
+                launch,
+                key,
+                name,
+                profile,
+                content,
+                audit,
+            } => {
+                let new = super::NewRun {
+                    project_id: agent.project_id().to_owned(),
+                    config: key.clone(),
+                    name,
+                    launched_by: LaunchedBy::Agent {
+                        session: launched.session,
+                        client: launched.client,
+                    },
+                    worktree: worktree.clone(),
+                    cwd: None,
+                    profile: profile.clone(),
+                    // 사람이 다시 띄우면 구성을 다시 읽고 확인을 받는다.
+                    relaunch: super::Relaunch::Config {
+                        config_id: key,
+                        profile,
+                        worktree,
+                    },
+                    size: super::DEFAULT_SIZE,
+                    restart_of: before.map(|b| b.run_id.clone()),
+                    meta: super::ssh_tool::ssh_meta(&launch, Some(content)),
+                };
+                self.launch_ssh(new, launch, audit).await
             }
             Prepared::Sql { launch, audit } => {
                 let started = launch
@@ -531,11 +612,7 @@ impl Runs {
                     .map_err(|e| with_audit(e, &audit))?;
                 let run_id = started.info.run_id.clone();
                 // 호출이 버려지면(MCP 취소 · 끊김 — 되돌릴 수 없는 지점 앞) 그 실행을 멈춘다(`QueryCancel`).
-                let guard = StopOnDrop {
-                    runs: self.clone(),
-                    project_id: agent.project_id().to_owned(),
-                    run_id: Some(run_id.clone()),
-                };
+                let guard = StopOnDrop::new(self, agent.project_id(), &run_id);
                 let (summary, audit) = started.done.await.map_err(|_| {
                     with_audit(
                         RpcError::internal("the sql run ended without a summary"),
@@ -550,6 +627,7 @@ impl Runs {
                 Ok(RunToolStarted {
                     run: tool_run(info),
                     sql: Some(summary),
+                    ssh: None,
                     audit: format!("{audit} runId={run_id}"),
                     chain: Vec::new(),
                 })
@@ -609,9 +687,12 @@ impl Runs {
         };
         let run = self.find(agent.project_id(), &p.run_id)?;
         let kind = run.info().kind;
-        if kind != super::process::KIND && kind != SQL_KIND {
+        // `ssh_run` 이 띄운 것은 저장한 구성이 없다.
+        let saved_ssh =
+            kind == super::ssh::KIND && matches!(run.relaunch, super::Relaunch::Config { .. });
+        if kind != super::process::KIND && kind != SQL_KIND && !saved_ssh {
             return Err(RpcError::invalid_params(format!(
-                "run `{}` is a `{kind}` run; run_restart restarts process and sql runs",
+                "run `{}` is a `{kind}` run without a saved configuration; run_restart restarts process, sql and ssh configurations",
                 p.run_id
             )));
         }
@@ -873,15 +954,23 @@ pub(super) fn with_audit(mut error: RpcError, audit: &str) -> RpcError {
     error
 }
 
-/// 버려지면 그 실행을 멈춘다(`sql` 실행을 기다리는 호출 — MCP 취소 · 끊김).
-struct StopOnDrop {
+/// 버려지면 그 실행을 멈춘다(`sql` · `ssh` 실행을 기다리는 호출 — MCP 취소 · 끊김).
+pub(super) struct StopOnDrop {
     runs: Runs,
     project_id: String,
     run_id: Option<RunId>,
 }
 
 impl StopOnDrop {
-    fn disarm(mut self) {
+    pub(super) fn new(runs: &Runs, project_id: &str, run_id: &str) -> Self {
+        Self {
+            runs: runs.clone(),
+            project_id: project_id.to_owned(),
+            run_id: Some(run_id.to_owned()),
+        }
+    }
+
+    pub(super) fn disarm(mut self) {
         self.run_id = None;
     }
 }
@@ -889,7 +978,7 @@ impl StopOnDrop {
 impl Drop for StopOnDrop {
     fn drop(&mut self) {
         if let Some(run_id) = self.run_id.take() {
-            tracing::info!(target: "pw_run", run = %run_id, "the call waiting for the sql run went away; stopping the run");
+            tracing::info!(target: "pw_run", run = %run_id, "the call waiting for the run went away; stopping the run");
             let _ = self.runs.stop(&self.project_id, &run_id);
         }
     }
@@ -906,6 +995,7 @@ pub(super) async fn blocking<T: Send + 'static>(
 
 /// 툴 메서드를 붙인다(`super::methods::register` 가 부른다).
 pub fn register(router: &mut Router, runs: Runs) {
+    super::ssh_tool::register(router, runs.clone());
     let (start, stop, restart) = (runs.clone(), runs.clone(), runs);
     router
         .unary(

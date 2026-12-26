@@ -113,6 +113,9 @@ port = 22
 ssh_args = ["-o", "ServerAliveInterval=30"]
 # direct = true                    # 기본: 기억한 머신이 있으면 직접 연결(QUIC)을 먼저 해 본다. false 면 SSH 만
 # direct_port = 7420               # 직접 연결 포트(기본 7420)
+# production = false               # true 면 에이전트의 명령을 막고 사람도 매번 확인한다(24-ssh-commands-plan.md)
+# agent = false                    # true 면 에이전트에게 이름을 보이고 명령을 받는다
+# agent_approval = "ask"           # ask · saved · session · never
 # ssh = true                       # false 면 SSH 로 떨어지지 않는다(코드로 페어링한 수동 배치 Relay — 화면이 이렇게 더한다)
 
 [[remote_hosts.port_forwards]]

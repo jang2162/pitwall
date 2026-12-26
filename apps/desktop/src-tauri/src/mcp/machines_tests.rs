@@ -39,6 +39,7 @@ impl Backend for FakeSsh {
                 ssh_args: Vec::new(),
                 direct: None,
                 ssh: true,
+                access: Default::default(),
             }],
             Vec::new(),
         )

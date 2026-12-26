@@ -19,6 +19,8 @@
 //! 이 Desktop 의 기기 키는 OS 키체인(`pw_link::KeychainKeyStore::for_instance(<단일 인스턴스 키>)` — 앱이 넣는다), 판은
 //! [`versions`](워크스페이스 판 + 빌드에 박은 릴리스 채널 `PITWALL_RELEASE_CHANNEL`).
 
+pub mod commands;
+
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -854,6 +856,21 @@ fn old_relay(daemon: &upgrade::OldDaemon) -> RemoteOldRelay {
     }
 }
 
+fn access_of(access: remote_hosts::AgentAccess) -> crate::RemoteAccess {
+    use crate::RemoteAgentApproval as To;
+    use remote_hosts::AgentApproval as From;
+    crate::RemoteAccess {
+        production: access.production,
+        agent: access.agent,
+        agent_approval: match access.approval {
+            From::Ask => To::Ask,
+            From::Saved => To::Saved,
+            From::Session => To::Session,
+            From::Never => To::Never,
+        },
+    }
+}
+
 impl Backend for SshBackend {
     fn port_forwards(
         &self,
@@ -891,6 +908,7 @@ impl Backend for SshBackend {
                 ssh_args: h.ssh_args,
                 direct: h.direct,
                 ssh: h.ssh,
+                access: access_of(h.access),
             })
             .collect();
         if let Some(home) = &self.parts.home {
@@ -910,6 +928,7 @@ impl Backend for SshBackend {
                     ssh_args: Vec::new(),
                     direct: Some(pw_link::quic::DEFAULT_PORT),
                     ssh: true,
+                    access: crate::RemoteAccess::default(),
                 });
             }
         }

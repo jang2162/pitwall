@@ -109,6 +109,7 @@ async fn the_overview_shows_the_names_and_states_of_every_projects_runs() {
     fake.output.exited(RunExit {
         code: Some(0),
         signal: None,
+        remote: None,
     });
     let now = watch.next().await.unwrap();
     assert_eq!(now["runs"].as_array().unwrap().len(), 1, "{now}");

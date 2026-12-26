@@ -60,7 +60,16 @@ pub use pw_core::secret::{REDACTED, SECRET_WORDS};
 /// 하면 [`REDACTED`] 가 앞선다(글자 수도 남기지 않는다). 디버그 대상 안에서 평가되는 식(`condition` · `hitCondition` ·
 /// `logMessage` — `breakpoint_set_expr`, 17-m6-plan M6-20)도 같다.
 /// 설정 값(`value` — `settings_set` 의 새 값, 19-v1-plan V1-22)도 같다.
-pub const CONTENT_WORDS: &[&str] = &["sql", "command", "args", "env", "condition", "log", "value"];
+pub const CONTENT_WORDS: &[&str] = &[
+    "sql",
+    "command",
+    "script",
+    "args",
+    "env",
+    "condition",
+    "log",
+    "value",
+];
 
 /// `[mcp.audit] retention_days` 가 없을 때의 보관 일수(결정 M5-D10).
 pub const DEFAULT_RETENTION_DAYS: u32 = 90;
@@ -187,6 +196,11 @@ const REQUEST_STATE: &str = "CASE WHEN reason = 'plan_changed' THEN 'changed'
       WHEN request IS NOT NULL THEN request
       WHEN approval = 'once' THEN 'allowed'
       ELSE 'auto' END";
+
+/// 서버에 보낸 명령의 행 — 묻지 않고 돈 것도 이력에서 숨기지 않는다. 저장한 `ssh` 구성은 툴 이름으로 알 수 없어 감사 상세의 머리로 본다
+/// (`pw_run::runs::ssh_tool` 의 `audit_of`).
+const IS_SSH: &str = "(tool = 'ssh_run'
+      OR (tool IN ('run_start', 'run_restart') AND detail LIKE '%ssh host=%'))";
 
 /// 지금 판(`PRAGMA user_version`).
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -729,7 +743,7 @@ pub struct RequestQuery {
     pub limit: usize,
     /// 그 상태만.
     pub state: Option<McpRequestState>,
-    /// `state` 가 없을 때, 묻지 않고 돈 것도 싣는다.
+    /// `state` 가 없을 때, 묻지 않고 돈 것도 싣는다. 서버에 보낸 명령은 이것과 상관없이 싣는다.
     pub auto: bool,
 }
 
@@ -800,7 +814,7 @@ impl AuditLog {
                  FROM (SELECT *, {REQUEST_STATE} AS state FROM calls WHERE {IS_REQUEST})
                  WHERE (?1 IS NULL OR project_id = ?1)
                    AND (?2 IS NULL OR id < ?2)
-                   AND CASE WHEN ?3 IS NULL THEN (?4 OR state <> 'auto') ELSE state = ?3 END
+                   AND CASE WHEN ?3 IS NULL THEN (?4 OR state <> 'auto' OR {IS_SSH}) ELSE state = ?3 END
                  ORDER BY id DESC
                  LIMIT ?5"
             ))?;
@@ -1237,6 +1251,7 @@ mod tests {
         let sql = "SELECT * FROM users WHERE ssn = '123-45-6789'";
         let summary: Value = serde_json::from_str(&summarize(&json!({
             "sql": sql,
+            "script": sql,
             "nested": {"rawSql": "x"},
             "sql_lines": ["SELECT 1"],
             "sqlToken": "secret-and-content",
@@ -1250,6 +1265,7 @@ mod tests {
             summary,
             json!({
                 "sql": format!("[{} chars]", sql.chars().count()),
+                "script": format!("[{} chars]", sql.chars().count()),
                 "nested": {"rawSql": "[1 chars]"},
                 "sql_lines": "[not shown]",
                 "sqlToken": REDACTED,
@@ -2247,6 +2263,38 @@ mod tests {
         );
         assert!(!more);
         assert_eq!(log.last_calls().unwrap().len(), 1);
+    }
+
+    /// 서버에 보낸 명령은 묻지 않고 돌았어도 이력에 늘 보인다. 다른 실행은 전처럼 숨는다.
+    #[test]
+    fn commands_sent_to_a_server_are_never_hidden_from_the_history() {
+        let tmp = tempfile::tempdir().unwrap();
+        let log = AuditLog::at(tmp.path().join("audit.db"));
+        for (tool, detail) in [
+            ("ssh_run", None),
+            ("run_start", Some("ssh host=\"box\" config=disk runId=r1")),
+            ("run_restart", Some("failed (ssh host=\"box\" config=disk)")),
+            ("run_start", Some("config=dev runId=r2")),
+            ("db_query", Some("ssh host=")),
+        ] {
+            log.record(&Entry {
+                approval: Some(AuditApproval::Policy),
+                detail: detail.map(str::to_owned),
+                ..entry(tool, Some("p"))
+            })
+            .unwrap();
+        }
+        let list = |auto: bool| -> Vec<String> {
+            let query = RequestQuery {
+                limit: 10,
+                auto,
+                ..RequestQuery::default()
+            };
+            let (rows, _) = log.requests(&query).unwrap();
+            rows.into_iter().map(|r| r.tool).collect()
+        };
+        assert_eq!(list(false), ["run_restart", "run_start", "ssh_run"]);
+        assert_eq!(list(true).len(), 5);
     }
 
     /// 이력 조회가 조회 호출이 대부분인 표를 훑지 않는다.

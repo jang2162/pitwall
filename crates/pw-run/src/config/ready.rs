@@ -79,7 +79,7 @@ fn pattern_of(pattern: &str) -> Result<regex::Regex, String> {
         .map_err(|_| "ready.log is not a valid regular expression".to_owned())
 }
 
-fn duration(text: &str) -> Option<Duration> {
+pub(super) fn duration(text: &str) -> Option<Duration> {
     let unit = text.find(|c: char| !c.is_ascii_digit())?;
     let n: u64 = text[..unit].parse().ok()?;
     let millis = match &text[unit..] {

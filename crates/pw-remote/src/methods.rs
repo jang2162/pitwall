@@ -20,8 +20,8 @@ use crate::{
     RemoteHostCheck, RemoteHostList, RemoteHostParams, RemoteHosts, RemoteLinkCommandParams,
     RemoteLogEntry, RemotePairCodeParams, RemotePairDirectParams, RemotePairDirectResult,
     RemotePromptAnswerParams, RemoteRelays, RemoteResident, RemoteResidentParams,
-    RemoteResidentStatusParams, RemoteStatus, RemoteStopOldParams, RemoteStopOutcome,
-    RemoteTrustMachineParams, RemoteUnpairDeviceParams,
+    RemoteResidentStatusParams, RemoteSetAccessParams, RemoteStatus, RemoteStopOldParams,
+    RemoteStopOutcome, RemoteTrustMachineParams, RemoteUnpairDeviceParams,
 };
 
 rpc_method! {
@@ -39,6 +39,14 @@ rpc_method! {
         params: RemoteHostParams,
         result: RemoteHostCheck,
         tier: Read,
+        roles: [Owner],
+    }
+
+    /// 서버의 운영 표시와 에이전트 칸을 고친다(24-ssh-commands-plan.md). 창에서만 — 에이전트 · Relay 로 온 연결은 부를 수 없다.
+    pub RemoteHostsSetAccess: "remote.hosts.setAccess" {
+        params: RemoteSetAccessParams,
+        result: (),
+        tier: Write,
         roles: [Owner],
     }
 
@@ -262,6 +270,23 @@ fn forward_rpc(e: ForwardOpenError) -> RpcError {
 
 /// 핸들러를 붙인다.
 pub fn register(router: &mut Router, remote: &RemoteHosts) {
+    let r = remote.clone();
+    router.unary(RemoteHostsSetAccess, move |ctx, p: RemoteSetAccessParams| {
+        let r = r.clone();
+        async move {
+            host_scope(&ctx)?;
+            if ctx.window().is_none() {
+                return Err(RpcError::new(
+                    code::PERMISSION_DENIED,
+                    "only a person can change what agents may do on a server, in a Pitwall window",
+                ));
+            }
+            tokio::task::spawn_blocking(move || r.set_access(&p.name, p.access))
+                .await
+                .map_err(|e| RpcError::internal(e.to_string()))?
+                .map_err(rpc)
+        }
+    });
     let r = remote.clone();
     router.unary(RemoteForwardsList, move |ctx, p: RemoteForwardsParams| {
         let r = r.clone();

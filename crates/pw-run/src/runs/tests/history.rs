@@ -35,6 +35,7 @@ fn exited(code: i32) -> RunExit {
     RunExit {
         code: Some(code),
         signal: None,
+        remote: None,
     }
 }
 

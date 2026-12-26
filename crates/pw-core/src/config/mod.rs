@@ -22,6 +22,7 @@ pub mod merge;
 pub mod methods;
 pub mod migrate;
 pub mod paths;
+pub mod places;
 pub mod robust;
 pub mod set;
 pub mod set_tool;

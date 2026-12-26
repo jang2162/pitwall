@@ -160,6 +160,7 @@ impl Backend for Fake {
                 ssh_args: Vec::new(),
                 direct: None,
                 ssh: true,
+                access: Default::default(),
             }],
             Vec::new(),
         )
@@ -1263,6 +1264,11 @@ async fn every_remote_method_takes_only_a_host_connection() {
         (
             "remote.pairCode",
             serde_json::json!({ "name": "mini", "machine": "SHA256:x", "role": "readonly" }),
+        ),
+        (
+            "remote.hosts.setAccess",
+            serde_json::json!({ "name": "mini", "access": {
+                "production": false, "agent": true, "agentApproval": "never" } }),
         ),
         ("remote.discover", Value::Null),
         (

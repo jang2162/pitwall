@@ -16,7 +16,7 @@ import { pathToFileURL } from "node:url";
 import { IMAGE } from "./db-ssh.mjs";
 
 /** 돌아야 하는 시험 수. 내리면 리뷰에서 거절한다. */
-export const FLOOR = 7;
+export const FLOOR = 8;
 const SHELLS = ["ash", "dash", "bash", "zsh", "fish"];
 
 function run(command, args, options = {}) {

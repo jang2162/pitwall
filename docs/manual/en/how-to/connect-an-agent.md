@@ -64,6 +64,26 @@ You can also turn single tools and groups on or off in **Settings…** under **M
 > [!WARNING]
 > Databases marked as production are blocked for agents by default. Set `mcp.policy.production = "ask"` only if you want to answer each call.
 
+## Commands on servers
+
+Agents can send commands only to servers that you open to them with `agent = true` in your `settings.toml`. They see the name of the server, not its address. Turn on `ssh_host_list` and `ssh_run` in **Settings…** under **MCP** if your preset hides them.
+
+Choose for each server when Pitwall asks you:
+
+| `agent_approval` | Saved command that you have seen | New command |
+| --- | --- | --- |
+| `ask` (default) | Asks | Asks |
+| `saved` | Does not ask | Asks |
+| `session` | Asks until you allow the session | Asks until you allow the session |
+| `never` | Does not ask | Does not ask |
+
+A saved command counts as seen only while its script, arguments, time limit and the server's address stay the same. A session is one connection of one agent to one server.
+
+Only you can change these settings. A repository or an agent cannot. Servers with `production = true` are blocked for agents in every mode, also when you saved the same address under another name. Pitwall cannot tell that a host name and an IP address are the same server, so mark both entries.
+
+> [!WARNING]
+> With `never`, text in a log or a query result can trick an agent into running any command on that server. Commands that ran without a question stay in **Request history**.
+
 ## Secrets in run output
 
 When an agent reads the output of a run or the variables of a debug session, Pitwall replaces these values with `••••••`:

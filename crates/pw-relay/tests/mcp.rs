@@ -1210,3 +1210,102 @@ async fn a_linked_desktop_cannot_turn_the_relay_http_on() {
         .await;
     assert!(preset["error"].is_null(), "{preset}");
 }
+
+/// 스트림을 하나 열고 첫 항목을 받는다.
+async fn first_of(rpc: &mut Rpc, method: &str) -> Result<Value, Value> {
+    let opened = rpc.call(method, Value::Null).await;
+    if !opened["error"].is_null() {
+        return Err(opened["error"].clone());
+    }
+    let stream = opened["result"]["streamId"].clone();
+    rpc.0.sink.send(json!({"jsonrpc": "2.0", "method": "stream.credit", "params": {"streamId": stream, "credit": 64}}));
+    rpc.event().await
+}
+
+/// 현황(24-ssh-commands-plan.md 「다른 머신」): 붙어 있는 머신의 요청을 링크 너머의 Host 범위 창이 보고 답한다. 탭이 없어도 기다리고, 허용은
+/// 내용을 연 뒤에만 된다. 실행도 같은 연결로 읽는다. readonly 기기는 어느 것도 못 한다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_overview_reads_and_answers_a_linked_machine() {
+    let f = fixture("");
+    let owner = f.desktop(Role::Owner, "mac").await;
+    let readonly = f.desktop(Role::Readonly, "viewer").await;
+    f.owners(1).await;
+    let overview = Caller {
+        role: Role::Owner,
+        scope: ConnectionScope::Host,
+        window: Some("welcome".into()),
+    };
+    for method in ["mcp.waiting", "run.overview"] {
+        let mut rpc = Rpc::open(&readonly, overview.clone()).await;
+        assert!(first_of(&mut rpc, method).await.is_err(), "{method}");
+    }
+    let mut runs = Rpc::open(&owner, overview.clone()).await;
+    let now = first_of(&mut runs, "run.overview").await.unwrap();
+    assert_eq!(now["runs"], json!([]), "{now}");
+
+    let mut window = Rpc::open(&owner, overview).await;
+    let now = first_of(&mut window, "mcp.waiting").await.unwrap();
+    assert_eq!(now["total"], 0, "{now}");
+    let agent = f.agent().await;
+    for (id, open) in [("denied", false), ("allowed", true)] {
+        let call = agent
+            .spawn_call("run_config_upsert", upsert_args(&f.project, id))
+            .await;
+        let request = loop {
+            let now = window.event().await.unwrap();
+            if now["total"] == 1 {
+                break now["requests"][0].clone();
+            }
+        };
+        let key = request["id"].clone();
+        assert!(request.get("plan").is_none(), "{request}");
+        let early = window.answer(&key, "once").await;
+        assert_eq!(early["error"]["data"]["reason"], "notOpened", "{early}");
+        if open {
+            let opened = window.call("mcp.approval.open", json!({"id": key})).await;
+            assert!(opened["error"].is_null(), "{opened}");
+        }
+        let answer = if open { "once" } else { "deny" };
+        let done = window.answer(&key, answer).await;
+        assert!(done["error"].is_null(), "{done}");
+        let result = settle(call).await;
+        assert_eq!(f.run_file(id).exists(), open, "{result}");
+    }
+}
+
+/// 이 컴퓨터의 서버 목록은 다른 머신의 것이 아니다: 그 머신의 설정에 열린 서버가 있어도 Relay 는 서버에 명령을 보내지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_relay_sends_no_ssh_commands() {
+    let f = fixture(
+        "[mcp.tools]\nssh_run = true\nssh_host_list = true\nrun_start = true\n[[remote_hosts]]\nnickname = \"box\"\nhost = \"127.0.0.1\"\nport = 1\nagent = true\nagent_approval = \"never\"\n",
+    );
+    let owner = f.desktop(Role::Owner, "mac").await;
+    f.owners(1).await;
+    let mut window = Rpc::open(&owner, f.project_caller("project-x")).await;
+    f.listen(&mut window, Some(&f.project)).await.unwrap();
+    std::fs::create_dir_all(f.root.join(".pitwall/run")).unwrap();
+    std::fs::write(
+        f.run_file("disk"),
+        "schema = 1\nname = \"disk\"\ntype = \"ssh\"\nhost = \"box\"\nscript = \"true\"\n",
+    )
+    .unwrap();
+    let agent = f.agent().await;
+    for (tool, args) in [
+        ("ssh_host_list", json!({"projectId": f.project})),
+        (
+            "ssh_run",
+            json!({"projectId": f.project, "host": "box", "script": "true"}),
+        ),
+        (
+            "run_start",
+            json!({"projectId": f.project, "configId": "disk"}),
+        ),
+    ] {
+        let result = agent.call(tool, args).await;
+        assert_ne!(outcome(&result), "ok", "{tool}: {result}");
+    }
+    assert!(
+        window.quiet(Duration::from_millis(200)).await,
+        "보낼 수 없는 명령을 사람에게 물었다"
+    );
+}

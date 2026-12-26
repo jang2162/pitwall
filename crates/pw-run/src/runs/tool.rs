@@ -236,6 +236,9 @@ pub struct RunToolExit {
     pub code: Option<i32>,
     /// The signal that ended it (for example `Terminated: 15`). `null` if it exited with a code.
     pub signal: Option<String>,
+    /// Why a command sent over SSH has no exit code (`ssh` runs only).
+    #[serde(default)]
+    pub remote: Option<super::RunRemoteEnd>,
 }
 
 /// One run.
@@ -611,6 +614,7 @@ pub(super) fn tool_exit(exit: RunExit) -> RunToolExit {
     RunToolExit {
         code: exit.code,
         signal: exit.signal,
+        remote: exit.remote,
     }
 }
 

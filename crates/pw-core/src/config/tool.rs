@@ -408,7 +408,7 @@ fn checkout_root(project_root: &Path, top: &str, project_id: &str) -> Result<Pat
 }
 
 /// 설정 파일을 읽지 못했다. 파서의 오류 글은 싣지 않는다(문제 줄의 값을 인용한다) — 어느 파일인지와 종류만.
-fn read_error(e: ConfigError) -> RpcError {
+pub(super) fn read_error(e: ConfigError) -> RpcError {
     let what = match &e {
         ConfigError::Io { .. } => "cannot be read",
         ConfigError::Parse { .. } => "is not valid TOML",

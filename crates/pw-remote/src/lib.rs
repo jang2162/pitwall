@@ -104,6 +104,7 @@ pub struct HostEntry {
     pub direct: Option<u16>,
     /// SSH 로 붙을 수 있는가(`false` 면 직접 연결만).
     pub ssh: bool,
+    pub access: RemoteAccess,
 }
 
 /// 붙는 동안 [`Backend::connect`] 가 알리는 것.
@@ -735,6 +736,7 @@ impl RemoteHosts {
                     other_windows,
                     direct_port: e.direct,
                     ssh: e.ssh,
+                    access: e.access,
                     name: e.name,
                     host: e.host,
                     user: e.user,
@@ -746,6 +748,23 @@ impl RemoteHosts {
             })
             .collect();
         RemoteHostList { hosts, warnings }
+    }
+
+    /// 서버의 에이전트 칸을 전역 설정에 쓴다(`remote.hosts.setAccess`). 저장한 서버만 — `~/.ssh/config` 에만 있는 이름은 거절한다. 블로킹한다.
+    pub fn set_access(&self, name: &str, access: RemoteAccess) -> Result<(), RemoteError> {
+        if self.entry(name)?.source != RemoteHostSource::Settings {
+            return Err(RemoteError::Conflict(format!(
+                "`{name}` is only in ~/.ssh/config; save it as a remote host first"
+            )));
+        }
+        let store = read(&self.inner.host)
+            .and_then(|h| h.settings)
+            .ok_or(RemoteError::Unavailable)?;
+        direct::set_access(store.source().dir(), name, access).map_err(RemoteError::Conflict)?;
+        store
+            .reload()
+            .map(|_| ())
+            .map_err(|e| RemoteError::Conflict(e.to_string()))
     }
 
     /// 가벼운 상태 확인(`remote.hosts.check`) — 링크를 열지 않는다.

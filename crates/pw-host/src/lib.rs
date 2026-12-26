@@ -70,6 +70,8 @@ pub struct HostParts {
 pub struct Assembled {
     pub host: LocalHost,
     pub db_sessions: Arc<pw_db::DbSessions>,
+    /// 실행 관리자. Desktop 이 저장한 서버에 명령을 보내는 것을 붙인다(`pw_run::runs::Runs::attach_ssh`). Relay 는 붙이지 않는다.
+    pub runs: pw_run::runs::Runs,
     /// Host 에 남은 일(실행 · 터미널)과 언어 서버. Relay 데몬의 유휴 판정이 본다(18-m7-plan M7-04 ④).
     pub activity: Activity,
     /// 원격 호스트 관리자(`remote.*` — 18-m7-plan M7-08). Desktop 만 `Some` 이다. 앱이 setup 에서 SSH 백엔드(`pw_remote::ssh`) ·
@@ -619,6 +621,7 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
         remote,
         devices,
         db_sessions: db_sessions_out,
+        runs: runs_activity.clone(),
         activity: Activity {
             terminals: terminals_activity,
             runs: runs_activity,

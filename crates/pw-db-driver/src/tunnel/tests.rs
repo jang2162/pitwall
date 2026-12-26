@@ -12,6 +12,7 @@ fn key(destination: &str) -> TunnelKey {
         destination: destination.to_owned(),
         db_host: "127.0.0.1".to_owned(),
         db_port: testing::ECHO_PORT,
+        route: None,
     }
 }
 
@@ -63,6 +64,13 @@ fn the_argv_is_fixed_and_the_values_come_last() {
             "bastion",
         ]
     );
+    // 저장한 서버: 고정 옵션이 앞이고 사람의 옵션은 `--` 앞이다. IPv6 주소도 된다.
+    let options = ["-l".to_owned(), "ops".to_owned()];
+    let via = ssh_args_via(40001, "db.internal", 5432, "fe80::1", &options).unwrap();
+    assert_eq!(via[..FIXED_OPTIONS], args[..FIXED_OPTIONS]);
+    assert_eq!(via[FIXED_OPTIONS..FIXED_OPTIONS + 2], ["-l", "ops"]);
+    assert_eq!(via[via.len() - 2..], ["--", "fe80::1"]);
+    assert!(ssh_args_via(40001, "db", 5432, "-oProxyCommand=x", &options).is_err());
     let v6 = ssh_args(40001, "::1", 5432, "ssh://me@b:2222").unwrap();
     assert_eq!(v6[8], OsString::from("127.0.0.1:40001:[::1]:5432"));
     assert_eq!(v6[10], OsString::from("ssh://me@b:2222"));

@@ -256,7 +256,13 @@ describe("approval needed (3102)", () => {
     ],
     [
       "tunnel",
-      { kind: "tunnel", hostRef: "ssh://ops@bastion:2222", target: TARGET, previous: null },
+      {
+        kind: "tunnel",
+        hostRef: "ssh://ops@bastion:2222",
+        target: TARGET,
+        address: null,
+        previous: null,
+      },
       ["ssh://ops@bastion:2222", "db.internal"],
     ],
     [

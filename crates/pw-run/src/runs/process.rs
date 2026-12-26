@@ -470,5 +470,6 @@ async fn pump(pty: Arc<Pty>, process: Arc<ProcessRun>, output: RunOutput) {
     output.exited(RunExit {
         code: exit.code,
         signal: exit.signal,
+        remote: None,
     });
 }

@@ -261,6 +261,12 @@ fn run_plan_rules(p: &ToolParams) -> (Tier, PlanRules) {
                     key: p.key.clone().unwrap_or_else(|| "human:r1".into()),
                 };
             }
+            "server" => {
+                rules.auto_approve = false;
+                rules.remember = Remember::Server {
+                    key: p.key.clone().unwrap_or_else(|| "box@addr".into()),
+                };
+            }
             other => panic!("unknown flag {other}"),
         }
     }
@@ -336,7 +342,16 @@ fn register_tools(router: &mut pw_rpc::Router, probe: &Probe) {
     ] {
         let probe = probe.clone();
         let handler = move |_ctx, p: Planned<ToolParams>| {
-            let plan = plan_of(method, tier, rules.clone(), &p.params);
+            let mut rules = rules.clone();
+            // `other_write` 도 서버에 명령을 보내는 툴이 될 수 있다.
+            if let Some(key) = p.params.tag.strip_prefix("server:") {
+                rules = PlanRules {
+                    auto_approve: false,
+                    remember: Remember::Server { key: key.into() },
+                    policy_auto: false,
+                };
+            }
+            let plan = plan_of(method, tier, rules, &p.params);
             execute(probe.clone(), plan, p)
         };
         match method {
@@ -2511,6 +2526,97 @@ async fn an_allowance_reaches_only_the_plan_tier_it_was_given_for() {
         window.closed(request.id).await;
     }
     assert_eq!(f.launched().len(), 4);
+}
+
+/// 서버 허용(`Remember::Server`): 그 연결의 그 서버에만 닿고 두 툴이 함께 쓴다. 다른 주소 · 다른 연결 · 다른 프로젝트는 다시 묻고, CLI 에는
+/// 고를 답이 없다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_allowance_belongs_to_one_connection_and_one_server() {
+    let f = Fixture::new();
+    let mut window = f.window(&f.alpha);
+    let agent = f.agent("agent", &f.work("alpha")).await;
+    let to = |key: &str| json!({ "tag": format!("server:{key}") });
+    let call = agent.spawn("fake_write", to("box@1"));
+    let request = window.opened().await;
+    assert!(request.answers.contains(&McpApprovalAnswer::Session));
+    window
+        .answer(request.id, McpApprovalAnswer::Session)
+        .unwrap();
+    assert_eq!(mark(&within(call).await.unwrap()), Mark::ok());
+    window.closed(request.id).await;
+    for tool in ["fake_write", "other_write"] {
+        assert_eq!(mark(&agent.call(tool, to("box@1")).await), Mark::ok());
+    }
+    assert!(window.quiet());
+
+    let second = f.agent("agent", &f.work("alpha")).await;
+    for (who, args) in [
+        (&agent, to("box@2")),
+        (&agent, json!({"tag": "plain"})),
+        (&second, to("box@1")),
+    ] {
+        let call = who.spawn("fake_write", args.clone());
+        let asked = window.opened().await;
+        window.answer(asked.id, McpApprovalAnswer::Deny).unwrap();
+        within(call).await.unwrap();
+        window.closed(asked.id).await;
+    }
+    let mut beta = f.window(&f.beta);
+    let mut other = to("box@1");
+    other["projectId"] = json!(f.beta);
+    let call = agent.spawn("fake_write", other);
+    let asked = beta.opened().await;
+    beta.answer(asked.id, McpApprovalAnswer::Deny).unwrap();
+    within(call).await.unwrap();
+
+    let cli = f.agent(pw_mcp::server::CLI_CLIENT, &f.work("alpha")).await;
+    for _ in 0..2 {
+        let call = cli.spawn("fake_write", to("box@1"));
+        let asked = window.opened().await;
+        assert_eq!(
+            asked.answers,
+            [McpApprovalAnswer::Deny, McpApprovalAnswer::Once]
+        );
+        assert_eq!(
+            window.answer(asked.id, McpApprovalAnswer::Window),
+            Err(AnswerError::NotOffered)
+        );
+        window.answer(asked.id, McpApprovalAnswer::Once).unwrap();
+        assert_eq!(mark(&within(call).await.unwrap()), Mark::ok());
+        window.closed(asked.id).await;
+    }
+}
+
+/// 현황에서는 서버에 보내는 명령을 이번만 허용한다 — 다음 호출은 다시 묻는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_overview_allows_a_server_command_only_once() {
+    let f = Fixture::new();
+    let mut overview = Rpc::connect(&f, ConnectionScope::Host).await;
+    overview.watch().await.unwrap();
+    let agent = f.agent("agent", &f.work("alpha")).await;
+    for _ in 0..2 {
+        let call = agent.spawn("fake_write", json!({"tag": "server:box@1"}));
+        let id = overview.waiting(1).await["requests"][0]["id"].clone();
+        let opened = overview.call("mcp.approval.open", json!({"id": id})).await;
+        assert_eq!(
+            opened["result"]["answers"],
+            json!(["deny", "once"]),
+            "{opened}"
+        );
+        let refused = overview
+            .call(
+                "mcp.approval.answer",
+                json!({"id": id, "answer": "session"}),
+            )
+            .await;
+        assert!(!refused["error"].is_null(), "{refused}");
+        let ok = overview
+            .call("mcp.approval.answer", json!({"id": id, "answer": "once"}))
+            .await;
+        assert!(ok["error"].is_null(), "{ok}");
+        assert_eq!(mark(&within(call).await.unwrap()), Mark::ok());
+        overview.waiting(0).await;
+    }
 }
 
 // ---- 현황(23-overview-plan.md): 프로젝트를 고르지 않은 창이 모든 프로젝트의 요청을 보고 답한다 ----

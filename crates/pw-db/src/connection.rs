@@ -211,7 +211,13 @@ async fn open_resolved(
             };
             Some(
                 tunnels
-                    .open(grant.project_id(), &resolved.root, host_ref, &mut spec)
+                    .open(
+                        grant.project_id(),
+                        &resolved.root,
+                        host_ref,
+                        resolved.server.as_ref(),
+                        &mut spec,
+                    )
                     .await?,
             )
         }

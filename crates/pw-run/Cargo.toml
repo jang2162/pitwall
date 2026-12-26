@@ -64,4 +64,4 @@ windows-sys = { version = "0.61.2", features = [
 # 실행 구성 JSON Schema 스냅숏(17-m6-plan M6-01 ⑦).
 insta = "1.49.0"
 tempfile = "3.27.0"
-tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "test-util"] }

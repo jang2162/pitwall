@@ -41,6 +41,7 @@ pub mod tool;
 pub mod write;
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -175,6 +176,22 @@ pub enum RunKindConfig {
         #[serde(default)]
         transaction: SqlTransaction,
     },
+    /// A command sent once to a saved server over SSH. The server's `sh` reads the script whatever the login shell is.
+    /// `cwd`, `[debug]` and `[ready]` do not apply, and it cannot be a step of a chain. The server's production mark and what
+    /// agents may do there are only in the person's own settings, never here.
+    Ssh {
+        /// Name of a saved server (`[[remote_hosts]]` in the person's settings).
+        host: String,
+        /// POSIX `sh` script. Refer to `args` as `"$1"`, `"$2"`; do not paste values into the script.
+        script: String,
+        /// Passed as they are, with no expansion on either side.
+        #[serde(default)]
+        args: Vec<String>,
+        /// Time limit, a whole number with a unit: `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out. Time spent
+        /// asking the person for a password does not count.
+        #[serde(default)]
+        timeout: Option<String>,
+    },
     /// Other configurations run together as one: `sequence` starts each one after the one before it exited with code 0 (a
     /// failure stops there), `parallel` starts them all at once. No process of its own — `cwd`, `env`, `envFile`, profiles
     /// and `[debug]` do not apply.
@@ -275,6 +292,7 @@ impl RunKindConfig {
             RunKindConfig::DockerCompose { .. } => "docker-compose",
             RunKindConfig::MiseTask { .. } => "mise-task",
             RunKindConfig::Sql { .. } => "sql",
+            RunKindConfig::Ssh { .. } => "ssh",
             RunKindConfig::Compound { .. } => "compound",
         }
     }
@@ -288,7 +306,26 @@ impl RunKindConfig {
                 | RunKindConfig::Cargo { .. }
                 | RunKindConfig::Go { .. }
                 | RunKindConfig::Python { .. }
+                | RunKindConfig::Ssh { .. }
         )
+    }
+}
+
+/// `ssh` 명령의 시간 제한(24-ssh-commands-plan.md 「명령을 보내는 법」).
+pub const SSH_TIMEOUT: Duration = Duration::from_secs(60);
+const SSH_TIMEOUT_MIN: Duration = Duration::from_secs(1);
+pub const SSH_TIMEOUT_MAX: Duration = Duration::from_secs(60 * 60);
+
+/// `timeout` 글을 푼다. 없으면 [`SSH_TIMEOUT`].
+pub fn ssh_timeout(text: Option<&str>) -> Result<Duration, String> {
+    match text {
+        None => Ok(SSH_TIMEOUT),
+        Some(text) => ready::duration(text)
+            .filter(|d| (SSH_TIMEOUT_MIN..=SSH_TIMEOUT_MAX).contains(d))
+            .ok_or_else(|| {
+                "timeout must be a whole number with a unit (`ms`, `s`, `m`, `h`) from `1s` to `1h`"
+                    .to_owned()
+            }),
     }
 }
 
@@ -301,7 +338,7 @@ pub struct RunProfile {
     /// Applied key by key over the configuration's `env`.
     #[serde(default)]
     pub env: BTreeMap<String, String>,
-    /// Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).
+    /// Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python, ssh).
     #[serde(default)]
     pub args: Option<Vec<String>>,
 }
@@ -539,6 +576,19 @@ pub fn validate(config: &RunConfig, root: &std::path::Path) -> Result<(), String
         ready.parse()?;
     }
     references("before", &config.before)?;
+    if matches!(config.kind, RunKindConfig::Ssh { .. }) {
+        let unused = [
+            ("cwd", config.cwd.is_some()),
+            ("debug", config.debug.is_some()),
+            ("ready", config.ready.is_some()),
+            ("before", !config.before.is_empty()),
+        ];
+        if let Some((key, _)) = unused.iter().find(|(_, set)| *set) {
+            return Err(format!(
+                "`{key}` does not apply to type `ssh`: the command runs once on the server"
+            ));
+        }
+    }
     if matches!(config.kind, RunKindConfig::Compound { .. }) {
         let unused = [
             ("cwd", config.cwd.is_some()),
@@ -644,6 +694,21 @@ fn validate_kind(kind: &RunKindConfig, root: &std::path::Path) -> Result<(), Str
                 root::inside(root, file).map_err(|why| format!("files[{i}] {why}"))?;
             }
             Ok(())
+        }
+        RunKindConfig::Ssh {
+            host,
+            script,
+            args,
+            timeout,
+        } => {
+            arg("host", host)?;
+            if host.chars().any(char::is_control) {
+                return Err("host must not contain control characters".to_owned());
+            }
+            text("script", script)?;
+            no_nul("script", script)?;
+            argv_items("args", args)?;
+            ssh_timeout(timeout.as_deref()).map(|_| ())
         }
         RunKindConfig::Compound { configs, .. } => {
             if configs.is_empty() {

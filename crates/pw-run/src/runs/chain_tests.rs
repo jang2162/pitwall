@@ -115,6 +115,7 @@ impl RunKind for ExitsOnStop {
         self.0.exited(RunExit {
             code: None,
             signal: Some("Terminated: 15".into()),
+            remote: None,
         });
     }
 }
@@ -131,6 +132,7 @@ fn ends_at_once(runs: &Runs, project: &str, key: &'static str, code: i32) -> Cha
                     output.exited(RunExit {
                         code: Some(code),
                         signal: None,
+                        remote: None,
                     });
                     Ok(Arc::new(ExitsOnStop(output)) as Arc<dyn RunKind>)
                 })
@@ -324,6 +326,7 @@ async fn a_step_that_failed_on_its_own_stays_failed_when_the_window_closes() {
     output.exited(RunExit {
         code: Some(1),
         signal: None,
+        remote: None,
     });
     project_closed(&project);
     let result = ended(chain).await.unwrap();
@@ -481,6 +484,7 @@ impl RunKind for ExitsBeforeStopReturns {
         self.output.exited(RunExit {
             code: None,
             signal: Some("Terminated: 15".into()),
+            remote: None,
         });
         if let Some(ended) = lock(&self.chain_ended).take() {
             // 시한이 지나면 그냥 돌아간다 — 멈추지 않고 판정으로 넘어간다.

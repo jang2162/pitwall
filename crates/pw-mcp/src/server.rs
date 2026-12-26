@@ -995,6 +995,7 @@ impl Session {
         }
         // 기억하는 단위는 늘 그 툴의 것이고 그 계획 등급의 것이다 — 같은 열쇠를 내는 다른 툴에도, 같은 툴의 다른 등급 계획(낮춘
         // `write` 계획에 준 허용 → `exec` 계획)에도 닿지 않는다.
+        let cli = self.is_cli();
         let key = if dangerous {
             None
         } else {
@@ -1009,10 +1010,16 @@ impl Session {
                     key: Some(key.clone()),
                     tier,
                 }),
-                Remember::Never => None,
+                // 서버에 명령을 보내는 툴들이 허용 하나를 함께 쓴다. CLI 는 부를 때마다 새 연결이고 그 허용은 창에 묶여 다음 연결로 넘어가므로
+                // 고를 답이 없다.
+                Remember::Server { key } if !cli => Some(Allowance {
+                    tool: SERVER_ALLOWANCE.to_owned(),
+                    key: Some(key.clone()),
+                    tier,
+                }),
+                Remember::Server { .. } | Remember::Never => None,
             }
         };
-        let cli = self.is_cli();
         if let Some(key) = &key {
             if self.session_allows(project_id, key) {
                 return Ok(Granted::without_asking(AuditApproval::Session));
@@ -1181,7 +1188,8 @@ impl Session {
             match &plan.rules.remember {
                 Remember::Tool => Some(machine_key(name, None, tier, &aim.machine)),
                 Remember::Key { key } => Some(machine_key(name, Some(key), tier, &aim.machine)),
-                Remember::Never => None,
+                // 다른 머신의 Host 는 서버에 명령을 보내지 않는다.
+                Remember::Server { .. } | Remember::Never => None,
             }
         } else {
             None
@@ -2214,6 +2222,9 @@ impl Session {
         Ok(row)
     }
 }
+
+/// [`Remember::Server`] 의 [`Allowance::tool`]. 툴 이름에 올 수 없는 글자라 어느 툴의 허용과도 겹치지 않는다.
+const SERVER_ALLOWANCE: &str = "ssh:";
 
 /// 툴이 보낸 계획이 그 툴의 것이 아닌 까닭(권고 1 — 16-m5-plan M5-12 리뷰): 다른 메서드의 계획이거나, 선언 등급보다 높은
 /// 등급이거나(선언 등급은 상한 — 「등급은 그 툴이 도달할 수 있는 가장 높은 등급」, `pw-mcp` 머리 주석 「툴 메서드 규약」 · 17-m6-plan

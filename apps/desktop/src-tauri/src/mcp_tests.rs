@@ -43,6 +43,8 @@ mod run_chain;
 mod run_exec;
 mod run_read;
 mod settings_set;
+#[cfg(unix)]
+mod ssh;
 
 /// 앱 Host 가 내는 툴 전부. 이름순.
 const APP_TOOLS: &[&str] = &[
@@ -85,6 +87,8 @@ const APP_TOOLS: &[&str] = &[
     "run_stop",
     "settings_get",
     "settings_set",
+    "ssh_host_list",
+    "ssh_run",
     "symbol_search",
 ];
 
@@ -113,6 +117,9 @@ const PROJECT_RECORD_TOOLS: &[&str] = &[
     // 프로젝트 설정 파일(메인 체크아웃의 `.pitwall/project.toml` · 개인 파일)을 쓴다 — 설정 창의 `config.set` 과 같은 자리(19-v1-plan
     // V1-22). 워크트리마다의 커밋된 파일은 그 브랜치의 내용이라 에이전트가 고치면 커밋 · 편집기로 한다.
     "settings_set",
+    // 저장한 서버는 이 컴퓨터의 것이고 명령은 서버에서 돈다 — 체크아웃의 파일을 읽지 않는다(24-ssh-commands-plan.md).
+    "ssh_host_list",
+    "ssh_run",
     // 디버그 세션도 실행이다(17-m6-plan M6-P15) — `run_status` 와 같은 까닭. 세션은 그 프로젝트의 것을 모두 본다(M6-20).
     "debug_state",
 ];

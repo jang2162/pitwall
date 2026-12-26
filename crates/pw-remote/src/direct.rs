@@ -11,10 +11,14 @@ use std::path::Path;
 
 use serde::Deserialize;
 
+use crate::{RemoteAccess, RemoteAgentApproval};
+
 /// 설정의 키(`pw_link::remote_hosts::KEY` — 그 모듈은 기능 `bootstrap` 에만 있다).
 const KEY: &str = "remote_hosts";
 /// 설정 파일의 이름(`pw_core::config::write::SETTINGS_FILE`).
 const SETTINGS_FILE: &str = "settings.toml";
+const NOT_TABLES: &str =
+    "remote_hosts in settings.toml is not written as [[remote_hosts]] tables; edit it by hand";
 /// 쓰는 사이 파일이 바뀌면 다시 해 보는 수.
 const ATTEMPTS: usize = 3;
 
@@ -44,6 +48,70 @@ pub fn add_direct_host(
     address: &str,
     port: u16,
 ) -> Result<(), String> {
+    rewrite(config_dir, |current| {
+        with_host(current, nickname, address, port)
+    })
+}
+
+/// 서버 하나의 에이전트 칸을 고친다. 기본값인 칸은 지운다 — 옛 항목과 같은 글로 남는다. 다른 항목 · 주석 · 서식은 그대로다.
+pub fn set_access(config_dir: &Path, name: &str, access: RemoteAccess) -> Result<(), String> {
+    rewrite(config_dir, |current| with_access(current, name, access))
+}
+
+fn with_access(current: Option<&str>, name: &str, access: RemoteAccess) -> Result<String, String> {
+    let mut doc: toml_edit::DocumentMut = current
+        .ok_or("settings.toml does not exist")?
+        .parse()
+        .map_err(|e: toml_edit::TomlError| {
+            format!("settings.toml does not parse: {}", e.message())
+        })?;
+    let Some(toml_edit::Item::ArrayOfTables(list)) = doc.get_mut(KEY) else {
+        return Err(NOT_TABLES.to_owned());
+    };
+    let is_named = |t: &toml_edit::Table| {
+        t.get("nickname")
+            .or_else(|| t.get("host"))
+            .and_then(toml_edit::Item::as_str)
+            == Some(name)
+    };
+    if list.iter().filter(|t| is_named(t)).count() > 1 {
+        return Err(format!("more than one remote host is named `{name}`"));
+    }
+    let table = list
+        .iter_mut()
+        .find(|t| is_named(t))
+        .ok_or_else(|| format!("no remote host named `{name}` in settings.toml"))?;
+    let mut set = |key: &str, value: Option<toml_edit::Value>| match value {
+        // 있던 값은 자리와 주석을 지키며 바꾼다.
+        Some(value) => match table.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
+            Some(old) => {
+                let decor = old.decor().clone();
+                *old = value;
+                *old.decor_mut() = decor;
+            }
+            None => {
+                table.insert(key, toml_edit::Item::Value(value));
+            }
+        },
+        None => {
+            table.remove(key);
+        }
+    };
+    set("production", access.production.then(|| true.into()));
+    set("agent", access.agent.then(|| true.into()));
+    set(
+        "agent_approval",
+        (access.agent_approval != RemoteAgentApproval::Ask)
+            .then(|| access.agent_approval.as_str().into()),
+    );
+    Ok(doc.to_string())
+}
+
+/// 파일을 읽어 `make` 로 고쳐 쓴다.
+fn rewrite(
+    config_dir: &Path,
+    make: impl Fn(Option<&str>) -> Result<String, String>,
+) -> Result<(), String> {
     let path = config_dir.join(SETTINGS_FILE);
     for _ in 0..ATTEMPTS {
         let current = match std::fs::read_to_string(&path) {
@@ -51,7 +119,7 @@ pub fn add_direct_host(
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(format!("{}: {e}", path.display())),
         };
-        let next = with_host(current.as_deref(), nickname, address, port)?;
+        let next = make(current.as_deref())?;
         // 쓰기 직전에 다시 본다 — 그 사이 사람이 고쳤으면 새 내용으로 다시 만든다.
         let again = std::fs::read_to_string(&path).ok();
         if again != current {
@@ -80,7 +148,7 @@ pub fn add_direct_host(
             .map_err(|e| format!("{}: {e}", path.display()));
     }
     Err(format!(
-        "{} kept changing while adding the host; try again",
+        "{} kept changing while Pitwall wrote it; try again",
         path.display()
     ))
 }
@@ -123,10 +191,7 @@ fn with_host(
             list.push(table);
         }
         Some(_) => {
-            return Err(
-                "remote_hosts in settings.toml is not written as [[remote_hosts]] tables; add the host by hand"
-                    .to_owned(),
-            );
+            return Err(NOT_TABLES.to_owned());
         }
     }
     Ok(doc.to_string())
@@ -264,5 +329,37 @@ mod tests {
             b"{}"
         );
         assert!(http_body(b"HTTP/1.0 403 Forbidden\r\n\r\n").is_err());
+    }
+
+    /// 에이전트 칸만 고친다: 다른 항목 · 주석은 그대로이고, 기본값으로 돌리면 처음 글로 돌아간다.
+    #[test]
+    fn only_the_access_keys_of_that_host_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("settings.toml");
+        let before = "schema = 1\n# mine\n[[remote_hosts]]\nnickname = \"a\"\nhost = \"h\" # keep\n\n[[remote_hosts]]\nhost = \"b\"\n";
+        std::fs::write(&file, before).unwrap();
+        let text = || std::fs::read_to_string(&file).unwrap();
+        let open = RemoteAccess {
+            production: true,
+            agent: true,
+            agent_approval: RemoteAgentApproval::Never,
+        };
+        set_access(dir.path(), "a", open).unwrap();
+        let after = text();
+        assert!(after.contains("host = \"h\" # keep"), "{after}");
+        let first = after.split("[[remote_hosts]]").nth(1).unwrap();
+        for key in [
+            "production = true",
+            "agent = true",
+            "agent_approval = \"never\"",
+        ] {
+            assert!(first.contains(key), "{after}");
+            assert_eq!(after.matches(key).count(), 1, "{after}");
+        }
+        set_access(dir.path(), "a", RemoteAccess::default()).unwrap();
+        assert_eq!(text(), before);
+        // 별명이 있는 항목은 호스트 이름으로 고르지 않는다.
+        assert!(set_access(dir.path(), "h", open).is_err());
+        assert_eq!(text(), before);
     }
 }

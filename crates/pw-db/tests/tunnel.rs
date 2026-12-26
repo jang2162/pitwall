@@ -80,6 +80,8 @@ type Probe = Arc<dyn Fn() -> usize + Send + Sync>;
 /// 가짜 터널: 리스를 버렸는지(`dropped`) · 살아 있는 리스 수(`live`)와 끊김(`lost`)을 시험이 본다.
 #[derive(Default)]
 struct FakeTunnels {
+    /// 마지막으로 받은 저장한 서버.
+    server: Mutex<Option<pw_db::tunnel::SavedServer>>,
     opened: AtomicUsize,
     dropped: Arc<AtomicBool>,
     live: Arc<AtomicUsize>,
@@ -112,10 +114,12 @@ impl DbTunnels for FakeTunnels {
         _project_id: &'a str,
         _root: &'a Path,
         _host_ref: &'a str,
+        server: Option<&'a pw_db::tunnel::SavedServer>,
         spec: &'a mut ConnectionSpec,
     ) -> BoxFuture<'a, Result<DbTunnelLease, RpcError>> {
         Box::pin(async move {
             self.opened.fetch_add(1, Ordering::SeqCst);
+            *self.server.lock().unwrap() = server.cloned();
             if let Target::Network { connect_to, .. } = &mut spec.target {
                 *connect_to = Some(pw_db_types::SocketTarget {
                     host: "127.0.0.1".into(),
@@ -188,7 +192,7 @@ async fn approve(w: &mut Conn, f: &Fixture, connection: &str, e: &RpcError) {
     let request = e.data.as_ref().unwrap()["request"].clone();
     let approval = match request["kind"].as_str().unwrap() {
         "tunnel" => {
-            json!({ "kind": "tunnel", "hostRef": request["hostRef"], "target": request["target"] })
+            json!({ "kind": "tunnel", "hostRef": request["hostRef"], "target": request["target"], "address": request["address"] })
         }
         "certFiles" => {
             json!({ "kind": "certFiles", "files": request["files"], "target": request["target"] })
@@ -278,6 +282,76 @@ async fn a_session_holds_its_tunnel_until_it_closes_and_the_driver_goes_through_
         .unwrap();
     assert_eq!(tunnels.opened.load(Ordering::SeqCst), 2);
     assert!(tunnels.dropped.load(Ordering::SeqCst));
+}
+
+/// 저장한 서버 하나.
+struct OneServer(Mutex<Option<(&'static str, &'static str)>>);
+
+impl pw_db::tunnel::TunnelServers for OneServer {
+    fn find(&self, name: &str) -> Option<pw_db::tunnel::SavedServer> {
+        let (saved, host) = (*self.0.lock().unwrap())?;
+        (saved == name).then(|| pw_db::tunnel::SavedServer {
+            route: pw_db::tunnel::TunnelRoute {
+                host: host.into(),
+                options: Vec::new(),
+            },
+            address: format!("ops@{host}"),
+        })
+    }
+
+    fn names(&self) -> Vec<String> {
+        let saved = *self.0.lock().unwrap();
+        saved.map(|(name, _)| name.to_owned()).into_iter().collect()
+    }
+}
+
+/// 목적지가 저장한 서버면 확인에 주소가 실리고, 확인한 그 서버로 연다. 주소가 바뀌면 다시 묻는다. 목록에 없는 이름은 0.2.0 의 확인 기록
+/// (주소 없음)이 그대로 통한다.
+#[tokio::test]
+async fn a_tunnel_through_a_saved_server_is_confirmed_with_its_address() {
+    let tunnels = Arc::new(FakeTunnels::default());
+    let e = env(true, tunnels.clone());
+    let servers = Arc::new(OneServer(Mutex::new(None)));
+    e.sessions.attach_servers(servers.clone());
+    e.f.write_db("t.toml", &tunnelled("bastion", 5432));
+    let mut w = e.f.window();
+    let ask = async |w: &mut Conn| {
+        w.call("db.connection.test", open_params(&e.f, "t"))
+            .await
+            .map(|_| ())
+    };
+    let old = ask(&mut w).await.unwrap_err();
+    assert_eq!(
+        old.data.as_ref().unwrap()["request"]["address"],
+        Value::Null
+    );
+    approve(&mut w, &e.f, "t", &old).await;
+    ask(&mut w).await.unwrap();
+    for host in ["10.0.0.5", "10.0.0.6"] {
+        *servers.0.lock().unwrap() = Some(("bastion", host));
+        let changed = ask(&mut w).await.unwrap_err();
+        let request = &changed.data.as_ref().unwrap()["request"];
+        assert_eq!(request["address"], format!("ops@{host}"));
+        // 주소 없이(또는 옛 주소로) 답하면 기록하지 않는다.
+        let stale = w
+            .call(
+                "db.connection.approve",
+                json!({ "projectId": e.f.id, "connectionId": "t", "approval": {
+                    "kind": "tunnel", "hostRef": "bastion", "target": request["target"] } }),
+            )
+            .await;
+        assert!(stale.is_err());
+        approve(&mut w, &e.f, "t", &changed).await;
+        ask(&mut w).await.unwrap();
+        let used = tunnels.server.lock().unwrap().clone().unwrap();
+        assert_eq!(used.route.host, host);
+    }
+    let params = serde_json::from_value(json!({ "projectId": e.f.id })).unwrap();
+    let hosts =
+        e.f.connections
+            .ssh_hosts(&ConnectionScope::Project(e.f.id.clone()), &params, None)
+            .unwrap();
+    assert_eq!(hosts.hosts, ["bastion"]);
 }
 
 #[tokio::test]

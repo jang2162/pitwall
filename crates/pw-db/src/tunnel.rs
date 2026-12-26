@@ -18,6 +18,8 @@ use pw_db_driver::tunnel::{AskpassGuard, Launch, TunnelKey, Tunnels};
 use pw_db_types::{ConnectionSpec, DbError, DbErrorKind, Target};
 use pw_rpc::RpcError;
 
+pub use pw_db_driver::tunnel::TunnelRoute;
+
 use crate::config::validate_host_ref;
 use crate::secret::RuntimeEnv;
 use crate::session::{DbTunnelLease, DbTunnels, db_error};
@@ -46,6 +48,22 @@ impl TunnelEnv for RuntimeEnv {
 pub trait TunnelAskpass: Send + Sync {
     /// ssh 한 번의 askpass. 쓸 수 없으면(소켓을 열지 못함 · Windows) `None`.
     fn session(&self, project_id: &str) -> Option<AskpassGuard>;
+}
+
+/// 사람이 저장한 서버(전역 설정의 `[[remote_hosts]]` — 데스크톱이 붙인다, 24-ssh-commands-plan.md). `host_ref` 가 그 이름이면 그 주소로
+/// 간다. 없으면 이름을 ssh 에 그대로 준다(`~/.ssh/config` 의 호스트).
+pub trait TunnelServers: Send + Sync {
+    /// 블로킹한다(설정을 다시 읽는다).
+    fn find(&self, name: &str) -> Option<SavedServer>;
+    /// 고를 수 있는 이름들.
+    fn names(&self) -> Vec<String>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedServer {
+    pub route: TunnelRoute,
+    /// 사람에게 보이고 확인을 묶는 주소(`사용자@호스트:포트`).
+    pub address: String,
 }
 
 /// 시스템 ssh 로 여는 터널.
@@ -118,6 +136,7 @@ impl DbTunnels for SshTunnels {
         project_id: &'a str,
         root: &'a Path,
         host_ref: &'a str,
+        server: Option<&'a SavedServer>,
         spec: &'a mut ConnectionSpec,
     ) -> BoxFuture<'a, Result<DbTunnelLease, RpcError>> {
         Box::pin(async move {
@@ -138,6 +157,7 @@ impl DbTunnels for SshTunnels {
                 destination: host_ref.to_owned(),
                 db_host: host.clone(),
                 db_port: *port,
+                route: server.map(|s| s.route.clone()),
             };
             let lease = self
                 .tunnels

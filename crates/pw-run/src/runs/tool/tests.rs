@@ -42,6 +42,7 @@ impl RunKind for Scripted {
             output.exited(RunExit {
                 code: None,
                 signal: Some("test".into()),
+                remote: None,
             });
         }
     }
@@ -497,6 +498,7 @@ fn status_lists_this_projects_runs_and_who_started_them() {
     output.exited(RunExit {
         code: Some(3),
         signal: None,
+        remote: None,
     });
     let (agent, _) = f.run(
         &f.project,

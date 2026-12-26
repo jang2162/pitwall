@@ -298,5 +298,6 @@ pub(crate) fn exit_of(run: &DebugRun, adapter: Option<i32>) -> RunExit {
     RunExit {
         code: lock(&run.debuggee_exit).or(adapter),
         signal: None,
+        remote: None,
     }
 }

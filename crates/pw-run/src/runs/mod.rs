@@ -46,6 +46,8 @@ mod overview;
 pub mod ports;
 mod process;
 pub mod ready;
+pub mod ssh;
+mod ssh_tool;
 pub mod tool;
 
 use std::collections::{BTreeMap, VecDeque};
@@ -80,6 +82,8 @@ pub use overview::{RunOverview, RunOverviewItem};
 pub use ports::{RunPort, TOPIC_PORTS};
 pub use process::{ProcessLauncher, ProcessSpec, PtyLauncher};
 pub use ready::{RunReady, RunReadyState, TOPIC_READY};
+pub use ssh::{RunRemoteEnd, RunRemoteReason};
+pub use ssh_tool::SshToolOutput;
 
 /// 실행 하나의 id. Host 안에서 유일하다(연결마다의 번호가 아니다) — 앞은 Host 를 띄울 때 정한 무작위 글, 뒤는 차례.
 pub type RunId = String;
@@ -200,6 +204,8 @@ pub(crate) struct Resolved {
     pub definition_source: Option<String>,
     /// 런타임 기준 환경의 `HOME`(런타임 원천 파일 찾기가 멈추는 자리).
     pub home: Option<PathBuf>,
+    /// `ssh` 구성이면 보낼 명령과 푼 서버. 이때 `argv` 는 띄우는 것이 아니라 보이고 해시하는 글이다.
+    pub ssh: Option<ssh::SshLaunch>,
 }
 
 impl Resolved {
@@ -245,6 +251,9 @@ pub struct RunExit {
     pub code: Option<i32>,
     /// 끝낸 신호의 이름(예: `Terminated: 15`). 코드로 끝났으면 `null`.
     pub signal: Option<String>,
+    /// SSH 명령이 끝 코드 없이 끝난 까닭(`ssh` 실행만).
+    #[serde(default)]
+    pub remote: Option<RunRemoteEnd>,
 }
 
 /// 실행 하나의 정보(`run.list` · `run.start` · 이벤트 `run.started` · `run.exited`).
@@ -623,6 +632,8 @@ struct Inner {
     sql_tool: OnceLock<Arc<dyn exec_tool::SqlRunTool>>,
     /// 창의 사슬의 `sql` 단계(M6-21 — pw-db 가 붙인다). 없으면 창이 `sql` 단계가 든 사슬을 거절한다.
     sql_window: OnceLock<Arc<dyn chain::SqlWindowChain>>,
+    /// [`Runs::attach_ssh`].
+    ssh: OnceLock<Arc<dyn ssh::SshCommands>>,
     history: OnceLock<History>,
     limits: RunLimits,
     meter: Meter,
@@ -661,6 +672,7 @@ impl Runs {
                 host: OnceLock::new(),
                 sql_tool: OnceLock::new(),
                 sql_window: OnceLock::new(),
+                ssh: OnceLock::new(),
                 history: OnceLock::new(),
                 limits,
                 meter: Meter::default(),
@@ -773,7 +785,7 @@ impl Runs {
             name: ready.name,
             launched_by,
             worktree: what.worktree.clone(),
-            cwd: Some(ready.cwd),
+            cwd: ready.ssh.is_none().then_some(ready.cwd),
             profile: what.profile.clone(),
             relaunch: Relaunch::Config {
                 config_id: what.config_id,
@@ -784,7 +796,10 @@ impl Runs {
             restart_of: what.restart_of,
             meta: ready.meta,
         };
-        let info = self.start_process(new, ready.argv, ready.env)?;
+        let info = match ready.ssh {
+            Some(launch) => self.start_ssh(new, launch)?.0,
+            None => self.start_process(new, ready.argv, ready.env)?,
+        };
         if let Some(by) = what.seen {
             match ready.seen_hash {
                 Ok(hash) => self.record_seen(&by, &ready.key, hash),
@@ -836,6 +851,12 @@ impl Runs {
             ),
             Err(_) => (launching.once_token(), false),
         };
+        // 운영 서버는 사람도 매번 확인한다.
+        let saw = saw
+            && resolved
+                .ssh
+                .as_ref()
+                .is_none_or(|ssh| !ssh.destination.production());
         let shown = launching.shown(seen_hash.is_ok());
         if check && !saw && what.confirmed.as_deref() != Some(token.as_str()) {
             return Err(confirm::confirm_required(token, shown));
@@ -865,6 +886,7 @@ impl Runs {
             token,
             saw,
             shown,
+            ssh: resolved.ssh,
         })
     }
 
@@ -943,19 +965,31 @@ impl Runs {
             .map_err(|e| RpcError::invalid_params(e.to_string()))?;
         let runtime = self.inner.runtime.env(project_id, &cwd);
         let login_shell = crate::shell::default_argv(&runtime.env);
-        let argv = argv(
-            config,
-            profile,
-            &ArgvContext {
-                root,
-                cwd: &cwd,
-                login_shell: &login_shell,
-            },
-        )
-        .map_err(RpcError::invalid_params)?;
+        let ssh = self.resolve_ssh(config, profile, &run_env)?;
+        let argv = match &ssh {
+            Some(launch) => launch.shown_argv(),
+            None => argv(
+                config,
+                profile,
+                &ArgvContext {
+                    root,
+                    cwd: &cwd,
+                    login_shell: &login_shell,
+                },
+            )
+            .map_err(RpcError::invalid_params)?,
+        };
         // 정의 본문(npm script · mise task)은 띄우기 전에 읽는다 — 띄운 값으로 해시한다(`seen` 머리 주석 「다시 읽지 않는다」, 리뷰 R7 ·
         // M6-07 리뷰 F1).
-        let defined = self.definition_of(project_id, key, config, root, &cwd);
+        let defined = match &ssh {
+            // 주소가 달라지면 다른 내용이다.
+            Some(launch) => Some(confirm::Defined {
+                hashed: launch.destination.fingerprint().to_owned(),
+                shown: launch.destination.address().to_owned(),
+                source: None,
+            }),
+            None => self.definition_of(project_id, key, config, root, &cwd),
+        };
         let home = self
             .inner
             .runtime
@@ -977,6 +1011,7 @@ impl Runs {
             definition_shown: defined.as_ref().map(|d| d.shown.clone()),
             definition_source: defined.and_then(|d| d.source),
             home,
+            ssh,
         })
     }
 
@@ -1656,6 +1691,7 @@ struct Prepared {
     /// 첫 실행 확인에 보일 것.
     shown: confirm::RunShown,
     meta: RunMeta,
+    ssh: Option<ssh::SshLaunch>,
 }
 
 impl Inner {

@@ -351,6 +351,45 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
       ]
     },
     {
+      "description": "A command sent once to a saved server over SSH. The server's `sh` reads the script whatever the login shell is.\n`cwd`, `[debug]` and `[ready]` do not apply, and it cannot be a step of a chain. The server's production mark and what\nagents may do there are only in the person's own settings, never here.",
+      "type": "object",
+      "properties": {
+        "args": {
+          "description": "Passed as they are, with no expansion on either side.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "host": {
+          "description": "Name of a saved server (`[[remote_hosts]]` in the person's settings).",
+          "type": "string"
+        },
+        "script": {
+          "description": "POSIX `sh` script. Refer to `args` as `\"$1\"`, `\"$2\"`; do not paste values into the script.",
+          "type": "string"
+        },
+        "timeout": {
+          "description": "Time limit, a whole number with a unit: `30s`, `5m`, `1h`. From `1s` to `1h`; `60s` when left out. Time spent\nasking the person for a password does not count.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "type": {
+          "type": "string",
+          "const": "ssh"
+        }
+      },
+      "required": [
+        "type",
+        "host",
+        "script"
+      ]
+    },
+    {
       "description": "Other configurations run together as one: `sequence` starts each one after the one before it exited with code 0 (a\nfailure stops there), `parallel` starts them all at once. No process of its own — `cwd`, `env`, `envFile`, profiles\nand `[debug]` do not apply.",
       "type": "object",
       "properties": {
@@ -460,7 +499,7 @@ expression: "serde_json::to_string_pretty(&json_schema()).unwrap()"
       "type": "object",
       "properties": {
         "args": {
-          "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python).",
+          "description": "Replaces the kind's `args` as a whole. Only for kinds with `args` (command, npm, cargo, go, python, ssh).",
           "type": [
             "array",
             "null"

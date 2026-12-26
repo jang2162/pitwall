@@ -56,6 +56,9 @@ pub const LOWERED_PLAN_TIERS: &[(&str, &[Tier])] = &[
     // CLI 허용은 그 구성의 그 내용(`<구성 열쇠>@<내용 해시>`)에만 닿는다 — 낮춘 계획의 허용이 다른 구성 · 고친 구성에 닿지 않는다.
     ("run_restart", &[Tier::Read, Tier::Exec]),
     ("run_start", &[Tier::Read, Tier::Exec]),
+    // 저장한 서버에 보내는 명령(24-ssh-commands-plan.md 「승인」): 사람이 서버마다 고른 방식대로 묻지 않거나 그 연결의 그 서버를 기억할 수 있어야
+    // 한다 — `dangerous` 계획은 늘 묻는다. `auto_approve` 는 그 계획이 스스로 끈다. 선언은 `dangerous` 라 기본 프리셋에 보이지 않는다.
+    ("ssh_run", &[Tier::Exec]),
 ];
 
 /// MCP 툴 이름의 최대 길이. 클라이언트가 서버 이름과 이어 붙이므로(`mcp__pitwall__project_list`) 짧게 둔다.
@@ -706,13 +709,13 @@ mod tests {
                 tier: Tier::Write
             }
         );
-        // 낮춤은 실행 툴 둘뿐이다(17-m6-plan M6-14) — 다른 툴이 줄을 더하면 그 행이 여기와 데스크톱 회귀 표를 함께 고친다.
+        // 낮춤은 실행 툴 둘과 `ssh_run` 뿐이다(17-m6-plan M6-14 · 24-ssh-commands-plan.md) — 다른 툴이 줄을 더하면 그 행이 여기와 데스크톱 회귀 표를 함께 고친다.
         assert_eq!(
             LOWERED_PLAN_TIERS
                 .iter()
                 .map(|(n, _)| *n)
                 .collect::<Vec<_>>(),
-            ["run_restart", "run_start"]
+            ["run_restart", "run_start", "ssh_run"]
         );
     }
 

@@ -80,6 +80,7 @@ fn ran(history: &History, mut info: RunInfo, code: i32, log: &str) {
     info.exit = Some(RunExit {
         code: Some(code),
         signal: None,
+        remote: None,
     });
     info.state = RunState::Exited;
     info.ended_at.get_or_insert_with(now_ms);

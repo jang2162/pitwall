@@ -92,8 +92,28 @@ pub struct RunShown {
     /// 실행하는 것만으로 패키지를 받을 수 있다(`uv run` 은 명령 전에 환경을 맞춘다 — `detect::preset::may_download`). 확인 창이 적는다.
     #[serde(default)]
     pub may_download: bool,
+    /// `ssh` 구성이면 보낼 명령. 이때 `argv` 는 이 내용을 한 줄로 이은 것이다.
+    #[serde(default)]
+    pub ssh: Option<RunShownSsh>,
     /// 확인하면 「사람이 본 구성」 으로 기록되는가. 거짓이면(해시를 낼 수 없는 구성) 다음에도 묻는다.
     pub recordable: bool,
+}
+
+/// 저장한 서버에 보낼 명령.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct RunShownSsh {
+    /// 서버 목록의 이름.
+    pub host: String,
+    /// 실제로 붙는 주소(`사용자@호스트:포트`, 거쳐 가는 서버).
+    pub address: String,
+    /// 운영 서버다 — 매번 확인한다.
+    pub production: bool,
+    pub script: String,
+    pub args: Vec<String>,
+    pub timeout_secs: u32,
 }
 
 /// env 하나.
@@ -208,6 +228,14 @@ impl Launching<'_> {
             definition_source: r.definition_source.clone(),
             secret_looking,
             may_download: crate::detect::preset::may_download(&r.config.kind, &r.argv),
+            ssh: r.ssh.as_ref().map(|s| RunShownSsh {
+                host: s.destination.name().to_owned(),
+                address: s.destination.address().to_owned(),
+                production: s.destination.production(),
+                script: s.command.script.clone(),
+                args: s.command.args.clone(),
+                timeout_secs: u32::try_from(s.command.timeout.as_secs()).unwrap_or(u32::MAX),
+            }),
             recordable,
         }
     }

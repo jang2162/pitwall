@@ -251,6 +251,9 @@ pub enum Remember {
     Tool,
     /// 그 세션 · 그 프로젝트 · 이 열쇠(「이 연결 열기」 — 그 연결 id 와 푼 대상).
     Key { key: String },
+    /// 이 연결 하나와 이 서버 하나(24-ssh-commands-plan.md). 서버에 명령을 보내는 툴들이 함께 쓴다. CLI 는 부를 때마다 새 연결이라 기억하지
+    /// 않는다.
+    Server { key: String },
     /// 기억하지 않는다 — 셋째 버튼이 없다(`open_with_upsert`).
     Never,
 }

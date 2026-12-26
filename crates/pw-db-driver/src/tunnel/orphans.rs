@@ -115,7 +115,10 @@ fn parse(text: &str) -> Option<Parsed> {
 /// `args` 가 포트 `port` 로 [`super::ssh_args`] 가 만드는 인자 그대로인가. `-L` 에서 DB 호스트 · 포트를 읽어 같은 함수로 다시 만들어
 /// 비교한다 — 꼴의 정본은 `ssh_args` 하나다.
 fn our_shape(port: u16, args: &[String]) -> bool {
-    let [.., forward, _, destination] = args else {
+    let [head @ .., _, forward, _, destination] = args else {
+        return false;
+    };
+    let Some(options) = head.get(super::FIXED_OPTIONS..) else {
         return false;
     };
     let Some((host, db_port)) = forward
@@ -127,7 +130,7 @@ fn our_shape(port: u16, args: &[String]) -> bool {
     let Ok(db_port) = db_port.parse() else {
         return false;
     };
-    super::ssh_args(port, host, db_port, destination).is_ok_and(|built| {
+    super::ssh_args_via(port, host, db_port, destination, options).is_ok_and(|built| {
         built.len() == args.len() && built.iter().zip(args).all(|(b, a)| b.to_str() == Some(a))
     })
 }

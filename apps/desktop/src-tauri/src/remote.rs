@@ -92,6 +92,23 @@ pub fn attach(
     )));
 }
 
+/// 저장한 서버를 실행 관리자(명령 보내기)와 DB 터널에 붙인다(24-ssh-commands-plan.md). 암호와 호스트 키는 원격 호스트를 붙일 때와 같은 창에 묻는다.
+pub fn attach_commands(
+    runs: &pw_run::runs::Runs,
+    db: &pw_db::DbSessions,
+    remote: &RemoteHosts,
+    askpass: &pw_git::write::Askpass,
+    paths: AppPaths,
+) {
+    let askpass = RemoteAskpass::new(askpass.clone(), remote.prompts().clone());
+    let servers = Arc::new(pw_remote::ssh::commands::SavedServers::new(
+        paths,
+        Some(Arc::new(askpass)),
+    ));
+    runs.attach_ssh(servers.clone());
+    db.attach_servers(servers);
+}
+
 fn backend(
     remote: &RemoteHosts,
     askpass: &pw_git::write::Askpass,
