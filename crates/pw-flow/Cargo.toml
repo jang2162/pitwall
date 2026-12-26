@@ -7,6 +7,8 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+pw-core = { path = "../pw-core" }
+pw-db = { path = "../pw-db" }
 pw-db-sql = { path = "../pw-db-sql" }
 pw-db-types = { path = "../pw-db-types" }
 pw-rpc = { path = "../pw-rpc" }
@@ -16,6 +18,8 @@ regex = "1.13.1"
 schemars = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+# 흐름과 저장한 글의 지문. pw-core 와 같은 버전.
+sha2 = "0.10.9"
 specta = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tokio-util = { workspace = true }

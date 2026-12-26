@@ -1,4 +1,4 @@
-//! 흐름의 쿼리 단계(`pw_db::flow_step`)를 실 SQLite 로 본다. PostgreSQL 은 `pw-flow` 의 실 DB 시험.
+//! 흐름의 쿼리 단계(`pw_db::flow_step`)를 실 SQLite 로 본다. PostgreSQL 은 `live_flow.rs`.
 
 mod common;
 
@@ -32,6 +32,9 @@ impl Env {
     async fn new() -> Self {
         let mut drivers = pw_db::DriverRegistry::new();
         drivers.register(Arc::new(SqliteDriver::new())).unwrap();
+        drivers
+            .register(Arc::new(pw_db_driver_mysql::MysqlDriver::new()))
+            .unwrap();
         let mut kept = None;
         let f = Fixture::build(true, |router, connections| {
             let sessions = Arc::new(DbSessions::new(Arc::clone(connections), drivers));
@@ -212,6 +215,32 @@ async fn what_cannot_be_a_step_is_refused_before_anything_opens() {
     e.connection("app.db", "read_only = true\n");
     let refused = e.plan("delete from t where id = 1", true).await;
     assert!(reason(refused.unwrap_err()).contains("read-only"));
+}
+
+/// MySQL 과 MariaDB 의 읽기 전용 트랜잭션이 막지 않는 것들(25-flow-plan.md 「막지 못하는 것」 의 표). DDL 은 암묵 커밋으로 트랜잭션을 끝내고
+/// 실제로 돈다. 서버가 막지 않으므로 앞에서 거절해야 한다 — 계획만 세워 서버 없이 본다.
+#[tokio::test]
+async fn what_a_mysql_read_only_transaction_lets_through_is_refused() {
+    let e = Env::new().await;
+    e.f.write_db(
+        "dev.toml",
+        "schema = 1\nname = \"dev\"\ndriver = \"mysql\"\nhost = \"db.example\"\ndatabase = \"app\"\nuser = \"app\"\n",
+    );
+    assert!(e.plan("select id from t", false).await.is_ok());
+    for sql in [
+        "create table zz (id int)",
+        "create temporary table tt (id int)",
+        "set global max_connections = 90",
+        "set session sql_mode = ''",
+        "select get_lock('x', 0)",
+        "select sleep(1)",
+        "select 1 into outfile '/tmp/probe.txt'",
+        "select load_file('/etc/hostname')",
+        "kill 1",
+        "commit",
+    ] {
+        assert!(e.plan(sql, false).await.is_err(), "{sql}");
+    }
 }
 
 #[tokio::test]

@@ -5,6 +5,7 @@
 //!   스스로 커밋하는 문장은 되돌릴 수 없으므로 받지 않는다.
 //! - 결과가 한도를 넘으면 자르지 않고 실패한다.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,7 +15,7 @@ use pw_db_driver::budget::within;
 use pw_db_driver::{Budget, DbConnection, QueryCancel, SqlConnection};
 use pw_db_types::{
     BeginOptions, CellLimit, ColumnMeta, DbError, DbErrorKind, DbFloat, DbInt, DbValue,
-    ExecuteRequest, FetchLimit, SqlDialect,
+    ExecuteRequest, FetchLimit, RiskGrade, SqlDialect,
 };
 use pw_rpc::RpcError;
 use serde_json::{Map, Number, Value};
@@ -129,6 +130,11 @@ impl StepStatement {
 
     pub fn is_production(&self) -> bool {
         self.facts.marks.production
+    }
+
+    /// 콘솔이 연결 이름을 치게 하는 등급.
+    pub fn is_destructive(&self) -> bool {
+        self.statement.grade == RiskGrade::Destructive
     }
 
     pub fn dialect(&self) -> SqlDialect {
@@ -265,6 +271,28 @@ impl DbSessions {
         })
     }
 
+    /// 연결마다의 방언, 쓸 수 없으면 까닭(블로킹). 비밀도 대상도 읽지 않는다.
+    pub fn sql_connections(
+        &self,
+        project: &str,
+        worktree: Option<&str>,
+    ) -> Result<BTreeMap<String, Result<SqlDialect, String>>, RpcError> {
+        self.connections.trust_gate(project, worktree)?;
+        let loaded = self.connections.load(project, worktree)?;
+        let list = loaded.connections.map_err(RpcError::invalid_params)?;
+        let dialect = |c: crate::config::LoadedConnection| {
+            let config = c.config.map_err(|_| crate::gate::invalid_settings(&c.id))?;
+            self.drivers
+                .get(config.driver.id())
+                .and_then(|driver| driver.dialect())
+                .ok_or_else(|| format!("`{}` is not an SQL database", c.id))
+        };
+        Ok(list
+            .into_iter()
+            .map(|c| (c.id.clone(), dialect(c)))
+            .collect())
+    }
+
     fn step_facts(&self, project: &str, target: &StepTarget) -> Result<Facts, RpcError> {
         let worktree = target.worktree.as_deref();
         self.connections.trust_gate(project, worktree)?;
@@ -300,12 +328,11 @@ impl DbSessions {
         }
         // 셀 하나가 한도를 넘으면 잘린 값으로 오고, 그것을 실패로 본다([`json`]).
         let request = step.request(values, CellLimit(limits.bytes))?;
-        let user = ConnectAs::Reader;
-        self.in_step(grant, step, user, true, timeout, cancel, async |conn, _| {
-            rows(conn, request, limits).await
-        })
-        .await
-        .map(|(rows, reader)| StepRows { rows, reader })
+        let work = Work::Read(request, limits);
+        match self.in_step(grant, step, work, timeout, cancel).await? {
+            (Worked::Rows(rows), reader) => Ok(StepRows { rows, reader }),
+            _ => Err(fail("a read step gave no rows")),
+        }
     }
 
     /// 쓰기 단계를 트랜잭션 하나로 돌린다. `items` 는 항목마다의 값이다(`batch` 가 없으면 하나). 바뀐 행 수를 돌려준다.
@@ -327,48 +354,28 @@ impl DbSessions {
             .iter()
             .map(|values| step.request(values, CellLimit::DEFAULT))
             .collect::<Result<Vec<_>, _>>()?;
-        let many = requests.len() > 1;
-        let user = ConnectAs::Owner;
-        self.in_step(grant, step, user, false, timeout, cancel, async |conn, stop| {
-            let mut total = 0u64;
-            for (at, request) in requests.into_iter().enumerate() {
-                let which = if many { format!("item {}: ", at + 1) } else { String::new() };
-                let affected = write(conn, request).await.map_err(|e| match e {
-                    StepError::Failed(why) => StepError::Failed(format!("{which}{why}")),
-                    other => other,
-                })?;
-                if let Some(expected) = expect_rows
-                    && affected != Some(expected)
-                {
-                    return Err(fail(format!(
-                        "{which}expected {expected} changed rows, but got {}; nothing was changed",
-                        affected.map_or_else(|| "an unknown number".to_owned(), |n| n.to_string())
-                    )));
-                }
-                total = total.saturating_add(affected.unwrap_or(0));
-            }
-            // 커밋을 보내기 전에 온 멈춤은 되돌린다. 보낸 뒤에는 결과를 끝까지 기다린다.
-            if stop.is_cancelled() {
-                return Err(StepError::Cancelled);
-            }
-            Ok(total)
-        })
-        .await
-        .map(|(total, _)| total)
+        let work = Work::Write(requests, expect_rows);
+        match self.in_step(grant, step, work, timeout, cancel).await? {
+            (Worked::Changed(total), _) => Ok(total),
+            _ => Err(fail("a write step gave rows")),
+        }
     }
 
     /// 연결 하나를 열어 트랜잭션 안에서 `work` 를 돌리고 끝낸다. 쓰기면 성공했을 때만 커밋한다.
-    #[allow(clippy::too_many_arguments)]
-    async fn in_step<T>(
+    async fn in_step(
         &self,
         grant: &DbGrant,
         step: &StepStatement,
-        user: ConnectAs,
-        read_only: bool,
+        work: Work,
         timeout: Option<Duration>,
         cancel: &CancellationToken,
-        work: impl AsyncFnOnce(&mut dyn SqlConnection, &CancellationToken) -> Result<T, StepError>,
-    ) -> Result<(T, Option<String>), StepError> {
+    ) -> Result<(Worked, Option<String>), StepError> {
+        let read_only = matches!(work, Work::Read(..));
+        let user = if read_only {
+            ConnectAs::Reader
+        } else {
+            ConnectAs::Owner
+        };
         let choice = Choice {
             user,
             ..Choice::default()
@@ -406,7 +413,7 @@ impl DbSessions {
             };
             let running = async {
                 conn.begin(BeginOptions { read_only }).await?;
-                work(conn.as_mut(), cancel).await
+                work.run(conn.as_mut(), cancel).await
             };
             tokio::pin!(running);
             // 문장마다가 아니라 단계 전체를 멈춤 · 시한과 견준다.
@@ -443,6 +450,60 @@ impl DbSessions {
 }
 
 const FETCH: FetchLimit = FetchLimit::FIRST_SCREEN;
+
+/// 트랜잭션 안에서 할 일.
+enum Work {
+    Read(ExecuteRequest, StepLimits),
+    /// 항목마다의 문장과, 항목 하나가 바꿔야 하는 행 수.
+    Write(Vec<ExecuteRequest>, Option<u64>),
+}
+
+enum Worked {
+    Rows(Vec<Value>),
+    Changed(u64),
+}
+
+impl Work {
+    async fn run(
+        self,
+        conn: &mut dyn SqlConnection,
+        cancel: &CancellationToken,
+    ) -> Result<Worked, StepError> {
+        let (requests, expect_rows) = match self {
+            Self::Read(request, limits) => {
+                return rows(conn, request, limits).await.map(Worked::Rows);
+            }
+            Self::Write(requests, expect_rows) => (requests, expect_rows),
+        };
+        let many = requests.len() > 1;
+        let mut total = 0u64;
+        for (at, request) in requests.into_iter().enumerate() {
+            let which = if many {
+                format!("item {}: ", at + 1)
+            } else {
+                String::new()
+            };
+            let affected = write(conn, request).await.map_err(|e| match e {
+                StepError::Failed(why) => StepError::Failed(format!("{which}{why}")),
+                other => other,
+            })?;
+            if let Some(expected) = expect_rows
+                && affected != Some(expected)
+            {
+                return Err(fail(format!(
+                    "{which}expected {expected} changed rows, but got {}; nothing was changed",
+                    affected.map_or_else(|| "an unknown number".to_owned(), |n| n.to_string())
+                )));
+            }
+            total = total.saturating_add(affected.unwrap_or(0));
+        }
+        // 커밋을 보내기 전에 온 멈춤은 되돌린다. 보낸 뒤에는 결과를 끝까지 기다린다.
+        if cancel.is_cancelled() {
+            return Err(StepError::Cancelled);
+        }
+        Ok(Worked::Changed(total))
+    }
+}
 
 async fn rows(
     conn: &mut dyn SqlConnection,

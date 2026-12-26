@@ -116,6 +116,23 @@ pub fn plan(
     })
 }
 
+/// 설정 폴더 안의 다른 공유 파일(`rel` — `flow/a.toml`)의 쓰기 계획. 링크 · 겹친 쓰기의 규칙은 구성 파일과 같다([`apply`]). `rel` 은 부르는
+/// 쪽이 검사한 이름으로 만든다.
+pub fn plan_file(
+    place: &RunConfigPlace,
+    rel: &str,
+    after: Option<String>,
+) -> Result<RunConfigEdit, RpcError> {
+    let path = place.source.dir().join(rel);
+    let before = read(&path).map_err(|e| io_error("read", &path, &e))?;
+    Ok(RunConfigEdit {
+        path,
+        before,
+        after,
+        location: RunConfigLocation::Shared,
+    })
+}
+
 /// 계획한 내용을 쓴다 — 지금 파일이 계획 때 읽은 내용과 같을 때만(아니면 conflict, 쓰지 않는다). 바뀔 것이 없으면 아무것도 하지
 /// 않는다.
 pub fn apply(place: &RunConfigPlace, edit: &RunConfigEdit) -> Result<(), RpcError> {
@@ -157,7 +174,7 @@ pub fn apply(place: &RunConfigPlace, edit: &RunConfigEdit) -> Result<(), RpcErro
             Err(e) => return Err(io_error("write", path, &e)),
         },
     }
-    tracing::info!(target: "pw_run", project = %place.project_id, path = %path.display(), deleted = edit.after.is_none(), "run config written");
+    tracing::info!(target: "pw_run", project = %place.project_id, path = %path.display(), deleted = edit.after.is_none(), "config file written");
     Ok(())
 }
 
@@ -214,7 +231,7 @@ fn guard(place: &RunConfigPlace, edit: &RunConfigEdit) -> Result<Links, RpcError
         return Err(RpcError::new(
             code::CONFLICT,
             format!(
-                "{} resolves to {}, outside the project {}; Pitwall does not write a run config there",
+                "{} resolves to {}, outside the project {}; Pitwall does not write there",
                 existing.display(),
                 real.display(),
                 real_checkout.display()
@@ -232,7 +249,7 @@ fn refused_link(path: &Path) -> RpcError {
     RpcError::new(
         code::CONFLICT,
         format!(
-            "{}: is a symbolic link; Pitwall does not write a run config through a link inside the repository \
+            "{}: is a symbolic link; Pitwall does not write through a link inside the repository \
              (its target may be outside the project) — replace the link with a plain file or edit it by hand",
             path.display()
         ),

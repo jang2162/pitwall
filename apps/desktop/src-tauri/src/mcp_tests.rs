@@ -33,6 +33,7 @@ mod checkout;
 mod code;
 mod db;
 mod debug;
+mod flow;
 mod git;
 mod new_tab_links;
 mod plan_tiers;
@@ -65,6 +66,14 @@ const APP_TOOLS: &[&str] = &[
     "debug_state",
     "diagnostics",
     "find_references",
+    "flow_delete",
+    "flow_get",
+    "flow_list",
+    "flow_preview",
+    "flow_run",
+    "flow_schema",
+    "flow_upsert",
+    "flow_validate",
     "git_blame",
     "git_branch_list",
     "git_diff",
@@ -752,6 +761,7 @@ fn standard_tools(host: &ToolHost) -> Vec<&'static str> {
         // 세션 툴은 다른 머신을 아는 세션에만 있다 — `ToolHost::app` 의 세션에는 없다.
         .filter(|t| !SESSION_TOOLS.contains(t))
         .filter(|t| matches!(host.tool(t).tier, pw_rpc::Tier::Read | pw_rpc::Tier::Write))
+        .filter(|t| !pw_mcp::catalog::OPT_IN_GROUPS.contains(&host.tool(t).group))
         .collect()
 }
 

@@ -44,6 +44,8 @@ tracing = "0.1.44"
 pw-git = { path = "../pw-git" }
 # 비밀 값이 로그 파일에 없는지 앱과 같은 로그 구독자로 본다(tests/secret_log.rs).
 pw-diag = { path = "../pw-diag" }
+# 흐름을 실 PG 로 끝까지 돌린다(tests/live_flow.rs). 실 DB 시험은 pw-db* 크레이트에만 두므로 여기다.
+pw-flow = { path = "../pw-flow" }
 tempfile = "3.27.0"
 pw-db-driver = { path = "../pw-db-driver", features = ["test-support"] }
 # 행 키 판정을 실제 SQLite 의 메타데이터로 본다(tests/schema.rs).

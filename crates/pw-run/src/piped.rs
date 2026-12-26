@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_util::sync::CancellationToken;
 
 /// 표준 오류에서 남기는 뒷부분.
-const STDERR_TAIL: usize = 64 * 1024;
+pub const STDERR_TAIL: usize = 64 * 1024;
 /// 프로세스가 끝난 뒤 파이프가 닫히기를 기다리는 시간. 트리를 끝낸 뒤라, 넘으면 세션을 떠난 것이 쥐고 있다.
 const DRAIN: Duration = Duration::from_secs(5);
 /// 도는 동안 후손을 기록하는 간격(`tree::Descendants`).

@@ -29,6 +29,10 @@ const PLAN_TIERS: &[(&str, Tier, &[Tier])] = &[
     ("db_kv_scan", Read, &[Read]),
     ("db_query", Read, &[Read]),
     ("db_schema", Read, &[Read]),
+    ("flow_delete", Write, &[Write]),
+    // DB 쓰기 단계가 있으면 `dangerous`, 명령만이면 `exec`, 운영 연결의 읽기를 묻는 설정이면 `read`(25-flow-plan.md 「허락」).
+    ("flow_run", Dangerous, &[Read, Exec, Dangerous]),
+    ("flow_upsert", Write, &[Write]),
     ("open_with_upsert", Write, &[Write]),
     ("project_register", Write, &[Write]),
     ("run_config_delete", Write, &[Write]),

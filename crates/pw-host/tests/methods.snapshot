@@ -92,6 +92,23 @@ debug.tool.state Unary Read {Owner}
 debug.variables Unary Read {Owner}
 diag.collect Unary Read {Owner}
 ext.list Unary Read {Owner, Mobile, Readonly}
+flow.answer Unary Exec {Owner}
+flow.check Unary Read {Owner}
+flow.get Unary Read {Owner}
+flow.list Unary Read {Owner}
+flow.run Unary Exec {Owner}
+flow.save Unary Write {Owner}
+flow.saveLayout Unary Write {Owner}
+flow.saveQuery Unary Write {Owner}
+flow.status Unary Read {Owner}
+flow.tool.delete Unary Write {Owner}
+flow.tool.get Unary Read {Owner}
+flow.tool.list Unary Read {Owner}
+flow.tool.preview Unary Read {Owner}
+flow.tool.run Unary Dangerous {Owner}
+flow.tool.schema Unary Read {Owner}
+flow.tool.upsert Unary Write {Owner}
+flow.tool.validate Unary Read {Owner}
 fs.copy Unary Write {Owner}
 fs.create Unary Write {Owner}
 fs.list Unary Read {Owner, Mobile, Readonly}

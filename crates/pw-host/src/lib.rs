@@ -334,6 +334,9 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
     let sql_run_sessions = Arc::clone(&db_sessions);
     let sql_runs = runs.clone();
     let db_sessions_out = Arc::clone(&db_sessions);
+    // 흐름(`flow.*`, 25-flow-plan). DB 단계는 위의 세션, 명령과 기록은 실행 관리자를 지난다. 레지스트리 · 버스는 Host 를 만든 뒤 붙인다.
+    let flows = pw_flow::host::Flows::new(Arc::clone(&db_sessions), runs.clone());
+    let flow_methods = flows.clone();
     // MCP 상태(`mcp.sessions` · `mcp.tools.list` · `mcp.audit.list`, M5-10). 카탈로그 · 감사 로그는 Host 를 만든 뒤 붙인다.
     let mcp_status = Arc::new(pw_mcp::methods::Mcp::new(mcp_sessions));
     let mcp_status_methods = Arc::clone(&mcp_status);
@@ -392,6 +395,7 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
         .methods(move |router| pw_db::config::register(router, db_connection_methods))
         .methods(move |router| pw_db::register(router, db_session_methods))
         .methods(move |router| pw_db::run_sql::register(router, sql_run_sessions, sql_runs))
+        .methods(move |router| pw_flow::methods::register(router, &flow_methods))
         .methods(move |router| pw_db::registry::register(router, db_drivers))
         .methods(move |router| pw_db::ssh_hosts::register(router, db_ssh_host_methods))
         .methods(move |router| pw_tools::methods::register(router, tools_registry_methods))
@@ -577,6 +581,11 @@ fn assemble_as(parts: HostParts, flavor: Flavor) -> Assembled {
                 projects: projects.clone(),
             });
             // DB 연결 설정은 레지스트리(프로젝트 루트 · 신뢰)를 쓰고, `.pitwall/` 이 바뀌면(파일 감시) `config.changed` 를 낸다.
+            flows.attach(pw_flow::host::HostParts {
+                paths: config.paths.clone(),
+                projects: projects.clone(),
+                bus: host.bus().clone(),
+            });
             db_connections.attach(pw_db::config::HostParts {
                 paths: config.paths.clone(),
                 projects: projects.clone(),

@@ -16,6 +16,7 @@ pub const SCHEMA: i64 = 1;
 pub const MAX_BYTES: usize = 256 * 1024;
 pub const MAX_STEPS: usize = 100;
 pub const MAX_RETRY: u32 = 5;
+const KINDS: [&str; 3] = ["query", "command", "confirm"];
 const TIMEOUT_MAX: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// 쓸 수 없는 파일의 까닭.
@@ -25,7 +26,16 @@ pub enum FileError {
     Newer {
         schema: i64,
     },
+    /// 이 판이 모르는 칸이나 단계의 종류가 있다. 뒤 판이 더한 것일 수 있다.
+    Unknown(String),
     Invalid(String),
+}
+
+impl FileError {
+    /// 뜻을 모르는 것이 있는 파일인가 — 앱도 에이전트도 고쳐 쓰지 않는다.
+    pub fn is_unknown(&self) -> bool {
+        matches!(self, Self::Newer { .. } | Self::Unknown(_))
+    }
 }
 
 impl std::fmt::Display for FileError {
@@ -35,7 +45,7 @@ impl std::fmt::Display for FileError {
                 f,
                 "this flow uses schema {schema}, which this version of Pitwall does not know (it knows {SCHEMA})"
             ),
-            Self::Invalid(why) => f.write_str(why),
+            Self::Unknown(why) | Self::Invalid(why) => f.write_str(why),
         }
     }
 }
@@ -201,6 +211,20 @@ pub enum Op {
     Lt,
     #[serde(rename = "<=")]
     Le,
+}
+
+impl std::fmt::Display for When {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let op = match self.op {
+            Op::Eq => "==",
+            Op::Ne => "!=",
+            Op::Gt => ">",
+            Op::Ge => ">=",
+            Op::Lt => "<",
+            Op::Le => "<=",
+        };
+        write!(f, "{} {op} {}", self.value, self.than)
+    }
 }
 
 impl When {
@@ -390,8 +414,19 @@ pub fn parse(text: &str) -> Result<Flow, FileError> {
         None => return Err(invalid(format!("`schema = {SCHEMA}` is missing"))),
         _ => return Err(invalid(format!("`schema` must be {SCHEMA}"))),
     }
-    let raw: RawFlow = toml::from_str(text).map_err(|e| invalid(e.to_string()))?;
-    flow(raw).map_err(invalid)
+    let raw: RawFlow = toml::from_str(text).map_err(|e| {
+        if e.message().starts_with("unknown field") {
+            FileError::Unknown(e.to_string())
+        } else {
+            invalid(e.to_string())
+        }
+    })?;
+    let unknown_kind = raw.steps.iter().any(|s| !KINDS.contains(&s.kind.as_str()));
+    flow(raw).map_err(if unknown_kind {
+        FileError::Unknown
+    } else {
+        invalid
+    })
 }
 
 fn flow(raw: RawFlow) -> Result<Flow, String> {
@@ -452,7 +487,7 @@ fn step(mut raw: RawStep) -> Result<Step, String> {
         Template::parse(text).map_err(|e| format!("step `{id}`: `{name}`: {e}"))
     };
     let kind = raw.kind.clone();
-    if !matches!(kind.as_str(), "query" | "command" | "confirm") {
+    if !KINDS.contains(&kind.as_str()) {
         return Err(at(format!(
             "`type` is `{kind}`; it must be `query`, `command` or `confirm`"
         )));

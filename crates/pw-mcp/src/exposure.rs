@@ -20,6 +20,9 @@
 //! `standard` 는 `read` · `write`, `full` 은 전부. 전역 → 프로젝트 병합은 설정 계층의 규칙(`pw_core::config::merge`)이라
 //! `[mcp.tools]` · `[mcp.groups]` 는 키별로 합쳐진다.
 //!
+//! [`OPT_IN_GROUPS`] 의 툴은 프리셋이 켜지 않는다. `"*"` 처럼 그 그룹을 모르고 적었을 glob 도 켜지 못한다 — 툴 이름의 첫 마디까지 적은
+//! glob(`"flow_*"`), 툴 이름, 그룹만 켠다. 끄는 것은 어느 것이든 된다.
+//!
 //! 값이 잘못되면(모르는 프리셋 · 그룹, bool 이 아닌 툴 · 그룹 값) 그 값을 버리고 경고를 남긴다. 모르는 프리셋은 가장 좁은 `read-only` 로 본다 —
 //! 설정을 잘못 쓴 사람이 의도보다 많이 열리지 않게.
 
@@ -30,7 +33,7 @@ use pw_core::registry::{ConfigMode, Project};
 use pw_rpc::Tier;
 use serde_json::{Map, Value};
 
-use crate::catalog::{Catalog, GROUPS, Tool};
+use crate::catalog::{Catalog, GROUPS, OPT_IN_GROUPS, Tool};
 
 /// 설정 파일 키(`settings.toml` 과 프로젝트 `project.toml` 의 `[mcp]`).
 pub const KEY: &str = "mcp";
@@ -248,13 +251,18 @@ impl Exposure {
             rule,
             key: Some(key.to_owned()),
         };
+        let opt_in = OPT_IN_GROUPS.contains(&tool.group);
         if let Some((p, on)) = self.tools.iter().find(|(p, _)| *p == tool.name) {
             return by(ExposureRule::Tool, p, *on);
         }
         let glob = self
             .tools
             .iter()
-            .filter(|(p, _)| p.contains('*') && glob_match(p, &tool.name))
+            .filter(|(p, on)| {
+                p.contains('*')
+                    && glob_match(p, &tool.name)
+                    && (!opt_in || !on || p.starts_with(&format!("{}_", tool.group)))
+            })
             .max_by_key(|(p, _)| p.len());
         if let Some((p, on)) = glob {
             return by(ExposureRule::Glob, p, *on);
@@ -264,7 +272,7 @@ impl Exposure {
             None => by(
                 ExposureRule::Preset,
                 self.preset.as_str(),
-                self.preset.allows(tool.tier),
+                !opt_in && self.preset.allows(tool.tier),
             ),
         }
     }

@@ -48,7 +48,7 @@ use serde_json::Value;
 
 pub use read::{LoadedRunConfig, RunConfigPlace, RunConfigSet, UnusableRunConfig, read};
 pub use ready::{ReadyConfig, ReadyWhen};
-pub use write::{RunConfigEdit, RunConfigLocation, apply, plan, write};
+pub use write::{RunConfigEdit, RunConfigLocation, apply, plan, plan_file, write};
 
 /// 실행 구성 파일의 스키마 버전.
 pub const SCHEMA: u32 = 1;

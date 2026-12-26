@@ -102,6 +102,8 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 tauri-plugin-notification = "2.8.1"
 
 [dev-dependencies]
+# 흐름의 왕복 시험(mcp_tests/flow.rs)이 파일의 지문을 낸다.
+pw-flow = { path = "../../../crates/pw-flow" }
 # 창 열기 함수를 MockRuntime 위에서 시험한다(tauri::test::mock_app).
 tauri = { version = "2.12.3", features = ["test"] }
 # IPC 테스트에서 채널 메시지를 기다릴 시간 제한. 언어 변경을 따라가는 시험(src/i18n.rs)은 tokio 런타임에서 돈다.

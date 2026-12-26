@@ -32,7 +32,7 @@ pub const PROJECT_ID: &str = "projectId";
 /// 툴의 그룹(`docs/design/05-mcp.md` 「툴 노출 설정」 의 그룹 행). 노출 설정 `[mcp.groups]` 의 키도 이것만 받는다.
 /// 확장별 그룹(`<ext-id>`)은 확장 툴(v1.x)과 함께 온다.
 /// `checkout` 은 세션 툴(`crate::session_tools` — 18-m7-plan M7-19)의 그룹이다.
-pub const GROUPS: [&str; 8] = [
+pub const GROUPS: [&str; 9] = [
     "project",
     "run",
     "debug",
@@ -41,7 +41,12 @@ pub const GROUPS: [&str; 8] = [
     "code",
     "open_with",
     "checkout",
+    "flow",
 ];
+
+/// 프리셋이 켜지 않는 그룹(25-flow-plan.md). 사람의 설정이 그 그룹이나 그 툴을 이름으로 켜야 보인다 — 새 판을 받은 것만으로 에이전트에게
+/// 새 길이 열리지 않는다.
+pub const OPT_IN_GROUPS: &[&str] = &["flow"];
 
 /// 계획 등급을 선언 등급보다 **낮게** 낼 수 있는 툴과 그 등급(17-m6-plan M6-10 — 결정 M6-P9). 세션은 승인을 계획 등급으로
 /// 판정하므로 낮춤은 `auto_approve` · 세션 허용을 선언보다 낮은 등급으로 닿게 한다. 그래서 낮춤은 여기 적힌 툴 · 등급만 받는다
@@ -54,6 +59,9 @@ pub const LOWERED_PLAN_TIERS: &[(&str, &[Tier])] = &[
     // 실행 툴(17-m6-plan M6-14 ① ⑧): 선언 `dangerous` 는 `sql` 구성의 쓰기에 닿기 때문이다. 프로세스 구성의 계획은 `exec`
     // (명령을 띄운다 — 05 의 `exec` 규칙), `sql` 구성은 실행하는 그때 분류해 조회만이면 `read`(읽기 전용 트랜잭션). 세션 허용 ·
     // CLI 허용은 그 구성의 그 내용(`<구성 열쇠>@<내용 해시>`)에만 닿는다 — 낮춘 계획의 허용이 다른 구성 · 고친 구성에 닿지 않는다.
+    // 흐름(25-flow-plan.md 「허락」): 선언 `dangerous` 는 DB 쓰기 단계 때문이다. 쓰기 없이 명령만 있으면 `exec`, 운영 연결의 읽기를 묻는 설정이면
+    // `read`. 어느 계획도 세션 허용 · `auto_approve` 를 받지 않는다.
+    ("flow_run", &[Tier::Read, Tier::Exec]),
     ("run_restart", &[Tier::Read, Tier::Exec]),
     ("run_start", &[Tier::Read, Tier::Exec]),
     // 저장한 서버에 보내는 명령(24-ssh-commands-plan.md 「승인」): 사람이 서버마다 고른 방식대로 묻지 않거나 그 연결의 그 서버를 기억할 수 있어야
@@ -715,7 +723,7 @@ mod tests {
                 .iter()
                 .map(|(n, _)| *n)
                 .collect::<Vec<_>>(),
-            ["run_restart", "run_start", "ssh_run"]
+            ["flow_run", "run_restart", "run_start", "ssh_run"]
         );
     }
 

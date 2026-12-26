@@ -1,0 +1,26 @@
+# Two reads, no writes.
+schema = 1
+name = "Unpaid customers"
+
+[inputs.min_total]
+type = "integer"
+label = "At least"
+default = 100
+
+[[steps]]
+id = "unpaid"
+type = "query"
+connection = "local-pg"
+sql = "select customer_id, sum(total) as owed from invoices where paid_at is null group by customer_id having sum(total) >= :min"
+params = { min = "${inputs.min_total}" }
+
+[[steps]]
+id = "customers"
+type = "query"
+needs = ["unpaid"]
+when = { value = "${steps.unpaid.row_count}", op = ">", than = 0 }
+connection = "local-pg"
+sql = "select id, name from customers order by id"
+
+[outputs]
+count = "${steps.unpaid.row_count}"

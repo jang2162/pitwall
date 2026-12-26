@@ -59,7 +59,8 @@ pub use pw_core::secret::{REDACTED, SECRET_WORDS};
 /// 인자)과 env 의 값(`env` — 구성의 `env` 표 · `envFile` 의 경로까지)도 같다(17-m6-plan M6-13, 메인 판정 2026-11-18). 비밀 키이기도
 /// 하면 [`REDACTED`] 가 앞선다(글자 수도 남기지 않는다). 디버그 대상 안에서 평가되는 식(`condition` · `hitCondition` ·
 /// `logMessage` — `breakpoint_set_expr`, 17-m6-plan M6-20)도 같다.
-/// 설정 값(`value` — `settings_set` 의 새 값, 19-v1-plan V1-22)도 같다.
+/// 설정 값(`value` — `settings_set` 의 새 값, 19-v1-plan V1-22)과, 흐름의 글 · 입력값(`text` · `inputs` — SQL 과 명령이 들어 있다,
+/// 25-flow-plan)도 같다.
 pub const CONTENT_WORDS: &[&str] = &[
     "sql",
     "command",
@@ -70,6 +71,8 @@ pub const CONTENT_WORDS: &[&str] = &[
     "condition",
     "log",
     "value",
+    "text",
+    "inputs",
 ];
 
 /// `[mcp.audit] retention_days` 가 없을 때의 보관 일수(결정 M5-D10).

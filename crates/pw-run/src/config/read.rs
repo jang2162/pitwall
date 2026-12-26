@@ -65,6 +65,11 @@ impl RunConfigPlace {
         })
     }
 
+    /// 설정 폴더(`<활성 워크트리 루트>/.pitwall` 또는 개인 전용 폴더).
+    pub fn config_dir(&self) -> &Path {
+        self.source.dir()
+    }
+
     /// 공유 파일들의 폴더(`<활성 워크트리 루트>/.pitwall/run` 또는 개인 전용 폴더의 `run`).
     pub fn shared_dir(&self) -> PathBuf {
         self.source.dir().join(DIR)

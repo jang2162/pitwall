@@ -86,6 +86,28 @@ fn a_value_never_goes_into_the_text_of_sql_a_program_or_a_folder() {
     );
 }
 
+/// SQL 의 자리를 막는 곳은 둘이다: 초안의 검사(연결을 몰라도)와, 실행이 문장을 만드는 `step_sql`. 하나가 빠져도 다른 하나가 가리지 않게 따로 본다.
+#[test]
+fn both_places_that_read_sql_refuse_a_value_in_its_text() {
+    let text = REISSUE
+        .replacen("month = :month", "month = '${inputs.month}'", 1)
+        .replacen("\"local-pg\"", "\"not-here\"", 1);
+    let found = problems(&text);
+    assert!(
+        found
+            .iter()
+            .any(|p| p.message.contains("SQL cannot contain")),
+        "{found:#?}"
+    );
+
+    let flow = parse(&text).unwrap();
+    let StepKind::Query(query) = &flow.steps[0].kind else {
+        panic!("the first step is a query");
+    };
+    let refused = step_sql(query, SqlDialect::Postgres, &Project).unwrap_err();
+    assert!(refused.contains("SQL cannot contain"), "{refused}");
+}
+
 #[test]
 fn a_folder_stays_inside_the_project() {
     for cwd in ["/tmp", "../other", "a/../../b"] {

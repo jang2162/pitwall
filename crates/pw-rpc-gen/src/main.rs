@@ -15,6 +15,7 @@ use pw_db_types as _;
 use pw_debug as _;
 use pw_diag as _;
 use pw_ext as _;
+use pw_flow as _;
 use pw_fs as _;
 use pw_git as _;
 use pw_http as _;

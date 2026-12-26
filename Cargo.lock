@@ -5352,6 +5352,7 @@ dependencies = [
  "pw-db-types",
  "pw-diag",
  "pw-ext",
+ "pw-flow",
  "pw-fs",
  "pw-git",
  "pw-host",
@@ -5755,6 +5756,7 @@ dependencies = [
  "pw-db-sql",
  "pw-db-types",
  "pw-diag",
+ "pw-flow",
  "pw-fs",
  "pw-git",
  "pw-rpc",
@@ -5947,6 +5949,8 @@ dependencies = [
 name = "pw-flow"
 version = "0.3.0-preview.2"
 dependencies = [
+ "pw-core",
+ "pw-db",
  "pw-db-sql",
  "pw-db-types",
  "pw-rpc",
@@ -5955,6 +5959,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "specta",
  "tokio",
  "tokio-util",
@@ -6038,6 +6043,7 @@ dependencies = [
  "pw-debug",
  "pw-diag",
  "pw-ext",
+ "pw-flow",
  "pw-fs",
  "pw-git",
  "pw-http",
@@ -6422,6 +6428,7 @@ dependencies = [
  "pw-debug",
  "pw-diag",
  "pw-ext",
+ "pw-flow",
  "pw-fs",
  "pw-git",
  "pw-http",

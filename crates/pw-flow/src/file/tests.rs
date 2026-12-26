@@ -3,47 +3,7 @@ use serde_json::json;
 use super::*;
 
 /// 확정한 설계의 예(25-flow-plan.md 「파일」).
-pub(crate) const REISSUE: &str = r##"schema = 1
-name = "실패한 청구서 다시 만들기"
-
-[inputs.month]
-type = "string"
-label = "대상 달"
-pattern = '^\d{4}-\d{2}$'
-required = true
-
-[[steps]]
-id = "failed"
-type = "query"
-connection = "local-pg"
-sql = "select id, customer_id from invoices where month = :month and status = 'failed'"
-params = { month = "${inputs.month}" }
-
-[[steps]]
-id = "render"
-type = "command"
-needs = ["failed"]
-when = { value = "${steps.failed.row_count}", op = ">", than = 0 }
-program = "uv"
-args = ["run", "scripts/render_invoices.py", "--month", "${inputs.month}"]
-stdin = "${steps.failed.rows}"
-output = "json"        # { "files": [ { "id": 17, "path": "out/17.pdf" } ] }
-timeout = "5m"
-
-[[steps]]
-id = "mark"
-type = "query"
-needs = ["render"]
-connection = "local-pg"
-access = "write"
-sql = "update invoices set status = 'ready', file_path = :path where id = :id"
-batch = "${steps.render.json.files}"
-params = { id = "${item.id}", path = "${item.path}" }
-expect_rows = 1
-
-[outputs]
-updated = "${steps.mark.affected_rows}"
-"##;
+pub(crate) const REISSUE: &str = include_str!("../example-reissue.toml");
 
 fn why(text: &str) -> String {
     parse(text).unwrap_err().to_string()

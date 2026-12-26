@@ -22,6 +22,7 @@ pw-db-sql = { path = "../pw-db-sql" }
 # 디버그 세션 · 브레이크포인트(`debug.*`, 17-m6-plan M6-17).
 pw-debug = { path = "../pw-debug" }
 pw-diag = { path = "../pw-diag" }
+pw-flow = { path = "../pw-flow" }
 pw-ext = { path = "../pw-ext" }
 pw-fs = { path = "../pw-fs" }
 pw-git = { path = "../pw-git" }

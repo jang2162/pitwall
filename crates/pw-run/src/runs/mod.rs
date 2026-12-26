@@ -48,6 +48,7 @@ mod process;
 pub mod ready;
 pub mod ssh;
 mod ssh_tool;
+pub mod step;
 pub mod tool;
 
 use std::collections::{BTreeMap, VecDeque};
