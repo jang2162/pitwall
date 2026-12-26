@@ -219,6 +219,18 @@ it("does not draw the panes again while dragging", () => {
   expect(renders).toBe(before);
 });
 
+it("takes the focus but starts no text selection when pressed", () => {
+  draw();
+  const a = separators()[0]!;
+  const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+  act(() => void a.dispatchEvent(press));
+  expect(press.defaultPrevented).toBe(true);
+  expect(document.activeElement).toBe(a);
+  const menu = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 2 });
+  act(() => void a.dispatchEvent(menu));
+  expect(menu.defaultPrevented).toBe(false);
+});
+
 it("moves with the arrow keys, stops at the ends and goes back to the initial size", () => {
   draw();
   const a = separators()[0]!;

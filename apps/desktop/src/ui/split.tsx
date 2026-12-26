@@ -149,34 +149,45 @@ export function useSplit(
       const fit = fitted[i] ?? { size: 0, min: 0, max: 0 };
       const first = "px" in initial ? initial.px : Math.round(initial.share * total);
       return (
-        <ResizeHandle
-          label={label}
-          orientation={row ? "vertical" : "horizontal"}
-          panel={side}
-          value={fit.size}
-          minValue={fit.min}
-          maxValue={fit.max}
-          defaultValue={first}
-          isDisabled={fit.max <= fit.min}
-          className={`pw-pane-handle ${className ?? ""}`}
-          onChange={(value) =>
-            setHeld((h) => ({
-              total,
-              sizes: {
-                // 덜 보이던 다른 칸이 생긴 자리로 넓어지지 않게, 보이던 크기로 붙잡는다.
-                ...(h?.total === total
-                  ? h.sizes
-                  : squeezed && Object.fromEntries(sized.map((p, n) => [p.id, fitted[n]!.size]))),
-                [id]: value,
-              },
-            }))
-          }
-          onChangeEnd={(value) => {
-            const initially = value === Math.max(fit.min, Math.min(fit.max, first));
-            store.set(id, initially ? undefined : "px" in initial ? value : value / total);
-            setHeld((h) => (h && Object.keys(h.sizes).length > 1 ? h : undefined));
+        // 끄는 동안 옆 편집기의 글이 선택되지 않게 누르기의 기본 동작을 막는다 — 편집기는 `user-select` 를 스스로 켜 부품이 문서에 거는 `none`
+        // 이 닿지 않는다. 기본 동작이 하던 초점은 직접 준다(이어서 화살표로 옮긴다).
+        <div
+          className="contents"
+          onMouseDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            (e.target as HTMLElement).focus({ preventScroll: true });
           }}
-        />
+        >
+          <ResizeHandle
+            label={label}
+            orientation={row ? "vertical" : "horizontal"}
+            panel={side}
+            value={fit.size}
+            minValue={fit.min}
+            maxValue={fit.max}
+            defaultValue={first}
+            isDisabled={fit.max <= fit.min}
+            className={`pw-pane-handle ${className ?? ""}`}
+            onChange={(value) =>
+              setHeld((h) => ({
+                total,
+                sizes: {
+                  // 덜 보이던 다른 칸이 생긴 자리로 넓어지지 않게, 보이던 크기로 붙잡는다.
+                  ...(h?.total === total
+                    ? h.sizes
+                    : squeezed && Object.fromEntries(sized.map((p, n) => [p.id, fitted[n]!.size]))),
+                  [id]: value,
+                },
+              }))
+            }
+            onChangeEnd={(value) => {
+              const initially = value === Math.max(fit.min, Math.min(fit.max, first));
+              store.set(id, initially ? undefined : "px" in initial ? value : value / total);
+              setHeld((h) => (h && Object.keys(h.sizes).length > 1 ? h : undefined));
+            }}
+          />
+        </div>
       );
     },
   };
@@ -212,7 +223,8 @@ export function Split({
           {pane.sized && i > main && split.handle(pane.sized.id, "end")}
           <div
             data-pane={pane.key}
-            className={`flex min-h-0 min-w-0 flex-col ${pane.sized ? "flex-none" : "flex-1"}`}
+            // 칸의 내용은 칸보다 커지지 않는다 — 커지면 안의 스크롤이 생기지 않고 넘친 만큼 잘린다.
+            className={`flex min-h-0 min-w-0 flex-col *:min-h-0 *:min-w-0 ${pane.sized ? "flex-none" : "flex-1"}`}
             style={pane.sized && { flexBasis: split.size(pane.sized.id) }}
           >
             {pane.children}
