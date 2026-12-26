@@ -219,7 +219,8 @@ impl std::error::Error for FileMigrateError {}
 
 /// `path` 를 읽어 현재 버전으로 올린다. 바뀌었으면 **원본을 `backup_dir/<rel>.v<원래 버전>` 에 먼저 보관한 뒤**
 /// 새 내용을 원자적으로(같은 폴더의 임시 파일 → rename) 쓴다. 보관이 실패하면 파일을 쓰지 않는다.
-/// 같은 이름의 보관본이 이미 있으면 덮지 않고 `.1`, `.2` … 를 붙인다.
+/// 같은 이름의 보관본이 이미 있으면 덮지 않고 `.1`, `.2` … 를 붙인다. 쓰기까지 성공하면 그 파일의 보관본을 최근
+/// [`crate::copies::KEEP`] 개만 남긴다.
 /// `migrator` 가 없으면(모르는 종류) 읽기만 한다.
 pub fn migrate_file(
     path: &Path,
@@ -292,11 +293,26 @@ fn migrate_file_with(
     };
     let backup = write_backup(backup_dir, rel, migrated.from, &original).map_err(io)?;
     write_atomic(path, &doc.to_string()).map_err(io)?;
+    prune_backups(backup_dir, rel, &backup);
     Ok(FileMigration {
         doc,
         migrated,
         backup: Some(backup),
     })
+}
+
+/// 이 설정 파일의 오래된 보관본을 지운다([`crate::copies`]). 보관 폴더(`dir`)나 그 안의 폴더가 링크면 지우지 않는다 —
+/// `.pitwall/.backup` 은 저장소가 커밋한 링크일 수 있고, 따라가면 다른 폴더의 파일을 지운다.
+fn prune_backups(dir: &Path, rel: &Path, newest: &Path) {
+    let original = dir.join(rel);
+    let linked = original
+        .ancestors()
+        .skip(1)
+        .take_while(|folder| folder.starts_with(dir))
+        .any(|folder| !fs::symlink_metadata(folder).is_ok_and(|m| m.is_dir()));
+    if !linked {
+        crate::copies::prune(&original, newest);
+    }
 }
 
 fn write_backup(dir: &Path, rel: &Path, version: u32, contents: &str) -> std::io::Result<PathBuf> {
@@ -603,6 +619,120 @@ mod tests {
         assert_eq!(first, dir.join("run/dev.toml.v0"));
         assert_eq!(second, dir.join("run/dev.toml.v0.1"));
         assert_eq!(fs::read_to_string(first).unwrap(), "first");
+    }
+
+    fn aged(path: &Path, age: u64) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "older").unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(age))
+            .unwrap();
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// 올리기까지 성공하면 그 설정 파일의 보관본만 최근 셋을 남긴다. 다른 설정 파일의 것과 남의 파일은 그대로다.
+    #[test]
+    fn the_three_latest_backups_of_the_file_stay() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("dev.toml");
+        fs::write(&file, "x = 1\n").unwrap();
+        let backups = tmp.path().join("backup");
+        let run = backups.join("run");
+        for (n, age) in [("v0", 50), ("v0.1", 40), ("v0.2", 30), ("v0.3", 20)] {
+            aged(&run.join(format!("dev.toml.{n}")), age);
+        }
+        for other in ["dev.toml.v0.bak", "dev.toml", "test.toml.v0"] {
+            aged(&run.join(other), 9_000);
+        }
+        aged(&backups.join("dev.toml.v0"), 9_000);
+        let migrated = migrate_file(
+            &file,
+            Path::new("run/dev.toml"),
+            Schemas::builtin().get("run"),
+            &backups,
+        )
+        .unwrap();
+        assert_eq!(migrated.backup.unwrap(), run.join("dev.toml.v0.4"));
+        assert_eq!(
+            names(&run),
+            [
+                "dev.toml",
+                "dev.toml.v0.2",
+                "dev.toml.v0.3",
+                "dev.toml.v0.4",
+                "dev.toml.v0.bak",
+                "test.toml.v0"
+            ]
+        );
+        assert_eq!(names(&backups), ["dev.toml.v0", "run"]);
+    }
+
+    /// 새 내용을 쓰지 못했으면 아무것도 지우지 않는다.
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_write_removes_no_backup() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        let config = tmp.path().join("config");
+        let file = config.join("project.toml");
+        fs::create_dir(&config).unwrap();
+        fs::write(&file, "x = 1\n").unwrap();
+        let backups = tmp.path().join("backup");
+        for n in 1..=5 {
+            aged(&backups.join(format!("project.toml.v0.{n}")), n);
+        }
+        fs::set_permissions(&config, fs::Permissions::from_mode(0o500)).unwrap();
+        let result = migrate_file(
+            &file,
+            Path::new("project.toml"),
+            Schemas::builtin().get("project"),
+            &backups,
+        );
+        fs::set_permissions(&config, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(result.is_err());
+        assert_eq!(names(&backups).len(), 6);
+    }
+
+    /// 저장소가 커밋한 링크를 따라가 다른 폴더의 파일을 지우지 않는다.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_backup_folder_is_not_cleaned() {
+        for linked in ["backup", "backup/run"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let file = tmp.path().join("dev.toml");
+            fs::write(&file, "x = 1\n").unwrap();
+            let elsewhere = tmp.path().join("elsewhere");
+            let run = if linked == "backup" {
+                elsewhere.join("run")
+            } else {
+                elsewhere.clone()
+            };
+            for n in 1..=5 {
+                aged(&run.join(format!("dev.toml.v0.{n}")), n);
+            }
+            let link = tmp.path().join(linked);
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+            migrate_file(
+                &file,
+                Path::new("run/dev.toml"),
+                Schemas::builtin().get("run"),
+                &tmp.path().join("backup"),
+            )
+            .unwrap();
+            assert_eq!(names(&run).len(), 6, "{linked}");
+        }
     }
 
     /// 설정 파일 하나의 오류는 모두 그 파일 경로로 보고되므로, io 오류 메시지에 실패한 연산과 실제 경로를 남긴다(Windows CI 의
