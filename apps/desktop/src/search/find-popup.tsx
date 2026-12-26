@@ -46,6 +46,8 @@ import { baseName, MatchText } from "./match-text";
 import { type FindStrings, useFindStrings } from "./strings";
 import { Tooltip } from "../ui/tooltip";
 import { Popup } from "../ui/popup";
+import { useProjectStrings } from "../layout/strings";
+import { Split } from "../ui/split";
 
 /** 칸을 바꾼 뒤 이만큼 멈춰야 새로 찾는다. 이전 검색은 바꾼 즉시 닫는다. */
 export const SEARCH_DELAY_MS = 120;
@@ -146,6 +148,7 @@ export function FindPopup({ workspace }: { workspace: EditorWorkspace }) {
 
 function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
   const T = useFindStrings();
+  const P = useProjectStrings().panes;
   const { platform } = useKeymap();
   const { client } = useHost();
   const options = useFindWindow((s) => s.options);
@@ -320,57 +323,78 @@ function FindPopupContent({ workspace }: { workspace: EditorWorkspace }) {
           <span aria-hidden>{T.excludeVendored}</span>
         </Toggle>
       </div>
-      <div
-        ref={listRef}
-        role="listbox"
-        aria-label={T.action}
-        aria-activedescendant={row ? `find-row-${selected}` : undefined}
-        className="h-[240px] flex-none overflow-y-auto"
-      >
-        {rows.length === 0 ? (
-          snapshot.status === "done" && (
-            <p className="px-3 py-2 text-ui-sm text-ui-muted-foreground">{T.empty}</p>
-          )
-        ) : (
-          <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
-            {virtualizer.getVirtualItems().map((item) => {
-              const r = rows[item.index];
-              if (!r) return null;
-              const isSelected = item.index === selected;
-              return (
+      {/* 두 칸의 높이는 팝업이 정한다(내용만큼 늘지 않는다). */}
+      <div className="flex h-[440px] min-h-0 flex-col">
+        <Split
+          direction="column"
+          panes={[
+            {
+              key: "results",
+              min: 66,
+              children: (
                 <div
-                  key={item.key}
-                  id={`find-row-${item.index}`}
-                  role="option"
-                  aria-selected={isSelected}
-                  data-find-row={`${r.file.path}:${r.line.line}`}
-                  onClick={() => setSelected(item.index)}
-                  onDoubleClick={() => openRow(item.index)}
-                  style={{ transform: `translateY(${item.start}px)`, height: ROW_HEIGHT }}
-                  className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-3 px-3 ${
-                    isSelected ? "bg-ui-active" : "hover:bg-ui-hover"
-                  }`}
+                  ref={listRef}
+                  role="listbox"
+                  aria-label={T.action}
+                  aria-activedescendant={row ? `find-row-${selected}` : undefined}
+                  className="min-h-0 flex-1 overflow-y-auto"
                 >
-                  <MatchText line={r.line} />
-                  <span
-                    title={r.file.path}
-                    className="max-w-[40%] flex-none truncate text-ui-sm text-ui-muted-foreground"
-                  >
-                    {baseName(r.file.path)} {r.line.line}
-                  </span>
+                  {rows.length === 0 ? (
+                    snapshot.status === "done" && (
+                      <p className="px-3 py-2 text-ui-sm text-ui-muted-foreground">{T.empty}</p>
+                    )
+                  ) : (
+                    <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+                      {virtualizer.getVirtualItems().map((item) => {
+                        const r = rows[item.index];
+                        if (!r) return null;
+                        const isSelected = item.index === selected;
+                        return (
+                          <div
+                            key={item.key}
+                            id={`find-row-${item.index}`}
+                            role="option"
+                            aria-selected={isSelected}
+                            data-find-row={`${r.file.path}:${r.line.line}`}
+                            onClick={() => setSelected(item.index)}
+                            onDoubleClick={() => openRow(item.index)}
+                            style={{ transform: `translateY(${item.start}px)`, height: ROW_HEIGHT }}
+                            className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-3 px-3 ${
+                              isSelected ? "bg-ui-active" : "hover:bg-ui-hover"
+                            }`}
+                          >
+                            <MatchText line={r.line} />
+                            <span
+                              title={r.file.path}
+                              className="max-w-[40%] flex-none truncate text-ui-sm text-ui-muted-foreground"
+                            >
+                              {baseName(r.file.path)} {r.line.line}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
-              );
-            })}
-          </div>
-        )}
+              ),
+            },
+            {
+              key: "preview",
+              min: 66,
+              sized: { id: "search.preview", label: P.findPreview, initial: { px: 200 } },
+              children: (
+                <FindPreview
+                  client={client}
+                  projectId={params?.projectId}
+                  worktree={params?.worktree}
+                  row={row}
+                  strings={T}
+                />
+              ),
+            },
+          ]}
+        />
       </div>
-      <FindPreview
-        client={client}
-        projectId={params?.projectId}
-        worktree={params?.worktree}
-        row={row}
-        strings={T}
-      />
       <div className="flex h-[28px] flex-none items-center gap-2 border-t border-ui-border px-3 text-ui-sm text-ui-muted-foreground">
         <span className="flex min-w-0 flex-1">
           <FindStatusText snapshot={snapshot} strings={T} />

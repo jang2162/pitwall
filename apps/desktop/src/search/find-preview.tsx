@@ -167,7 +167,7 @@ export function FindPreview({
     <div
       aria-label={strings.preview}
       data-testid="find-preview"
-      className="relative h-[200px] flex-none border-t border-ui-border"
+      className="relative min-h-0 flex-1"
     >
       <div ref={host} className={`h-full ${inside ? "" : "invisible"}`} />
       {row && !inside && (

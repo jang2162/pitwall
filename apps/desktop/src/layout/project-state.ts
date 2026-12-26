@@ -20,6 +20,7 @@ import type { JsonValue, RpcClient } from "@pitwall/rpc-client";
 
 import { type DbDocumentSpec, dbDocumentKey, isDbDocumentSpec } from "../db/documents/spec";
 import type { Cursor } from "../editor/editor-workspace";
+import { createPaneSizes } from "../ui/pane-sizes";
 import { LAYOUT_STORAGE_KEY, type LayoutStorage } from "./project-layout";
 
 /** 형식이 호환되지 않게 바뀌면 올린다. 다른 버전의 저장본은 버리고 기본값으로 연다. */
@@ -79,6 +80,8 @@ export interface ProjectStateFile {
   commitMessages?: string[];
   /** 브랜치 팝업의 즐겨찾기(F5-5) — ref 전체 이름(`refs/heads/…` · `refs/remotes/…`). 지운 브랜치의 이름이 남아도 팝업이 건너뛴다. */
   favoriteBranches?: string[];
+  /** 창 안을 나눈 칸의 크기(ui/split.tsx) — 사람이 바꾼 칸만. */
+  panes?: Record<string, number>;
   /**
    * [두고 닫기] 로 셸 · 실행을 남겨 둔 다른 머신(terminal/reattach.tsx) — 다시 연 창이 그 머신에만 다시 붙는다. 머신 id 와 남긴
    * 종류뿐이다(경로 · 명령 · 출력은 적지 않는다).
@@ -226,6 +229,14 @@ export function readStateFile(value: unknown): ProjectStateFile | undefined {
         ),
       ]
     : undefined;
+  const panes = isObject(value.panes)
+    ? Object.fromEntries(
+        Object.entries(value.panes).filter(
+          (e): e is [string, number] =>
+            typeof e[1] === "number" && Number.isFinite(e[1]) && e[1] > 0,
+        ),
+      )
+    : undefined;
   const leftOn = Array.isArray(value.leftOn)
     ? mergeLeftOn(
         [],
@@ -249,6 +260,7 @@ export function readStateFile(value: unknown): ProjectStateFile | undefined {
     ...(recentFiles && { recentFiles }),
     ...(commitMessages && { commitMessages: [...commitMessages] }),
     ...(favoriteBranches && { favoriteBranches }),
+    ...(panes && Object.keys(panes).length > 0 && { panes }),
     ...(leftOn && leftOn.length > 0 && { leftOn }),
     ...(typeof value.active === "string" && value.active !== "" && { active: value.active }),
   };
@@ -472,6 +484,9 @@ export function createProjectState({
       state.favoriteBranches = [...new Set(refs)];
       schedule();
     },
+
+    /** 창 안을 나눈 칸의 크기(ui/split.tsx). 도킹 영역은 저장본을 읽은 뒤에 그리므로 읽기가 끝났다고 알리지 않는다. */
+    panes: createPaneSizes(() => (state.panes ??= {}), schedule),
 
     /** [두고 닫기] 로 셸 · 실행을 남겨 둔 머신(`LeftOn`). */
     leftOn: (): readonly LeftOn[] => state.leftOn ?? [],

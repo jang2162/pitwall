@@ -25,6 +25,8 @@ import { terminalTheme } from "../terminal/terminal-theme";
 import { XtermView } from "../terminal/xterm-view";
 import { useTheme } from "../theme/theme-switcher";
 import { Button } from "../ui/button";
+import { useProjectStrings } from "../layout/strings";
+import { Split } from "../ui/split";
 import { ConfirmDialog } from "../ui/dialog";
 import { errorText } from "./run-configs";
 import { LevelHighlighter } from "./run-levels";
@@ -75,6 +77,7 @@ export function historyTook(e: RunHistoryEntry, T: RunStrings["history"]): strin
 
 export function RunHistory({ tabs }: { tabs: RunTabs }) {
   const T = useRunStrings();
+  const P = useProjectStrings().panes;
   const H = T.history;
   const locale = useI18n().locales[0];
   const notify = useNotify();
@@ -226,99 +229,115 @@ export function RunHistory({ tabs }: { tabs: RunTabs }) {
     );
   return (
     <div className="flex min-h-0 flex-1" data-testid="run-history">
-      <div className="flex w-80 flex-none flex-col border-r border-ui-border">
-        <div className="flex flex-none items-center gap-1 border-b border-ui-border px-1 py-0.5">
-          <NativeSelect
-            size="sm"
-            aria-label={H.filter}
-            value={config}
-            onChange={(e) => setConfig(e.target.value)}
-          >
-            <option value="">{H.all}</option>
-            {names.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </NativeSelect>
-          {machine !== LOCAL_MACHINE && <MachineMark machine={machine} />}
-          <Button
-            variant="ghost"
-            size="icon"
-            muted
-            className="ml-auto"
-            aria-label={H.clear}
-            onClick={() => setClearing(true)}
-          >
-            <Trash2 size={13} aria-hidden />
-          </Button>
-        </div>
-        {failure !== undefined && (
-          <p role="alert" className="flex-none px-2 py-1 text-ui-danger">
-            {H.listFailed(failure)}
-          </p>
-        )}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <ul
-            ref={listRef}
-            role="listbox"
-            tabIndex={0}
-            aria-label={H.title}
-            aria-activedescendant={active ? `${rowId}-${active.runId}` : undefined}
-            onKeyDown={move}
-            className="outline-none focus-visible:ring-1 focus-visible:ring-ui-accent focus-visible:ring-inset"
-          >
-            {entries.map((e) => (
-              <HistoryRow
-                key={e.runId}
-                id={`${rowId}-${e.runId}`}
-                entry={e}
-                selected={e === active}
-                locale={locale}
-                onSelect={() => setPicked(e.runId)}
-              />
-            ))}
-          </ul>
-          {list.more && (
-            <Button variant="ghost" className="m-1" onClick={() => void more()}>
-              {H.more}
-            </Button>
-          )}
-        </div>
-      </div>
-      {active && (
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex flex-none items-center gap-2 border-b border-ui-border px-2 py-0.5">
-            <span className="flex-none font-medium">{active.name}</span>
-            <span className="truncate text-ui-muted-foreground">
-              {[
-                active.launchedBy === "agent" ? T.launchedByAgent(active.client) : undefined,
-                T.startedAt(historyTime(active.startedAt, new Date(), locale, T)),
-                active.cwd,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-            {active.outcome !== "running" && active.kind !== "debug" && (
-              <Button
-                className="ml-auto flex-none"
-                data-testid="run-history-rerun"
-                disabled={!known || busy}
-                title={configs && !known ? H.configGone : undefined}
-                onClick={() => void rerun(active)}
-              >
-                <RotateCw size={12} aria-hidden />
-                {T.toolbar.rerun}
-              </Button>
-            )}
-          </div>
-          {active.log === "kept" ? (
-            <SavedLog entry={active} machine={machine} tabs={tabs} />
-          ) : (
-            <NoLog text={H.noLog(active.log)} />
-          )}
-        </div>
-      )}
+      <Split
+        direction="row"
+        panes={[
+          {
+            key: "list",
+            min: 160,
+            sized: { id: "run.history", label: P.runHistory, initial: { px: 320 } },
+            children: (
+              <>
+                <div className="flex flex-none items-center gap-1 border-b border-ui-border px-1 py-0.5">
+                  <NativeSelect
+                    size="sm"
+                    aria-label={H.filter}
+                    value={config}
+                    onChange={(e) => setConfig(e.target.value)}
+                  >
+                    <option value="">{H.all}</option>
+                    {names.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                  {machine !== LOCAL_MACHINE && <MachineMark machine={machine} />}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    muted
+                    className="ml-auto"
+                    aria-label={H.clear}
+                    onClick={() => setClearing(true)}
+                  >
+                    <Trash2 size={13} aria-hidden />
+                  </Button>
+                </div>
+                {failure !== undefined && (
+                  <p role="alert" className="flex-none px-2 py-1 text-ui-danger">
+                    {H.listFailed(failure)}
+                  </p>
+                )}
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  <ul
+                    ref={listRef}
+                    role="listbox"
+                    tabIndex={0}
+                    aria-label={H.title}
+                    aria-activedescendant={active ? `${rowId}-${active.runId}` : undefined}
+                    onKeyDown={move}
+                    className="outline-none focus-visible:ring-1 focus-visible:ring-ui-accent focus-visible:ring-inset"
+                  >
+                    {entries.map((e) => (
+                      <HistoryRow
+                        key={e.runId}
+                        id={`${rowId}-${e.runId}`}
+                        entry={e}
+                        selected={e === active}
+                        locale={locale}
+                        onSelect={() => setPicked(e.runId)}
+                      />
+                    ))}
+                  </ul>
+                  {list.more && (
+                    <Button variant="ghost" className="m-1" onClick={() => void more()}>
+                      {H.more}
+                    </Button>
+                  )}
+                </div>
+              </>
+            ),
+          },
+          {
+            key: "log",
+            min: 200,
+            children: active && (
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex flex-none items-center gap-2 border-b border-ui-border px-2 py-0.5">
+                  <span className="flex-none font-medium">{active.name}</span>
+                  <span className="truncate text-ui-muted-foreground">
+                    {[
+                      active.launchedBy === "agent" ? T.launchedByAgent(active.client) : undefined,
+                      T.startedAt(historyTime(active.startedAt, new Date(), locale, T)),
+                      active.cwd,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {active.outcome !== "running" && active.kind !== "debug" && (
+                    <Button
+                      className="ml-auto flex-none"
+                      data-testid="run-history-rerun"
+                      disabled={!known || busy}
+                      title={configs && !known ? H.configGone : undefined}
+                      onClick={() => void rerun(active)}
+                    >
+                      <RotateCw size={12} aria-hidden />
+                      {T.toolbar.rerun}
+                    </Button>
+                  )}
+                </div>
+                {active.log === "kept" ? (
+                  <SavedLog entry={active} machine={machine} tabs={tabs} />
+                ) : (
+                  <NoLog text={H.noLog(active.log)} />
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
       {clearing && (
         <ConfirmDialog
           danger

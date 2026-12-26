@@ -51,6 +51,26 @@ export function projectStrings(t: Translate) {
       /** 오른쪽 바의 알림 단추 이름 — 보지 않은 오류 수를 함께 읽는다(배지만 읽히지 않게). */
       notifications: (count: number) => t("tool-window-bar-notifications", { count }),
     },
+    /** 창 안을 나눈 칸의 손잡이(ui/split.tsx) — 화면 읽기 프로그램이 크기와 함께 읽는다. */
+    panes: {
+      branches: t("pane-branches"),
+      commitDetail: t("pane-commit-detail"),
+      changedFiles: t("pane-changed-files"),
+      chosenCommits: t("pane-chosen-commits"),
+      changesTree: t("pane-changes-tree"),
+      commitMessage: t("pane-commit-message"),
+      diffOld: t("pane-diff-old"),
+      history: t("pane-history"),
+      mergeLeft: t("pane-merge-left"),
+      mergeRight: t("pane-merge-right"),
+      redisKeys: t("pane-redis-keys"),
+      redisConsole: t("pane-redis-console"),
+      cellDetail: t("pane-cell-detail"),
+      cellEditor: t("pane-cell-editor"),
+      runHistory: t("pane-run-history"),
+      frames: t("pane-frames"),
+      findPreview: t("pane-find-preview"),
+    },
     /** 툴 윈도우 머리(layout/tool-window-header.tsx, 10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46). */
     toolWindowHeader: {
       options: t("tool-window-header-options"),
@@ -388,6 +408,30 @@ export function projectStrings(t: Translate) {
         folder: t("git-status-folder"),
       },
       /** git 문서 · diff 뷰(src/git/documents · src/git/diff, M2-15). */
+      /** 파일 목록의 메뉴 · 단축키(git/files/file-menu.tsx). */
+      files: {
+        open: t("git-files-open"),
+        openRevision: t("git-files-open-revision"),
+        diff: t("git-files-diff"),
+        copyName: t("git-files-copy-name"),
+        copyRelativePath: t("file-tree-copy-relative-path"),
+        copyPath: t("action-editor-copy-path"),
+        selectAll: t("git-files-select-all"),
+        history: t("git-history-menu"),
+        chosen: (count: number) => t("git-files-chosen", { count }),
+        tooMany: (max: number) => t("git-files-too-many", { max }),
+        oneOnly: t("git-files-one-only"),
+        otherMachine: t("git-files-other-machine"),
+        noHistory: t("git-files-no-history"),
+        unreadable: {
+          missing: t("git-files-missing"),
+          folder: t("git-files-folder"),
+          outside: t("git-files-outside"),
+        },
+        copiedQuoted: (count: number) => t("git-files-copied-quoted", { count }),
+        copiedHidden: (count: number) => t("git-files-copied-hidden", { count }),
+        failed: (message: string) => t("git-files-failed", { message }),
+      },
       documents: {
         actions: {
           showCommit: t("action-git-show-commit"),

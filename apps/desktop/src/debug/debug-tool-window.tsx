@@ -21,6 +21,8 @@ import { cappedText, oneLine } from "./value-text";
 import { fromVariable, VariablesTree } from "./variables-tree";
 import { Button } from "../ui/button";
 import { MONO_TEXT } from "../ui/inputs";
+import { useProjectStrings } from "../layout/strings";
+import { Split } from "../ui/split";
 import { rovingToolbarRef } from "../ui/toolbar-keys";
 
 type DebugToolWindowProps = IDockviewPanelProps & { sessions?: DebugSessions };
@@ -161,6 +163,7 @@ export function DebugPanel({ sessions }: { sessions: DebugSessions }) {
 }
 
 function DebuggerTab({ sessions, T }: { sessions: DebugSessions; T: DebugStrings }) {
+  const P = useProjectStrings().panes;
   const state = useStore(sessions.store);
   const scopes = state.scopes.map((s) => ({
     name: s.name,
@@ -170,69 +173,86 @@ function DebuggerTab({ sessions, T }: { sessions: DebugSessions; T: DebugStrings
   }));
   const load = (ref: number, start: number, count: number) => sessions.variables(ref, start, count);
   return (
-    <div className="flex min-h-0 flex-1">
-      <section
-        aria-label={T.panes.frames}
-        className="flex w-[40%] min-w-[160px] flex-col border-r border-ui-border"
-      >
-        {state.threads.length > 1 && (
-          <NativeSelect
-            size="sm"
-            aria-label={T.panes.threads}
-            value={state.threadId ?? ""}
-            onChange={(e) => void sessions.selectThread(Number(e.target.value))}
-            className="m-1"
-          >
-            {state.threads.map((t) => (
-              <option key={t.id} value={t.id}>
-                {oneLine(t.name).text}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
-        {state.frames.length === 0 ? (
-          <p className="p-2 text-ui-muted-foreground">{T.noFrames}</p>
-        ) : (
-          <ul role="listbox" aria-label={T.panes.frames} className="min-h-0 flex-1 overflow-y-auto">
-            {state.frames.map((f) => (
-              <li key={f.id} role="option" aria-selected={f.id === state.frameId}>
-                <button
-                  type="button"
-                  data-frame={f.id}
-                  title={f.token ? T.outsideFrame : (f.path ?? undefined)}
-                  onClick={() => void sessions.selectFrame(f.id)}
-                  className={`flex w-full min-w-0 items-baseline gap-2 px-2 py-px text-left ${
-                    f.id === state.frameId ? "bg-ui-active" : "hover:bg-ui-hover"
-                  } ${f.token || !f.path ? "text-ui-muted-foreground" : ""}`}
+    <Split
+      direction="row"
+      panes={[
+        {
+          key: "frames",
+          min: 140,
+          sized: { id: "debug.frames", label: P.frames, initial: { share: 0.4 } },
+          children: (
+            <section aria-label={T.panes.frames} className="flex min-h-0 min-w-0 flex-1 flex-col">
+              {state.threads.length > 1 && (
+                <NativeSelect
+                  size="sm"
+                  aria-label={T.panes.threads}
+                  value={state.threadId ?? ""}
+                  onChange={(e) => void sessions.selectThread(Number(e.target.value))}
+                  className="m-1"
                 >
-                  <span className="truncate">{oneLine(f.name).text}</span>
-                  <span className="ml-auto flex-none text-ui-muted-foreground">
-                    {oneLine((f.path ?? "").split(/[\\/]/).pop() ?? "").text}:{f.line}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section
-        aria-label={T.panes.variables}
-        className="flex min-w-0 flex-1 flex-col overflow-y-auto"
-      >
-        {scopes.length === 0 ? (
-          <p className="p-2 text-ui-muted-foreground">{T.noVariables}</p>
-        ) : (
-          <VariablesTree
-            key={state.frameId}
-            roots={scopes}
-            load={load}
-            T={T}
-            label={T.panes.variables}
-          />
-        )}
-        <Watches sessions={sessions} T={T} load={load} />
-      </section>
-    </div>
+                  {state.threads.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {oneLine(t.name).text}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
+              {state.frames.length === 0 ? (
+                <p className="p-2 text-ui-muted-foreground">{T.noFrames}</p>
+              ) : (
+                <ul
+                  role="listbox"
+                  aria-label={T.panes.frames}
+                  className="min-h-0 flex-1 overflow-y-auto"
+                >
+                  {state.frames.map((f) => (
+                    <li key={f.id} role="option" aria-selected={f.id === state.frameId}>
+                      <button
+                        type="button"
+                        data-frame={f.id}
+                        title={f.token ? T.outsideFrame : (f.path ?? undefined)}
+                        onClick={() => void sessions.selectFrame(f.id)}
+                        className={`flex w-full min-w-0 items-baseline gap-2 px-2 py-px text-left ${
+                          f.id === state.frameId ? "bg-ui-active" : "hover:bg-ui-hover"
+                        } ${f.token || !f.path ? "text-ui-muted-foreground" : ""}`}
+                      >
+                        <span className="truncate">{oneLine(f.name).text}</span>
+                        <span className="ml-auto flex-none text-ui-muted-foreground">
+                          {oneLine((f.path ?? "").split(/[\\/]/).pop() ?? "").text}:{f.line}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ),
+        },
+        {
+          key: "variables",
+          min: 160,
+          children: (
+            <section
+              aria-label={T.panes.variables}
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+            >
+              {scopes.length === 0 ? (
+                <p className="p-2 text-ui-muted-foreground">{T.noVariables}</p>
+              ) : (
+                <VariablesTree
+                  key={state.frameId}
+                  roots={scopes}
+                  load={load}
+                  T={T}
+                  label={T.panes.variables}
+                />
+              )}
+              <Watches sessions={sessions} T={T} load={load} />
+            </section>
+          ),
+        },
+      ]}
+    />
   );
 }
 

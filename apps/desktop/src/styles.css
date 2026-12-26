@@ -177,6 +177,11 @@ body {
   --dv-drag-over-background-color: color-mix(in srgb, var(--pw-ui-accent) 25%, transparent);
 }
 
+/* 나란히 보기의 옛 쪽 폭(git/diff/diff-view.tsx · editor/disk-banner.tsx 의 손잡이가 바꾼다). 새 쪽은 나머지다. */
+.pw-diff-split .cm-mergeViewEditors > .cm-mergeViewEditor:first-child {
+  flex: 0 0 var(--diff-old, 50%);
+}
+
 /* 프로젝트 창 grid 뼈대의 자리 패널(src/layout/dock-groups.ts `SLOT_COMPONENT`)은 탭 줄에서 자리를 차지하지 않는다. */
 .dv-tab:has([data-slot-tab]) {
   display: none;

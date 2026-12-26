@@ -56,6 +56,8 @@ import { foreignKeyWhere } from "./table-sql";
 import { registerTableData, takeOpenedHere, tableDataWindow } from "./table-data-window";
 import { SubmitPreviewDialog } from "./submit-preview";
 import { MONO_TEXT } from "../../ui/inputs";
+import { useProjectStrings } from "../../layout/strings";
+import { Split } from "../../ui/split";
 
 /** 이 길이를 넘는 글은 상세 패널의 여러 줄 편집기로 연다. */
 export const LONG_TEXT = 200;
@@ -104,6 +106,7 @@ function TableDataBody({
   const T = useDbTableDataStrings();
   const S = useDbSafetyStrings();
   const G = useDbGridStrings();
+  const P = useProjectStrings().panes;
   const { client } = useHost();
   const worktree = useActiveWorktree();
   const workspace = useEditorWorkspace();
@@ -392,48 +395,62 @@ function TableDataBody({
         color={color}
       />
       <Notices store={store} T={T} S={S} />
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {buffer ? (
-            <ResultView
-              buffer={buffer}
-              notify={notify}
-              localFilter={false}
-              keymapContext={TABLE_DATA_CONTEXT}
-              gridRef={gridRef}
-              cellMark={cellMark}
-              onActivate={startEdit}
-              onCursor={(c) => {
-                cursor.current = c;
-              }}
-              onCellClick={(c, m) => {
-                if (m.mod) void followForeignKey(c);
-              }}
-              {...(client && dialect && { insert: { client, dialect, table: spec.object } })}
-            />
-          ) : (
-            <p
-              data-testid="db-table-data-empty"
-              className="p-3 text-ui-sm text-ui-muted-foreground"
-            >
-              {opened ? (running ? G.status.loading(0) : "") : T.bar.notConnected}
-            </p>
-          )}
-        </div>
-        {editing?.long && buffer && (
-          <LongEditor
-            key={`${editing.row}:${editing.column}`}
-            T={T}
-            G={G}
-            column={buffer.columns[editing.column]?.name ?? ""}
-            value={buffer.row(editing.row)?.[editing.column]}
-            columnMeta={buffer.columns[editing.column]}
-            text={editing.text}
-            onText={(text) => setEditing({ ...editing, text })}
-            onCommit={commitEdit}
-          />
-        )}
-      </div>
+      <Split
+        direction="row"
+        panes={[
+          {
+            key: "grid",
+            min: 200,
+            children: buffer ? (
+              <ResultView
+                buffer={buffer}
+                notify={notify}
+                localFilter={false}
+                keymapContext={TABLE_DATA_CONTEXT}
+                gridRef={gridRef}
+                cellMark={cellMark}
+                onActivate={startEdit}
+                onCursor={(c) => {
+                  cursor.current = c;
+                }}
+                onCellClick={(c, m) => {
+                  if (m.mod) void followForeignKey(c);
+                }}
+                {...(client && dialect && { insert: { client, dialect, table: spec.object } })}
+              />
+            ) : (
+              <p
+                data-testid="db-table-data-empty"
+                className="p-3 text-ui-sm text-ui-muted-foreground"
+              >
+                {opened ? (running ? G.status.loading(0) : "") : T.bar.notConnected}
+              </p>
+            ),
+          },
+          ...(editing?.long && buffer
+            ? [
+                {
+                  key: "editor",
+                  min: 220,
+                  sized: { id: "db.edit", label: P.cellEditor, initial: { px: 384 } },
+                  children: (
+                    <LongEditor
+                      key={`${editing.row}:${editing.column}`}
+                      T={T}
+                      G={G}
+                      column={buffer.columns[editing.column]?.name ?? ""}
+                      value={buffer.row(editing.row)?.[editing.column]}
+                      columnMeta={buffer.columns[editing.column]}
+                      text={editing.text}
+                      onText={(text) => setEditing({ ...editing, text })}
+                      onCommit={commitEdit}
+                    />
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
       {editing && !editing.long && buffer && (
         <InlineEditor
           key={`${editing.row}:${editing.column}`}
@@ -789,13 +806,13 @@ function LongEditor({
     <aside
       data-testid="db-table-data-long-editor"
       aria-label={T.edit.label(column)}
-      className="flex w-96 min-w-0 shrink-0 flex-col gap-1 border-l border-ui-border p-2"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 p-2"
     >
       <div className="text-ui-sm font-semibold">{T.edit.label(column)}</div>
       <Textarea
         size="sm"
-        rows={16}
-        style={MONO_TEXT}
+        className="min-h-[60px] flex-1"
+        style={{ ...MONO_TEXT, height: "100%", resize: "none" }}
         ref={area}
         aria-label={T.edit.label(column)}
         spellCheck={false}

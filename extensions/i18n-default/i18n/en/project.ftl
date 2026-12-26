@@ -184,7 +184,7 @@ action-editor-close-other-tabs = Close Other Tabs
 action-editor-split-right = Split Right
 action-editor-toggle-pin = Pin / Unpin Tab
 action-editor-toggle-maximized = Maximize / Restore Editor
-action-editor-copy-path = Copy Path
+action-editor-copy-path = Copy Absolute Path
 # $platform: mac | win | linux
 action-editor-reveal =
     { $platform ->
@@ -984,3 +984,58 @@ lsp-problems-status =
     }
 action-editor-next-error = Next Error
 action-editor-previous-error = Previous Error
+
+## Names of the handles that split a window into panes. Screen readers read them with the size.
+
+pane-branches = Branch list width
+pane-commit-detail = Commit details width
+pane-changed-files = Changed files height
+pane-chosen-commits = Selected commits height
+pane-changes-tree = Changed files width
+pane-commit-message = Commit message height
+pane-diff-old = Left side width
+pane-history = History list height
+pane-merge-left = Left side width
+pane-merge-right = Right side width
+pane-redis-keys = Key list width
+pane-redis-console = Command console height
+pane-cell-detail = Cell details width
+pane-cell-editor = Value editor width
+pane-run-history = Run history width
+pane-frames = Frames width
+pane-find-preview = Preview height
+
+## Menu and shortcuts of file lists (git/files/file-menu.tsx): changed files, the Commit tool window, conflicts.
+
+git-files-open = Open File
+git-files-open-revision = Open File at This Revision
+git-files-diff = Open Diff
+git-files-copy-name = Copy File Name
+git-files-select-all = Select All Files
+# $count: number of selected files. Accessible name of the menu
+git-files-chosen =
+    { $count ->
+        [one] { $count } file
+       *[other] { $count } files
+    }
+# From here: why an item is unavailable. $max: how many files open at once
+git-files-too-many = Up to { $max } files can be opened at once
+git-files-one-only = Select a single file
+git-files-other-machine = This file is on another machine
+git-files-no-history = This file has never been committed
+git-files-missing = This file is not in the working folder now
+git-files-folder = This is a folder, not a file
+git-files-outside = This file is outside the project folder
+# $count: number of such names
+git-files-copied-quoted =
+    { $count ->
+        [one] Copied { $count } name in quotes because it contains a line break or control character
+       *[other] Copied { $count } names in quotes because they contain line breaks or control characters
+    }
+git-files-copied-hidden =
+    { $count ->
+        [one] { $count } copied name contains invisible characters
+       *[other] { $count } copied names contain invisible characters
+    }
+# $message: the original error
+git-files-failed = Could not complete the file action: { $message }

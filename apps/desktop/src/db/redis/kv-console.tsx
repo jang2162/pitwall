@@ -140,7 +140,7 @@ export function KvConsole({ session }: { session: KvConsoleSession | undefined }
     <section
       aria-label={T.label}
       data-testid="redis-console"
-      className="flex min-h-0 flex-col border-t border-ui-border"
+      className="flex min-h-0 flex-1 flex-col"
     >
       <div
         role="log"

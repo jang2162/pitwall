@@ -15,16 +15,7 @@ import { NativeSelect, Tab, TabList, Tabs } from "@develma/ui";
 import { useI18n } from "../../i18n/i18n-provider";
 import type { DbSessionChanged, DbSessionMode, ExplainPlan, RpcClient } from "@pitwall/rpc-client";
 import { Play, Square } from "lucide-react";
-import {
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useReducer,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useStore } from "zustand";
 import type { EditorView } from "@codemirror/view";
 
@@ -35,6 +26,7 @@ import { useNotify } from "../../notifications/notifications";
 import { useActiveWorktree, activeWorktree } from "../../open-with/active-worktree";
 import { useHost, useRpcQuery } from "../../rpc/host";
 import { Button } from "../../ui/button";
+import { Split } from "../../ui/split";
 import { closeWork } from "../../tabs/close-work";
 import { ResultView } from "../grid/result-view";
 import type { StatementResult } from "../grid/query-stream";
@@ -623,23 +615,36 @@ function ConsoleBody({
         readFailed={file.readFailed}
         onReload={file.reload}
       />
-      <ConsoleSplit
-        editor={
-          <ConsoleEditor
-            key={file.generation}
-            panelId={panelId}
-            consoleId={spec.consoleId}
-            initial={file.initial}
-            readOnly={file.readFailed !== undefined}
-            onChange={file.changed}
-            syntax={syntax}
-            onView={(view) => {
-              viewRef.current = view;
-            }}
-          />
-        }
-        results={<ConsoleResults store={store} T={T} dialect={opened?.driver.dialect ?? null} />}
-        label={T.results.resize}
+      <Split
+        direction="column"
+        panes={[
+          {
+            key: "editor",
+            min: 80,
+            sized: { id: "db.console", label: T.results.resize, initial: { share: 0.5 } },
+            children: (
+              <ConsoleEditor
+                key={file.generation}
+                panelId={panelId}
+                consoleId={spec.consoleId}
+                initial={file.initial}
+                readOnly={file.readFailed !== undefined}
+                onChange={file.changed}
+                syntax={syntax}
+                onView={(view) => {
+                  viewRef.current = view;
+                }}
+              />
+            ),
+          },
+          {
+            key: "results",
+            min: 80,
+            children: (
+              <ConsoleResults store={store} T={T} dialect={opened?.driver.dialect ?? null} />
+            ),
+          },
+        ]}
       />
       {risk.element}
       {dialogs.element}
@@ -759,53 +764,6 @@ function NamePicker({
         </option>
       ))}
     </NativeSelect>
-  );
-}
-
-/** 콘솔(위)과 결과(아래). 경계를 끌어 높이를 바꾼다(콘솔 몫 15~85%). */
-function ConsoleSplit({
-  editor,
-  results,
-  label,
-}: {
-  editor: ReactNode;
-  results: ReactNode;
-  label: string;
-}) {
-  const [share, setShare] = useState(0.5);
-  const box = useRef<HTMLDivElement>(null);
-  const drag = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const el = box.current;
-    if (!el) return;
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-    const move = (ev: PointerEvent) => {
-      const rect = el.getBoundingClientRect();
-      if (rect.height <= 0) return;
-      setShare(Math.min(0.85, Math.max(0.15, (ev.clientY - rect.top) / rect.height)));
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  };
-  return (
-    <div ref={box} className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0" style={{ flex: `${share} 1 0` }}>
-        {editor}
-      </div>
-      <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label={label}
-        className="h-[4px] shrink-0 cursor-row-resize border-y border-ui-border bg-ui-panel"
-        onPointerDown={drag}
-      />
-      <div className="min-h-0" style={{ flex: `${1 - share} 1 0` }}>
-        {results}
-      </div>
-    </div>
   );
 }
 

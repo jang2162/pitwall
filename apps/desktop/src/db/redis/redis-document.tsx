@@ -45,6 +45,8 @@ import { redisProject } from "./redis-feature";
 import { useDbRedisStrings } from "./strings";
 import { ValueView } from "./value-view";
 import { MONO_TEXT } from "../../ui/inputs";
+import { useProjectStrings } from "../../layout/strings";
+import { Split } from "../../ui/split";
 
 /** 위 막대의 DB 번호 고르기에 늘 보이는 번호(Redis 기본 `databases 16`). 지금 번호가 더 크면 그것도 넣는다. */
 const DATABASES = 16;
@@ -61,6 +63,7 @@ function useScanState(scan: KeyScan): ScanState {
 export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis">) {
   const T = useDbRedisStrings();
   const S = useDbSafetyStrings();
+  const P = useProjectStrings().panes;
   const { client } = useHost();
   const projectId = useStore(redisProject, (s) => s.projectId);
   const workspace = useEditorWorkspace();
@@ -563,35 +566,60 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
             ))}
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
-        <div className="flex w-[320px] min-w-[200px] flex-none resize-x flex-col overflow-hidden border-r border-ui-border">
-          <KeyTreeView
-            tree={tree}
-            loading={scanState.kind === "scanning"}
-            selected={selected}
-            onSelect={setSelected}
-            actions={keyActions}
-            readOnly={readOnly || !opened}
-          />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col">
-          {opened && client && viewing && !viewing.gone ? (
-            <ValueView
-              key={`${viewing.name}\n${valueRound}`}
-              client={client}
-              sessionId={opened.session.sessionId}
-              entry={viewing}
-              actions={keyActions}
-              readOnly={readOnly}
-            />
-          ) : (
-            <p className="p-3 text-ui-muted-foreground">{T.viewer.pickKey}</p>
-          )}
-        </div>
-      </div>
-      <div className="flex h-[180px] min-h-0 flex-none flex-col">
-        <KvConsole session={consoleSession} />
-      </div>
+      <Split
+        direction="column"
+        panes={[
+          {
+            key: "keys",
+            min: 120,
+            children: (
+              <Split
+                direction="row"
+                panes={[
+                  {
+                    key: "tree",
+                    min: 160,
+                    sized: { id: "db.redis.keys", label: P.redisKeys, initial: { px: 320 } },
+                    children: (
+                      <KeyTreeView
+                        tree={tree}
+                        loading={scanState.kind === "scanning"}
+                        selected={selected}
+                        onSelect={setSelected}
+                        actions={keyActions}
+                        readOnly={readOnly || !opened}
+                      />
+                    ),
+                  },
+                  {
+                    key: "value",
+                    min: 200,
+                    children:
+                      opened && client && viewing && !viewing.gone ? (
+                        <ValueView
+                          key={`${viewing.name}\n${valueRound}`}
+                          client={client}
+                          sessionId={opened.session.sessionId}
+                          entry={viewing}
+                          actions={keyActions}
+                          readOnly={readOnly}
+                        />
+                      ) : (
+                        <p className="p-3 text-ui-muted-foreground">{T.viewer.pickKey}</p>
+                      ),
+                  },
+                ]}
+              />
+            ),
+          },
+          {
+            key: "console",
+            min: 72,
+            sized: { id: "db.redis.console", label: P.redisConsole, initial: { px: 180 } },
+            children: <KvConsole session={consoleSession} />,
+          },
+        ]}
+      />
       {confirmElement}
       {access.element}
       {prompt && <KeyPromptDialog question={prompt.question} onAnswer={prompt.answer} />}

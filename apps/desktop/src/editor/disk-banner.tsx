@@ -11,10 +11,11 @@ import { MergeView } from "@codemirror/merge";
 import { EditorState, type Text } from "@codemirror/state";
 import { EditorView, lineNumbers } from "@codemirror/view";
 import type { FsRead } from "@pitwall/rpc-client";
-import { useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
 
 import { useProjectStrings } from "../layout/strings";
 import { Button } from "../ui/button";
+import { useSplit } from "../ui/split";
 import type { TextDocumentState } from "./documents";
 import { useEditorWorkspace } from "./editor-workspace";
 import { editorTooltips, followTab, useTooltipTab } from "./tooltip-layer";
@@ -98,7 +99,13 @@ const readOnlySide = () => [
 /** 내 것(편집 중)과 디스크를 나란히. 연 순간의 두 내용을 보인다. */
 export function CompareView({ mine, disk }: { mine: Text; disk: FsRead }) {
   const T = useProjectStrings().editor.disk;
+  const P = useProjectStrings().panes;
   const host = useRef<HTMLDivElement>(null);
+  const split = useSplit("row", [
+    { min: 120, sized: { id: "git.diff", label: P.diffOld, initial: { share: 0.5 } } },
+    { min: 120 },
+  ]);
+  const mineWidth = split.size("git.diff");
   const diskText = disk.content.kind === "text" ? disk.content.text : "";
   const tab = useTooltipTab();
   useEffect(() => {
@@ -111,6 +118,7 @@ export function CompareView({ mine, disk }: { mine: Text; disk: FsRead }) {
       gutter: true,
       highlightChanges: true,
     });
+    view.dom.classList.add("pw-diff-split");
     // 두 쪽의 툴팁이 탭의 보임을 따른다.
     const unfollow = [view.a, view.b].map((v) => followTab(v, tab));
     return () => {
@@ -119,10 +127,22 @@ export function CompareView({ mine, disk }: { mine: Text; disk: FsRead }) {
     };
   }, [mine, diskText, tab]);
   return (
-    <div data-testid="disk-compare" className="flex min-h-0 flex-1 flex-col">
-      <div className="grid flex-none grid-cols-2 border-b border-ui-border text-ui-sm text-ui-muted-foreground">
+    <div
+      ref={split.root}
+      data-testid="disk-compare"
+      data-split="row"
+      className="relative flex min-h-0 flex-1 flex-col"
+      style={{ "--diff-old": mineWidth } as CSSProperties}
+    >
+      <div className="absolute inset-y-0 flex" style={{ left: mineWidth }}>
+        {split.handle("git.diff", "start")}
+      </div>
+      <div
+        className="grid flex-none border-b border-ui-border text-ui-sm text-ui-muted-foreground"
+        style={{ gridTemplateColumns: `${mineWidth} minmax(0, 1fr)` }}
+      >
         <span className="px-2 py-0.5">{T.compareMine}</span>
-        <span className="border-l border-ui-border px-2 py-0.5">{T.compareDisk}</span>
+        <span className="px-2 py-0.5">{T.compareDisk}</span>
       </div>
       <div ref={host} className="min-h-0 flex-1 overflow-auto select-text" />
     </div>

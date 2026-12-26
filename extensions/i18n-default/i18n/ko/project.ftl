@@ -181,7 +181,7 @@ action-editor-close-other-tabs = 다른 탭 모두 닫기
 action-editor-split-right = 오른쪽으로 분할
 action-editor-toggle-pin = 탭 고정/고정 해제
 action-editor-toggle-maximized = 에디터 최대화/복원
-action-editor-copy-path = 경로 복사
+action-editor-copy-path = 절대 경로 복사
 # $platform: mac | win | linux
 action-editor-reveal =
     { $platform ->
@@ -965,3 +965,46 @@ lsp-problems-status =
     }
 action-editor-next-error = 다음 오류
 action-editor-previous-error = 이전 오류
+
+## 창 안을 나눈 칸의 손잡이 이름. 화면 읽기 프로그램이 크기(「240픽셀」)와 함께 읽는다.
+
+pane-branches = 브랜치 목록 너비
+pane-commit-detail = 커밋 상세 너비
+pane-changed-files = 변경 파일 높이
+pane-chosen-commits = 선택한 커밋 높이
+pane-changes-tree = 변경 파일 너비
+pane-commit-message = 커밋 메시지 높이
+pane-diff-old = 왼쪽 버전 너비
+pane-history = 히스토리 목록 높이
+pane-merge-left = 왼쪽 버전 너비
+pane-merge-right = 오른쪽 버전 너비
+pane-redis-keys = 키 목록 너비
+pane-redis-console = 명령 콘솔 높이
+pane-cell-detail = 셀 상세 너비
+pane-cell-editor = 값 편집 너비
+pane-run-history = 실행 기록 너비
+pane-frames = 프레임 너비
+pane-find-preview = 미리보기 높이
+
+## 파일 목록의 메뉴 · 단축키(git/files/file-menu.tsx): 변경 파일, 커밋 툴 윈도우, 충돌 목록.
+
+git-files-open = 파일 열기
+git-files-open-revision = 이 리비전의 파일 열기
+git-files-diff = diff 열기
+git-files-copy-name = 파일 이름 복사
+git-files-select-all = 파일 모두 선택
+# $count: 고른 파일 수. 메뉴의 접근성 이름
+git-files-chosen = 파일 { $count }개
+# 여기부터 항목이 꺼진 이유. $max: 한 번에 여는 파일 수
+git-files-too-many = 한 번에 { $max }개까지 열 수 있습니다
+git-files-one-only = 파일을 하나만 선택하세요
+git-files-other-machine = 다른 머신에 있는 파일입니다
+git-files-no-history = 커밋한 적이 없는 파일입니다
+git-files-missing = 지금 작업 폴더에 없는 파일입니다
+git-files-folder = 파일이 아니라 폴더입니다
+git-files-outside = 프로젝트 폴더 밖에 있는 파일입니다
+# $count: 그런 이름의 수
+git-files-copied-quoted = 이름에 줄바꿈이나 제어 문자가 있어 { $count }개를 따옴표로 감싸 복사했습니다
+git-files-copied-hidden = 복사한 이름 { $count }개에 보이지 않는 문자가 있습니다
+# $message: 오류 원문
+git-files-failed = 파일 작업을 하지 못했습니다: { $message }

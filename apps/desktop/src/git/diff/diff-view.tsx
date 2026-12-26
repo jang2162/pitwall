@@ -23,13 +23,14 @@ import {
   lineNumbers,
 } from "@codemirror/view";
 import type { DiffFile } from "@pitwall/rpc-client";
-import { useEffect, useRef } from "react";
+import { type CSSProperties, useEffect, useRef } from "react";
 import { create } from "zustand";
 
 import type { EditorFont } from "../../editor/extensions";
 import { fontTheme } from "../../editor/extensions/operations";
 import { editorTheme } from "../../editor/extensions/theme";
 import { editorTooltips, followTab, useTooltipTab } from "../../editor/tooltip-layer";
+import { useSplit } from "../../ui/split";
 import {
   buildDiffModel,
   diffOverride,
@@ -322,6 +323,8 @@ export interface DiffViewProps {
   phrases: Record<string, string>;
   /** 코드 글꼴. 바뀌면 뷰를 다시 만든다(같은 값이면 같은 객체 — `useEditorFont`). */
   font?: EditorFont;
+  /** 나란히 보기의 두 쪽 사이 손잡이의 이름. 없으면 반씩이다. */
+  resizeLabel?: string;
   /** 뷰를 만들 때마다(보기를 바꿨을 때 포함) 손잡이를 받는다. */
   onController?(controller: DiffController | undefined): void;
 }
@@ -337,8 +340,14 @@ export function DiffView({
   slots,
   phrases,
   font,
+  resizeLabel,
   onController,
 }: DiffViewProps) {
+  // 두 쪽은 merge 가 함께 만들어 칸으로 나눌 수 없다. 옛 쪽의 폭만 CSS 변수로 준다(styles.css `.pw-diff-split`).
+  const split = useSplit("row", [
+    { min: 120, sized: { id: "git.diff", label: resizeLabel ?? "", initial: { share: 0.5 } } },
+    { min: 120 },
+  ]);
   const host = useRef<HTMLDivElement>(null);
   /** 보기를 바꾸기 직전의 맨 위 줄(새 쪽). 같은 내용일 때만 잇는다. */
   const carried = useRef<{ content: DiffContent; line: number } | undefined>(undefined);
@@ -368,11 +377,19 @@ export function DiffView({
 
   // 키맵 컨텍스트(src/keymap/context.ts): `F7` / `⇧F7` 바인딩이 `when = "diffFocus"` 로 쓴다.
   return (
-    <div
-      ref={host}
-      data-keymap-context="diffFocus"
-      data-diff-mode={mode}
-      className="pw-diff-host h-full min-h-0 overflow-hidden"
-    />
+    <div ref={split.root} data-split="row" className="relative h-full min-h-0">
+      <div
+        ref={host}
+        data-keymap-context="diffFocus"
+        data-diff-mode={mode}
+        className="pw-diff-host h-full min-h-0 overflow-hidden"
+        style={{ "--diff-old": split.size("git.diff") } as CSSProperties}
+      />
+      {mode === "split" && resizeLabel !== undefined && (
+        <div className="absolute inset-y-0 flex" style={{ left: split.size("git.diff") }}>
+          {split.handle("git.diff", "start")}
+        </div>
+      )}
+    </div>
   );
 }

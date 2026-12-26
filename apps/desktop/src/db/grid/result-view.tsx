@@ -47,6 +47,8 @@ import { formatSize } from "./values";
 import { ContextMenu, Menu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
 import { SearchInput } from "../../ui/inputs";
 import { Button } from "../../ui/button";
+import { useProjectStrings } from "../../layout/strings";
+import { Split } from "../../ui/split";
 
 export interface ResultViewProps {
   buffer: ResultBuffer;
@@ -188,6 +190,7 @@ function ResultBody({
 }: ResultViewProps & { detail: boolean; setDetail: (open: boolean) => void }) {
   const { menu, open: openMenu } = useContextMenu();
   const T = useDbGridStrings();
+  const P = useProjectStrings().panes;
   const themeValue = useTheme((s) => s.theme);
   const appearance = useTheme((s) => s.appearance);
   const colors = useMemo(() => {
@@ -302,48 +305,66 @@ function ResultBody({
           {detail ? T.detail.close : T.detail.show}
         </Button>
       </div>
-      <div className="flex min-h-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col" onContextMenu={openMenu}>
-          <ResultGrid
-            ref={(handle) => {
-              grid.current = handle;
-              if (gridRef) gridRef.current = handle;
-            }}
-            buffer={buffer}
-            colors={colors}
-            cellMark={cellMark}
-            onCellClick={onCellClick}
-            onCursor={(cell) => {
-              setCursor(cell);
-              onCursor?.(cell);
-            }}
-            onActivate={(cell) => {
-              setCursor(cell);
-              if (onActivate) onActivate(cell);
-              else setDetail(true);
-            }}
-          />
-        </div>
-        <ContextMenu {...menu} label={T.copy.copy}>
-          <MenuItem onSelect={() => void copy("tsv")}>{T.copy.copy}</MenuItem>
-          <MenuSeparator />
-          {formats.map((f) => (
-            <MenuItem key={f} onSelect={() => void copy(f)}>
-              {T.copy.copyAsTitle}: {T.copy.format[f]}
-            </MenuItem>
-          ))}
-          <MenuSeparator />
-          <MenuItem onSelect={() => setDetail(true)}>{T.detail.show}</MenuItem>
-        </ContextMenu>
-        {detail && (
-          <aside
-            className="flex w-80 min-w-0 shrink-0 flex-col border-l border-ui-border"
-            aria-label={T.detail.title}
-          >
-            <CellDetail value={cursorValue} column={cursorColumn} T={T} />
-          </aside>
-        )}
-      </div>
+      <Split
+        direction="row"
+        panes={[
+          {
+            key: "grid",
+            min: 200,
+            children: (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col" onContextMenu={openMenu}>
+                <ResultGrid
+                  ref={(handle) => {
+                    grid.current = handle;
+                    if (gridRef) gridRef.current = handle;
+                  }}
+                  buffer={buffer}
+                  colors={colors}
+                  cellMark={cellMark}
+                  onCellClick={onCellClick}
+                  onCursor={(cell) => {
+                    setCursor(cell);
+                    onCursor?.(cell);
+                  }}
+                  onActivate={(cell) => {
+                    setCursor(cell);
+                    if (onActivate) onActivate(cell);
+                    else setDetail(true);
+                  }}
+                />
+              </div>
+            ),
+          },
+          ...(detail
+            ? [
+                {
+                  key: "detail",
+                  min: 160,
+                  sized: { id: "db.cell", label: P.cellDetail, initial: { px: 320 } },
+                  children: (
+                    <aside
+                      className="flex min-h-0 min-w-0 flex-1 flex-col"
+                      aria-label={T.detail.title}
+                    >
+                      <CellDetail value={cursorValue} column={cursorColumn} T={T} />
+                    </aside>
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+      <ContextMenu {...menu} label={T.copy.copy}>
+        <MenuItem onSelect={() => void copy("tsv")}>{T.copy.copy}</MenuItem>
+        <MenuSeparator />
+        {formats.map((f) => (
+          <MenuItem key={f} onSelect={() => void copy(f)}>
+            {T.copy.copyAsTitle}: {T.copy.format[f]}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <MenuItem onSelect={() => setDetail(true)}>{T.detail.show}</MenuItem>
+      </ContextMenu>
       <StatusLine buffer={buffer} T={T} />
     </div>
   );

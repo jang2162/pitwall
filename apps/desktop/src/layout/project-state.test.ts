@@ -45,6 +45,22 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("createProjectState", () => {
+  it("remembers the sizes of the panes a person moved, and drops broken ones", async () => {
+    const backend = memoryBackend({
+      version: STATE_VERSION,
+      panes: { "git.branches": 260, bad: "wide", none: null, zero: 0 },
+    });
+    const state = createProjectState({ backend, delayMs: 100, log: quiet });
+    await state.load();
+    expect(state.panes.get("git.branches")).toBe(260);
+    expect(state.panes.get("bad")).toBeUndefined();
+    expect(state.panes.get("zero")).toBeUndefined();
+    state.panes.set("git.detail", 410);
+    state.panes.set("git.branches", undefined);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(readStateFile(backend.sets[0])?.panes).toEqual({ "git.detail": 410 });
+  });
+
   it("writes changes once after the delay and on flush, and only what changed", async () => {
     const backend = memoryBackend();
     const state = createProjectState({ backend, delayMs: 100, log: quiet });
