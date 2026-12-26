@@ -56,6 +56,7 @@ export function FlowAsks({ hub, armDelayMs }: { hub: FlowHub; armDelayMs?: numbe
       key={key}
       ask={now.status.ask}
       name={agentLine(now.name)}
+      steps={new Map(now.status.steps.map((s) => [s.id, s.name]))}
       epoch={epoch}
       armDelayMs={armDelayMs}
       onDismiss={() => {

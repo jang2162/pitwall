@@ -47,6 +47,22 @@ fn a_newer_schema_is_told_apart_from_a_broken_file() {
     }
 }
 
+/// 까닭은 목록에 한 줄로 보인다.
+#[test]
+fn what_is_wrong_with_a_file_is_one_line_with_its_place() {
+    for (text, says) in [
+        (
+            "schema = 1\nname = \"x\"\nforeach = 1\n",
+            "line 3: unknown field `foreach`",
+        ),
+        ("schema = 1\nname = 3\n", "line 2: "),
+    ] {
+        let why = parse(text).unwrap_err().to_string();
+        assert!(why.starts_with(says), "{why}");
+        assert_eq!(why.lines().count(), 1, "{why}");
+    }
+}
+
 #[test]
 fn unknown_fields_make_the_flow_unusable_wherever_they_are() {
     for (from, to) in [

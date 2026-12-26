@@ -415,10 +415,19 @@ pub fn parse(text: &str) -> Result<Flow, FileError> {
         _ => return Err(invalid(format!("`schema` must be {SCHEMA}"))),
     }
     let raw: RawFlow = toml::from_str(text).map_err(|e| {
+        // 목록과 툴 결과에 한 줄로 보인다. `toml` 의 글은 파일의 줄까지 그린 여러 줄이다.
+        let line = e
+            .span()
+            .and_then(|s| text.get(..s.start))
+            .map(|before| before.matches('\n').count() + 1);
+        let why = match line {
+            Some(line) => format!("line {line}: {}", e.message()),
+            None => e.message().to_owned(),
+        };
         if e.message().starts_with("unknown field") {
-            FileError::Unknown(e.to_string())
+            FileError::Unknown(why)
         } else {
-            invalid(e.to_string())
+            invalid(why)
         }
     })?;
     let unknown_kind = raw.steps.iter().any(|s| !KINDS.contains(&s.kind.as_str()));

@@ -13,7 +13,7 @@ import { useMcpStrings } from "../mcp/strings";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { useGuard } from "./guard";
-import { CommandView } from "./plan-step";
+import { CommandView, sayValue } from "./plan-step";
 import { useFlowStrings } from "./strings";
 
 const WHOLE = Number.POSITIVE_INFINITY;
@@ -21,6 +21,7 @@ const WHOLE = Number.POSITIVE_INFINITY;
 export function FlowAskDialog({
   ask,
   name,
+  steps,
   onAnswer,
   onDismiss,
   epoch = 0,
@@ -29,6 +30,8 @@ export function FlowAskDialog({
   ask: FlowAsk;
   /** 흐름의 이름. */
   name: string;
+  /** 단계의 id 와 이름. 값의 자리를 말로 바꿀 때 쓴다. */
+  steps: ReadonlyMap<string, string>;
   onAnswer(allow: boolean): void;
   onDismiss(): void;
   /** 다시 연 횟수 — 바뀌면 다시 잠근다. */
@@ -95,7 +98,12 @@ export function FlowAskDialog({
         )}
         {ask.items.map((item, i) => (
           <div key={i} className="flex flex-col gap-1">
-            <AgentLine text={item.label} max={WHOLE} T={T} testId="flow-ask-label" />
+            <AgentLine
+              text={sayValue(item.label, steps, F.value)}
+              max={WHOLE}
+              T={T}
+              testId="flow-ask-label"
+            />
             <AgentBlock
               text={item.text}
               max={WHOLE}

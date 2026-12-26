@@ -415,7 +415,7 @@ const ASK: FlowAsk = {
   stepName: "PDF 만들기",
   kind: "confirm",
   message: "계속할까요?",
-  items: [{ label: "files", text: "out/17.pdf\u202e" }],
+  items: [{ label: "${steps.render.json.files}", text: "out/17.pdf\u202e" }],
   command: null,
   expiresAt: Date.now() + 60_000,
 };
@@ -436,9 +436,12 @@ const report = (stepId: string, over: object = {}) => ({
 
 it("asks over the window, starts on the stopping side and answers with the shown hash", async () => {
   await mount();
-  await act(async () => host.status({ runId: "r1", state: "asking", ask: ASK }));
+  const steps = [report("render", { name: "PDF 만들기" })];
+  await act(async () => host.status({ runId: "r1", state: "asking", ask: ASK, steps }));
   await settle();
   const dialog = id("flow-ask")!;
+  // 값의 자리는 파일에 적힌 글이 아니라 실행 확인 창과 같은 말로 보인다.
+  expect(id("flow-ask-label")!.textContent).toBe("PDF 만들기: JSON의 files");
   expect(document.activeElement).toBe(q('[data-answer="stop"]'));
   expect(dialog.textContent).toContain("out/17.pdf⟨U+202E⟩");
   const go = q<HTMLButtonElement>('[data-answer="go"]')!;

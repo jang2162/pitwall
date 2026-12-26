@@ -1028,6 +1028,17 @@ fn source<'a>(name: &'a str, step: &'a CommandStep) -> StepSource<'a> {
     }
 }
 
+/// 사람에게 물을 때의 값. 목록은 항목마다 한 줄이다.
+fn listed(value: &Value) -> String {
+    match value {
+        Value::Array(items) if !items.is_empty() => {
+            let lines: Vec<String> = items.iter().map(|i| format!("  {i}")).collect();
+            format!("[\n{}\n]", lines.join(",\n"))
+        }
+        _ => plain(value),
+    }
+}
+
 /// 이름의 제어 문자가 로그의 줄을 흉내 내지 못하게.
 fn one_line(text: &str) -> String {
     text.chars()
@@ -1256,7 +1267,7 @@ impl Machinery for Machine {
             .into_iter()
             .map(|(label, value)| FlowAskItem {
                 label,
-                text: plain(&value),
+                text: listed(&value),
             })
             .collect();
         self.ask(step, FlowAskKind::Confirm, message, items, None, timeout)
@@ -1348,4 +1359,20 @@ fn log_line(r: &StepReport) -> Option<String> {
     }
     line.push_str("\r\n");
     Some(line)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_is_asked_with_one_line_per_item() {
+        let files = json!([{ "id": 17 }, { "id": 9007199254740993_i64 }]);
+        assert_eq!(
+            listed(&files),
+            "[\n  {\"id\":17},\n  {\"id\":9007199254740993}\n]"
+        );
+        assert_eq!(listed(&json!([])), "[]");
+        assert_eq!(listed(&json!("a\nb")), "a\nb");
+    }
 }
