@@ -65,6 +65,7 @@ pub const CONTENT_WORDS: &[&str] = &[
     "command",
     "script",
     "args",
+    "params",
     "env",
     "condition",
     "log",

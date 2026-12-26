@@ -28,6 +28,7 @@
 //!
 //! 모듈 배치의 주인은 M3-01 이다. 이후 행은 자기 모듈을 채우고, 메서드 등록 줄을 하나씩 더한다(14 「공유 부품의 주인」).
 
+mod bind;
 pub mod config;
 pub mod connection;
 pub mod connection_tool;

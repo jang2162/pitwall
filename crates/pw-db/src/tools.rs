@@ -324,6 +324,11 @@ pub struct DbToolQueryParams {
     /// Maximum rows returned per statement (1 – 10000, default 100). Not paged — past it the statement is `truncated`.
     #[serde(default)]
     pub max_rows: Option<u32>,
+    /// Values for the named parameters in the SQL (`:month` → `{ "month": "2026-11" }`). They are sent as bind values, never
+    /// put into the SQL text. Every name in the SQL needs a value and every value must be used.
+    #[serde(default)]
+    #[specta(type = Option<std::collections::BTreeMap<String, pw_rpc::JsonValue>>)]
+    pub params: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -574,7 +579,7 @@ impl DbSessions {
             planned.ticket.as_ref(),
             driver.dialect(),
             &schema_what(p),
-            None,
+            Vec::new(),
         )?;
         let worktree = p.worktree.as_deref();
         let meta = |request| self.meta(ctx, &grant, worktree, &p.connection_id, request);
@@ -728,16 +733,32 @@ impl DbSessions {
                 (file.text.clone(), Some(file))
             }
         };
+        let bound = p
+            .params
+            .as_ref()
+            .map(|values| crate::bind::bind(dialect, &source, values))
+            .transpose()?;
+        let (written, source) = match &bound {
+            Some(b) => (source, b.sql.text.clone()),
+            None => (source.clone(), source),
+        };
         let text = source.clone();
-        let planned = on_classifier_thread(move || plan(dialect, &text, None)).await??;
+        let mut planned = on_classifier_thread(move || plan(dialect, &text, None)).await??;
+        if let Some(b) = &bound {
+            b.attach(dialect, &written, &mut planned);
+        }
         let audit = audit_detail(dialect, &planned, file.as_ref());
         // 연결을 열기 전에 거절한다(비밀도 읽지 않는다).
         refuse_non_queries("db_query", &source, &planned, &audit)?;
         let with_audit = |e: RpcError| with_audit(e, &audit);
         // 프로덕션 `ask`: 연결을 열기 전에 이 호출의 문장들을 보이고 승인을 받는다(돌릴 것은 지금 읽은 그 글이다).
-        let change = grant
-            .needs_approval()
-            .then(|| sql_change(&grant, &source, &planned, file.as_ref(), false));
+        let changes = if grant.needs_approval() {
+            std::iter::once(sql_change(&grant, &source, &planned, file.as_ref(), false))
+                .chain(bound.as_ref().and_then(crate::bind::Bound::change))
+                .collect()
+        } else {
+            Vec::new()
+        };
         approve_production_read(
             &mut grant,
             "db.tool.query",
@@ -745,7 +766,7 @@ impl DbSessions {
             planned_input.ticket.as_ref(),
             Some(dialect),
             "with SQL",
-            change,
+            changes,
         )
         .map_err(with_audit)?;
         let opened =

@@ -1132,6 +1132,7 @@ async fn run_one(
 ) -> Result<StatementRows, DbError> {
     let mut request = ExecuteRequest::new(statement.text.clone(), statement.grade);
     request.cell_limit = cell;
+    request.params.clone_from(&statement.params);
     inactivity.rearm();
     let started = cancel.run(inactivity.guard(conn.execute(request))).await;
     interrupt_on_timeout(&started, cancel).await;

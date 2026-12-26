@@ -1183,6 +1183,101 @@ async fn sqlite_inserts_and_rolls_back_for_real() {
     );
 }
 
+/// 이름 붙은 매개변수의 값은 글자로만 들어간다(25-flow-plan.md 「값」). 승인 화면은 사람이 적은 글과 값을 보이고, 값이 바뀌면 승인도
+/// 다르다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn values_reach_the_database_as_values_and_are_shown_for_approval() {
+    let e = env();
+    e.file("app.db", "");
+    e.f.write_db("lite.toml", LITE);
+    e.human_opens("lite").await;
+    let mut agent = e.agent();
+    let made = json!({ "sql": "CREATE TABLE t (id INTEGER, v TEXT)" });
+    e.ask_and_run(&mut agent, "db.tool.execute", "lite", made)
+        .await
+        .1
+        .unwrap();
+    let values = [
+        "'); DROP TABLE t; --",
+        "O'Brien \"x\" `y`",
+        "첫 줄\n둘째 줄\t끝",
+        ":id ${steps.a.rows} $1 ?",
+        "-rf",
+        "",
+    ];
+    let sql =
+        "INSERT INTO t (id, v) VALUES (:id, :v);\nUPDATE t SET v = :v WHERE id = :id AND v <> ':v'";
+    for (id, v) in values.iter().enumerate() {
+        let extra = json!({ "sql": sql, "params": { "id": id, "v": v } });
+        let (required, ran) = e
+            .ask_and_run(&mut agent, "db.tool.execute", "lite", extra.clone())
+            .await;
+        let changes = serde_json::to_value(&required.plan.changes).unwrap();
+        assert_eq!(
+            changes[0]["statements"][0]["text"],
+            "INSERT INTO t (id, v) VALUES (:id, :v)"
+        );
+        assert_eq!(changes[1]["label"], "Parameters");
+        assert!(
+            changes[1]["text"]
+                .as_str()
+                .unwrap()
+                .contains(&json!(v).to_string()),
+            "{changes}"
+        );
+        assert_eq!(ran.unwrap()["transaction"], "committed");
+        // 승인한 뒤 값이 바뀌면 돌지 않는다.
+        let mut other = extra;
+        other["params"]["v"] = json!("changed after approval");
+        let stale = e
+            .approved(
+                &mut agent,
+                "db.tool.execute",
+                "lite",
+                other,
+                &required.plan.hash,
+            )
+            .await;
+        assert!(asked(&stale).mismatch);
+    }
+    for (id, v) in values.iter().enumerate() {
+        let read = json!({ "sql": "SELECT v FROM t WHERE id = :id AND v = :v", "params": { "id": id, "v": v } });
+        let out = e
+            .call(&mut agent, "db.tool.query", "lite", read)
+            .await
+            .unwrap();
+        assert_eq!(out["results"][0]["rows"], json!([[{ "text": v }]]), "{v}");
+        assert!(!out["audit"].as_str().unwrap().contains("DROP"), "{out}");
+    }
+}
+
+/// 이름과 값이 맞지 않으면 묻지도 연결하지도 않는다. `params` 없이는 글을 바꾸지 않는다.
+#[tokio::test]
+async fn names_and_values_must_match_before_anything_is_asked() {
+    let e = env();
+    e.f.write_db("dev.toml", DEV);
+    e.human_opens("dev").await;
+    let mut agent = e.agent();
+    let before = e.connects();
+    for (sql, params) in [
+        ("select :a", json!({})),
+        ("select :a", json!({ "a": 1, "b": 2 })),
+        ("select 1", json!({ "a": 1 })),
+        ("select :a, $1", json!({ "a": 1 })),
+    ] {
+        for method in ["db.tool.execute", "db.tool.query"] {
+            let extra = json!({ "sql": sql, "params": params });
+            let err = e.call(&mut agent, method, "dev", extra).await.unwrap_err();
+            assert_eq!(
+                err.code,
+                pw_rpc::code::INVALID_PARAMS,
+                "{method} {sql}: {err:?}"
+            );
+        }
+    }
+    assert_eq!(e.connects(), before);
+}
+
 // --- 리뷰 회차(M5-18 리뷰 1 ~ 5) -----------------------------------------------------------------------------------------
 
 /// 승인 뒤 · 연결 전에 연결 설정의 대상을 바꿔 끼우면 돌지 않는다 — 연결을 여는 자리가 다시 푼 대상을 판정한 것과 견준다(그 틈은

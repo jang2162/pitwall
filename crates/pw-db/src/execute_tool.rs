@@ -89,6 +89,11 @@ pub struct DbToolExecuteParams {
     /// statement is `truncated`.
     #[serde(default)]
     pub max_rows: Option<u32>,
+    /// Values for the named parameters in the SQL (`:month` → `{ "month": "2026-11" }`). They are sent as bind values, never
+    /// put into the SQL text. Every name in the SQL needs a value and every value must be used.
+    #[serde(default)]
+    #[specta(type = Option<std::collections::BTreeMap<String, pw_rpc::JsonValue>>)]
+    pub params: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
 /// How the call's transaction ended.
@@ -298,8 +303,20 @@ impl DbSessions {
                 (file.text.clone(), Some(file))
             }
         };
+        let bound = p
+            .params
+            .as_ref()
+            .map(|values| crate::bind::bind(dialect, &source, values))
+            .transpose()?;
+        let (written, source) = match &bound {
+            Some(b) => (source, b.sql.text.clone()),
+            None => (source.clone(), source),
+        };
         let text = source.clone();
-        let planned = on_classifier_thread(move || plan(dialect, &text, None)).await??;
+        let mut planned = on_classifier_thread(move || plan(dialect, &text, None)).await??;
+        if let Some(b) = &bound {
+            b.attach(dialect, &written, &mut planned);
+        }
         let audit = audit_detail(dialect, &planned, file.as_ref());
         let with_audit = |e: RpcError| crate::tools::with_audit(e, &audit);
         refuse_before_asking(&source, &planned, &audit)?;
@@ -331,7 +348,15 @@ impl DbSessions {
                 ""
             },
         );
-        let change: PlanChange = sql_change(&grant, &source, &planned, file.as_ref(), irreversible);
+        let changes: Vec<PlanChange> = std::iter::once(sql_change(
+            &grant,
+            &source,
+            &planned,
+            file.as_ref(),
+            irreversible,
+        ))
+        .chain(bound.as_ref().and_then(crate::bind::Bound::change))
+        .collect();
         let plan = db_plan(
             METHOD,
             Tier::Dangerous,
@@ -339,7 +364,7 @@ impl DbSessions {
             &grant,
             Some(dialect),
             summary,
-            Some(change),
+            changes,
         );
         // 첫 호출은 여기서 부작용 없이 돌아간다(연결을 열지 않는다). 승인 뒤에는 위에서 읽은 그 글 · 대상으로만 돈다.
         let approved = input.approve(plan)?;

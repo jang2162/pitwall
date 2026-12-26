@@ -222,6 +222,10 @@ pub(crate) struct Planned {
     /// 서버가 고를 수 있는 읽기 가운데 분류기가 읽지 못해 등급에 넣지 않은 것이 있었다
     /// (`pw_db_sql::risk::StatementReadings::unread_reading`). 조회만 받는 호출만 본다.
     pub unread_reading: bool,
+    /// 자리 표시에 넣을 값(`crate::bind`).
+    pub params: Vec<pw_db_types::DbValue>,
+    /// 사람이 적은 글 — 이름 붙은 매개변수를 자리 표시로 바꾼 문장만.
+    pub written: Option<String>,
 }
 
 impl Planned {
@@ -336,6 +340,8 @@ pub(crate) fn plan(
                 may_end: may_end_transaction(dialect, &text),
                 settings: changes_session_settings(dialect, &text),
                 unread_reading: readings.unread_reading,
+                params: Vec::new(),
+                written: None,
                 text,
             }
         })

@@ -640,10 +640,10 @@ impl DbSessions {
             &grant,
             dialect,
             summary,
-            Some(PlanChange::Text {
+            vec![PlanChange::Text {
                 label: "Connection".to_owned(),
                 text: target,
-            }),
+            }],
             rules,
         );
         let approved = planned.approve(plan)?;

@@ -292,7 +292,7 @@ impl DbSessions {
             )));
         }
         let (method, input, ticket, what) = approval;
-        approve_production_read(&mut grant, method, input, ticket, None, what, None)?;
+        approve_production_read(&mut grant, method, input, ticket, None, what, Vec::new())?;
         let opened =
             crate::connection::connect(self, &grant, worktree, id, database.map(str::to_owned))
                 .await?;

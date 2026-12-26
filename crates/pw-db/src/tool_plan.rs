@@ -46,10 +46,10 @@ pub fn db_plan(
     grant: &DbGrant,
     dialect: Option<SqlDialect>,
     summary: String,
-    change: Option<PlanChange>,
+    changes: Vec<PlanChange>,
 ) -> ToolPlan {
     db_plan_with(
-        method, tier, input, grant, dialect, summary, change, EVERY_TIME,
+        method, tier, input, grant, dialect, summary, changes, EVERY_TIME,
     )
 }
 
@@ -65,7 +65,7 @@ pub fn db_plan_with(
     grant: &DbGrant,
     dialect: Option<SqlDialect>,
     summary: String,
-    change: Option<PlanChange>,
+    changes: Vec<PlanChange>,
     rules: PlanRules,
 ) -> ToolPlan {
     let mut builder = ToolPlan::builder(method, tier, input)
@@ -73,7 +73,7 @@ pub fn db_plan_with(
         .target("db", &grant.plan_target())
         .target("dialect", &dialect)
         .rules(rules);
-    if let Some(change) = change {
+    for change in changes {
         builder = builder.change(change);
     }
     builder.build()
@@ -88,14 +88,14 @@ pub(crate) fn approve_production_read(
     ticket: Option<&ApprovalTicket>,
     dialect: Option<SqlDialect>,
     what: &str,
-    change: Option<PlanChange>,
+    changes: Vec<PlanChange>,
 ) -> Result<(), RpcError> {
     if !grant.needs_approval() {
         return Ok(());
     }
     let name = grant.agent_connection_name().unwrap_or("?").to_owned();
     let summary = format!("Read {what} on the production DB connection `{name}`");
-    let plan = db_plan(method, Tier::Read, input, grant, dialect, summary, change);
+    let plan = db_plan(method, Tier::Read, input, grant, dialect, summary, changes);
     let approved: Approved = approve(ticket, plan)?;
     grant.approve(&approved);
     Ok(())
@@ -141,7 +141,7 @@ pub(crate) fn sql_change(
                 index: s.index,
                 line: lines.line(s.range),
                 grade: sql_grade(s.grade),
-                text: s.text.clone(),
+                text: s.written.clone().unwrap_or_else(|| s.text.clone()),
                 file: file.map(|_| 0),
             })
             .collect(),
