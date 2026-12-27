@@ -15,6 +15,8 @@ A flow passes the result of one step to the next: read rows, make files from the
 4. Select a step and fill in the form on the right.
 5. Select **Save**.
 
+To open a saved flow, double-click it in **Flows**, or select it and press `Enter`. To delete several flows, select them with `⌘`-click or `⇧`-click and press `⌫` (`Delete` on Windows and Linux).
+
 | Step | What it does |
 | --- | --- |
 | Query | Runs one SQL statement. It cannot change the database unless **Write to the database** is on |

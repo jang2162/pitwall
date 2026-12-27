@@ -12,11 +12,15 @@ import { FakeFlowHost } from "./fake-flow-host";
 import { FlowHub, flowHubStore } from "./flow-hub";
 import { FlowListToolWindow } from "./flow-list";
 
+const seen = vi.hoisted(() => ({
+  run: vi.fn(async (..._args: unknown[]) => {}),
+  notify: vi.fn((..._args: unknown[]) => {}),
+}));
 vi.mock("../keymap/keymap-provider", () => ({
   useKeymapPopup: () => {},
-  useKeymap: () => ({ registry: { run: async () => {} } }),
+  useKeymap: () => ({ registry: { run: seen.run } }),
 }));
-vi.mock("../notifications/notifications", () => ({ useNotify: () => () => {} }));
+vi.mock("../notifications/notifications", () => ({ useNotify: () => seen.notify }));
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }
@@ -24,6 +28,8 @@ declare global {
 let root: Root;
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  seen.run.mockClear();
+  seen.notify.mockClear();
   document.body.innerHTML = "<div></div>";
   root = createRoot(document.body.firstElementChild!);
 });
@@ -45,8 +51,8 @@ const flow = (id: string, over: Partial<FlowSummary> = {}): FlowSummary => ({
   ...over,
 });
 
-async function mount(list: FlowList, locale: "ko" | "en" = "ko") {
-  const hub = new FlowHub(new FakeFlowHost().client, "p1", undefined);
+async function mount(list: FlowList, locale: "ko" | "en" = "ko", host = new FakeFlowHost()) {
+  const hub = new FlowHub(host.client, "p1", undefined);
   hub.store.setState({ list });
   flowHubStore.setState({ hub });
   await act(async () =>
@@ -58,8 +64,8 @@ async function mount(list: FlowList, locale: "ko" | "en" = "ko") {
   );
 }
 const lines = () =>
-  [...document.querySelectorAll("li")].map((li) =>
-    [...li.querySelectorAll("span.block")].map((s) => s.textContent),
+  [...document.querySelectorAll('[role="treeitem"]')].map((row) =>
+    [...row.querySelectorAll("span.block")].map((s) => s.textContent),
   );
 const button = (label: string) => document.querySelector(`[aria-label="${label}"]`)!;
 
@@ -108,4 +114,124 @@ it("asks about a flow and a query by what they are", async () => {
   expect(document.body.textContent).toContain("‘월말 보고서’ 흐름을 삭제할까요?");
   await act(async () => (button("삭제: 고객") as HTMLElement).click());
   expect(document.body.textContent).toContain("‘고객’ 쿼리를 삭제할까요?");
+});
+
+const tree = (name: string) =>
+  document.querySelector<HTMLElement>(`[role="tree"][aria-label="${name}"]`)!;
+const rowOf = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')].find(
+    (r) => r.querySelector("span.block")!.textContent === name,
+  )!;
+const picked = () =>
+  [...document.querySelectorAll('[role="treeitem"][aria-selected="true"]')].map(
+    (r) => r.querySelector("span.block")!.textContent,
+  );
+const click = (el: Element, init: MouseEventInit = {}) =>
+  act(async () => void el.dispatchEvent(new MouseEvent("click", { bubbles: true, ...init })));
+const key = (el: Element, name: string, init: KeyboardEventInit = {}) =>
+  act(
+    async () =>
+      void el.dispatchEvent(
+        new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init }),
+      ),
+  );
+const confirmed = () =>
+  act(async () =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid="flow-remove"] button')]
+      .find((b) => b.textContent!.endsWith("삭제"))!
+      .click(),
+  );
+const ABC: FlowList = {
+  trusted: true,
+  flows: ["가", "나", "다"].map((name, i) => flow(`f${i}`, { name })),
+  queries: [
+    {
+      id: "q",
+      query: { id: "q", name: "고객", connection: null, params: [], sql: "s", unknown: [] },
+      problem: null,
+      hash: "h",
+    },
+  ],
+};
+
+it("picks with a click and the arrows and opens with Enter or a double click, like the other trees", async () => {
+  await mount(ABC);
+  await click(rowOf("가"));
+  expect(picked()).toEqual(["가"]);
+  expect(seen.run).not.toHaveBeenCalled();
+  await key(tree("흐름"), "ArrowDown");
+  expect(picked()).toEqual(["나"]);
+  await key(tree("흐름"), "Enter");
+  expect(seen.run.mock.calls).toEqual([["flow.open", { flowId: "f1", name: "나", fresh: false }]]);
+  await act(
+    async () => void rowOf("다").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+  );
+  expect(seen.run).toHaveBeenLastCalledWith("flow.open", {
+    flowId: "f2",
+    name: "다",
+    fresh: false,
+  });
+  await key(tree("흐름"), "ArrowDown", { shiftKey: true });
+  expect(picked()).toEqual(["나", "다"]);
+  await act(
+    async () => void rowOf("고객").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
+  );
+  expect(seen.run).toHaveBeenLastCalledWith("db.console.openText", {
+    connectionId: null,
+    title: "고객",
+    text: "s",
+  });
+});
+
+it("deletes just what was picked, naming each, and keeps going past one that fails", async () => {
+  const host = new FakeFlowHost();
+  const gone: string[] = [];
+  const real = host.client.call.bind(host.client);
+  host.client.call = (async (method: string, params: { id: string }) => {
+    if (method === "flow.get") return { id: params.id, text: "", hash: `h-${params.id}` };
+    if (method === "flow.save") {
+      if (params.id === "f0") throw new Error("changed on disk");
+      gone.push(JSON.stringify(params));
+      return { hash: null };
+    }
+    return real(method as never, params as never);
+  }) as never;
+  await mount(ABC, "ko", host);
+  await click(rowOf("가"));
+  const userAgent = navigator.userAgent;
+  await click(rowOf("다"), /Mac/.test(userAgent) ? { metaKey: true } : { ctrlKey: true });
+  expect(picked()).toEqual(["가", "다"]);
+  await key(tree("흐름"), "Delete");
+  const dialog = document.querySelector('[data-testid="flow-remove"]')!;
+  expect(dialog.textContent).toContain("흐름 2개를 삭제할까요?");
+  expect([...dialog.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["가", "다"]);
+  expect(gone).toEqual([]);
+  await confirmed();
+  expect(gone.map((g) => JSON.parse(g))).toMatchObject([{ id: "f2", text: null, before: "h-f2" }]);
+  expect(seen.notify).toHaveBeenCalledWith({
+    level: "error",
+    title: "삭제하지 못했습니다",
+    body: "가: changed on disk",
+  });
+});
+
+it("a row's own button acts on that row alone and changes no pick", async () => {
+  await mount(ABC);
+  await click(rowOf("가"));
+  await key(tree("흐름"), "a", { metaKey: true });
+  await key(tree("흐름"), "a", { ctrlKey: true });
+  expect(picked()).toEqual(["가", "나", "다"]);
+  await act(async () => (button("삭제: 나") as HTMLElement).click());
+  expect(document.body.textContent).toContain("‘나’ 흐름을 삭제할까요?");
+  expect(picked()).toEqual(["가", "나", "다"]);
+  expect(seen.run).not.toHaveBeenCalled();
+});
+
+it("neither opens nor deletes in a project that is not trusted", async () => {
+  await mount({ ...ABC, trusted: false });
+  await click(rowOf("가"));
+  await key(tree("흐름"), "Enter");
+  await key(tree("흐름"), "Delete");
+  expect(seen.run).not.toHaveBeenCalled();
+  expect(document.querySelector('[data-testid="flow-remove"]')).toBeNull();
 });

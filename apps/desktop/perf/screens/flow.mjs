@@ -35,7 +35,10 @@ function install(flow) {
         const counts = { steps: flow.steps.length, writes: false, commands: true };
         return {
           trusted: true,
-          flows: [{ id: "reissue", name: flow.name, ...counts, ...summary }],
+          flows: [
+            { id: "reissue", name: flow.name, ...counts, ...summary },
+            { id: "monthly", name: "월말 보고서", ...counts, ...summary },
+          ],
           queries: [],
         };
       }
@@ -44,7 +47,10 @@ function install(flow) {
       case "flow.edit": {
         const model = JSON.parse(p.text);
         window.__edits.push(...p.edits);
-        for (const e of p.edits) if (e.op === "addStep") model.steps.push(e.step);
+        for (const e of p.edits) {
+          if (e.op === "addStep") model.steps.push(e.step);
+          if (e.op === "removeStep") model.steps = model.steps.filter((s) => s.id !== e.id);
+        }
         return { text: JSON.stringify(model), model, problems: [], editable: true };
       }
       case "flow.save":
@@ -53,6 +59,8 @@ function install(flow) {
       case "flow.saveLayout":
         window.__layouts.push(p.places);
         return null;
+      case "flow.plan":
+        return { hash: "p", changes: [], writes: true, known: false, typeNames: [], problems: [] };
     }
   };
 }
@@ -68,7 +76,7 @@ const near = (a, b, by = 1.5) => Math.abs(a - b) <= by;
 const openFlow = async (page) => {
   await page.waitForTimeout(500);
   await runAction(page, "toolWindow.flow");
-  await page.getByTestId("flow-list").getByRole("button", { name: FLOW.name }).first().click();
+  await page.getByTestId("flow-list").getByRole("treeitem", { name: FLOW.name }).dblclick();
   await page.locator(".react-flow__node, [data-testid=flow-step-list]").first().waitFor();
   await page.waitForTimeout(700);
 };
@@ -346,6 +354,136 @@ const SCENES = {
     await page.waitForTimeout(400);
     expect("도로 합쳐도 편집이 남는다", (await count(page, "__edits")) === 1, "edits");
     expect("도로 합쳐도 저장하지 않음이다", await page.getByText("저장하지 않음").isVisible(), "-");
+  },
+  // 목록은 다른 트리와 같다: 한 번 누르면 고르기만 하고, 화살표로 옮기고, Enter 로 연다. 줄의 단추는 흐름을 열지 않는다.
+  async list(page) {
+    await page.waitForTimeout(500);
+    await runAction(page, "toolWindow.flow");
+    const tree = page.getByRole("tree", { name: "흐름", exact: true });
+    const rows = tree.getByRole("treeitem");
+    const chosen = () => tree.locator("[aria-selected=true]").count();
+    const documents = () => page.getByTestId("flow-document").count();
+    await rows.first().click();
+    expect("한 번 누르면 고르기만 한다", (await chosen()) === 1 && (await documents()) === 0, "-");
+    await tree.press("ArrowDown");
+    const lead = await tree.getAttribute("aria-activedescendant");
+    expect("화살표로 다음 줄", lead === (await rows.nth(1).getAttribute("id")), lead);
+    await tree.press("Shift+ArrowUp");
+    expect("⇧ 로 늘린다", (await chosen()) === 2, await chosen());
+    await tree.press("Backspace");
+    const ask = page.getByTestId("flow-remove");
+    await ask.waitFor();
+    expect("고른 둘을 묻는다", (await ask.innerText()).includes("흐름 2개를 삭제할까요?"), "-");
+    if (shots) await page.screenshot({ path: join(shots, "flow-list-remove.png") });
+    await page.keyboard.press("Escape");
+    await ask.waitFor({ state: "detached" });
+    expect(
+      "묻기를 닫으면 트리로 돌아온다",
+      await tree.evaluate((e) => e.contains(document.activeElement)),
+      "-",
+    );
+    await rows.first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "삭제" }).waitFor();
+    if (shots) await page.screenshot({ path: join(shots, "flow-list-menu.png") });
+    await page.keyboard.press("Escape");
+    await page.locator("[role=menu]").waitFor({ state: "detached" });
+    await rows.first().click();
+    await tree.press("Enter");
+    await page.getByTestId("flow-document").waitFor();
+    expect("Enter 로 연다", (await documents()) === 1, "-");
+  },
+  // 새 창으로 옮긴 흐름: 그 창에서 단계를 놓고 옮기고 지우고, 메뉴와 확인 창이 거기 뜨고, 잠금은 그 창을 본다.
+  async window(page) {
+    await openFlow(page);
+    const popup = page.waitForEvent("popup");
+    await page
+      .locator("[data-editor-tab-header]", { hasText: FLOW.name })
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "새 창으로 이동" }).click();
+    const win = await popup;
+    win.setDefaultTimeout(8000);
+    await win.setViewportSize({ width: 1200, height: 760 });
+    await win.locator(".react-flow__node").first().waitFor();
+    await win.waitForTimeout(700);
+    const edits = () => page.evaluate(() => window.__edits);
+    expect("본 창에는 없다", (await page.getByTestId("flow-document").count()) === 0, "-");
+    expect(
+      "그림의 스타일이 따라온다",
+      (await win.locator(".react-flow__pane").evaluate((e) => getComputedStyle(e).position)) ===
+        "absolute",
+      "-",
+    );
+    if (shots) await win.screenshot({ path: join(shots, "flow-window-plain.png") });
+    const graph = await win.locator(".react-flow").boundingBox();
+    const into = [graph.x + graph.width / 2, graph.y + graph.height - 90];
+    await drag(win, await center(palette(win, "명령")), into);
+    expect("단계를 놓는다", (await edits()).length === 1, await edits());
+    const layouts = await count(page, "__layouts");
+    const from = await center(node(win, "PDF 만들기"));
+    await drag(win, from, [from[0] + 60, from[1] + 10]);
+    await win.waitForTimeout(500);
+    expect("단계를 옮긴다", (await count(page, "__layouts")) > layouts, layouts);
+    // 본 창에서 누른 ⌫ 는 새 창의 단계를 지우지 않는다.
+    await node(win, "결과 확인").click();
+    const before = (await edits()).length;
+    await page.evaluate(() =>
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Backspace", code: "Backspace", bubbles: true }),
+      ),
+    );
+    await win.waitForTimeout(300);
+    expect("다른 창의 ⌫ 는 지우지 않는다", (await edits()).length === before, await edits());
+    await win.keyboard.press("Backspace");
+    await win.waitForTimeout(500);
+    expect(
+      "그 창의 ⌫ 로 지운다",
+      (await edits()).some((e) => e.op === "removeStep" && e.id === "check"),
+      await edits(),
+    );
+    await win.keyboard.press("Meta+z");
+    await node(win, "결과 확인").waitFor();
+    // 양식의 글이 그 창에서 들어간다.
+    await node(win, "실패한 청구서").click();
+    const sql = win.getByTestId("flow-form").locator("textarea").first();
+    await sql.click();
+    await win.keyboard.press("End");
+    await win.keyboard.type(" -- 가");
+    await win.waitForTimeout(400);
+    expect("양식에 친다", (await sql.inputValue()).endsWith(" -- 가"), await sql.inputValue());
+    if (shots) await win.screenshot({ path: join(shots, "flow-window-form.png") });
+    // 저장한 뒤 실행 확인 창.
+    await win.getByTestId("flow-save").click();
+    await win.waitForTimeout(400);
+    await win.getByRole("button", { name: "실행…" }).click();
+    const confirm = win.getByTestId("flow-run-confirm");
+    await confirm.waitFor();
+    expect(
+      "확인 창이 그 창에 뜬다",
+      (await page.getByTestId("flow-run-confirm").count()) === 0,
+      "-",
+    );
+    const run = confirm.locator("[data-answer=run]");
+    expect("뜬 순간에는 잠겨 있다", await run.isDisabled(), "-");
+    await win.waitForTimeout(1400);
+    expect("그 창이 앞이면 풀린다", await run.isEnabled(), "-");
+    if (shots) await win.screenshot({ path: join(shots, "flow-window-confirm.png") });
+    await win.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await win.waitForTimeout(100);
+    expect("그 창이 뒤로 가면 잠긴다", await run.isDisabled(), "-");
+    await win.keyboard.press("Escape");
+    await confirm.waitFor({ state: "detached" });
+    // 목록에서 같은 흐름을 열면 탭이 늘지 않고 그 창이 앞으로 온다.
+    await page.getByTestId("flow-list").getByRole("treeitem", { name: FLOW.name }).dblclick();
+    await page.waitForTimeout(400);
+    expect("다시 열어도 하나다", (await page.getByTestId("flow-document").count()) === 0, "-");
+    // 창을 닫으면 편집과 함께 돌아온다.
+    await win.close({ runBeforeUnload: true });
+    await page.getByTestId("flow-document").waitFor();
+    expect(
+      "닫으면 본 창으로 돌아온다",
+      (await page.getByTestId("flow-document").count()) === 1,
+      "-",
+    );
   },
   // 좁은 자리: 그림 대신 단계 목록이고, 넘쳐서 잘리지 않는다.
   async narrow(page) {

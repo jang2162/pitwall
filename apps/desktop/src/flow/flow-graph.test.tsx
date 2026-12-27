@@ -66,9 +66,33 @@ it("cannot be changed when it only shows", async () => {
   const onRemove = vi.fn();
   await show({ still: true, selected: "mark", onRemove });
   await act(async () => {
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
+    document
+      .querySelector('.react-flow__node[data-id="mark"]')!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true }));
   });
   expect(onRemove).not.toHaveBeenCalled();
+});
+
+it("removes the picked step only for a key pressed inside the graph, in whichever window it is", async () => {
+  const onRemove = vi.fn();
+  await show({ selected: "mark", onRemove });
+  const press = (at: EventTarget) =>
+    act(async () => {
+      for (const type of ["keydown", "keyup"])
+        at.dispatchEvent(
+          new KeyboardEvent(type, { key: "Backspace", code: "Backspace", bubbles: true }),
+        );
+    });
+  // 다른 곳(파일 트리 · 양식의 단추)에서 누른 ⌫ 가 단계를 지우지 않는다. 라이브러리는 본 창의 문서 전체에서 듣는다.
+  await press(document.body);
+  expect(onRemove).not.toHaveBeenCalled();
+  // 새 창에서는 사건이 본 창의 문서까지 오지 않는다. 그림에서 멈춰도 지워져야 한다.
+  const stop = (e: Event) => e.stopPropagation();
+  document.body.addEventListener("keydown", stop);
+  await press(document.querySelector('.react-flow__node[data-id="mark"]')!);
+  document.body.removeEventListener("keydown", stop);
+  expect(onRemove).toHaveBeenCalledTimes(1);
+  expect(onRemove.mock.calls[0]![0]).toEqual(["mark"]);
 });
 
 it("puts earlier steps above, keeps saved places and adds new steps below them", () => {

@@ -24,6 +24,15 @@ flow-retry = Try again
 flow-run-named = Run “{ $name }”
 flow-delete = Delete
 flow-delete-title = Delete “{ $name }”?
+# $count: number of flows or queries (two or more)
+flow-delete-many-title =
+    { $kind ->
+        [query] Delete { $count } queries?
+       *[flow] Delete { $count } flows?
+    }
+# $count: how many will be deleted (two or more)
+flow-delete-count = Delete { $count }
+flow-delete-failed = Could not delete
 flow-delete-body = The flow file is deleted. Past runs stay in the history.
 flow-delete-query-body = The query file is deleted. Flows that use it can no longer run.
 flow-name = Name

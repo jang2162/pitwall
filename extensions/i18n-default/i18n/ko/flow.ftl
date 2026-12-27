@@ -24,6 +24,15 @@ flow-delete-title =
         [query] ‘{ $name }’ 쿼리를 삭제할까요?
        *[flow] ‘{ $name }’ 흐름을 삭제할까요?
     }
+# $count: 흐름이나 쿼리의 수(둘 이상)
+flow-delete-many-title =
+    { $kind ->
+        [query] 쿼리 { $count }개를 삭제할까요?
+       *[flow] 흐름 { $count }개를 삭제할까요?
+    }
+# $count: 지울 수(둘 이상)
+flow-delete-count = { $count }개 삭제
+flow-delete-failed = 삭제하지 못했습니다
 flow-delete-body = 흐름 파일을 삭제합니다. 지난 실행 기록은 남습니다.
 flow-delete-query-body = 쿼리 파일을 삭제합니다. 이 쿼리를 쓰는 흐름은 실행할 수 없게 됩니다.
 flow-name = 이름

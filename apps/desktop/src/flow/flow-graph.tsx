@@ -33,6 +33,7 @@ import type { Places } from "./flow-draft";
 import { type StepModel, wouldCircle } from "./flow-model";
 import { StateText, TYPE_ICON } from "./step-look";
 import { type FlowStrings, type ShownState, useFlowStrings } from "./strings";
+import { FOCUS_RING_INSET } from "../ui/focus-ring";
 import { pageDocument } from "../window/app-windows";
 
 export type Mark = "added" | "changed" | "removed";
@@ -253,6 +254,7 @@ export default function FlowGraph({
     [edges, cut],
   );
 
+  const instance = useRef<ReactFlowInstance<Node<Data>, Edge>>(undefined);
   const latest = useRef(nodes);
   latest.current = nodes;
   const shown = useCallback(
@@ -319,7 +321,24 @@ export default function FlowGraph({
       forceColorMode={dark ? "dark" : "light"}
       nodesDraggable={!still}
       nodesConnectable={!still}
-      deleteKeyCode={still ? null : ["Backspace", "Delete"]}
+      // 라이브러리는 본 창의 문서에서 듣는다: 새 창으로 옮긴 흐름에서는 지우지 못하고, 다른 곳에서 누른 ⌫ 에는 지운다. 그림 안의 키만 직접 듣는다.
+      deleteKeyCode={null}
+      tabIndex={-1}
+      className={FOCUS_RING_INSET}
+      onKeyDown={(e) => {
+        if (still || (e.key !== "Backspace" && e.key !== "Delete")) return;
+        if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
+        const graph = instance.current;
+        if (!graph) return;
+        e.preventDefault();
+        e.stopPropagation();
+        // 지운 것이 포커스를 갖고 있었다. 그림에 남겨 두어야 이어서 누른 되돌리기가 여기로 온다.
+        e.currentTarget.focus({ preventScroll: true });
+        void graph.deleteElements({
+          nodes: graph.getNodes().filter((n) => n.selected),
+          edges: graph.getEdges().filter((x) => x.selected),
+        });
+      }}
       onNodesChange={onNodesChange}
       onEdgesChange={(changes) =>
         setCut((now) => {
@@ -347,9 +366,10 @@ export default function FlowGraph({
             .map((e) => ({ from: e.source, to: e.target })),
         );
       }}
-      onInit={(flow: ReactFlowInstance<Node<Data>, Edge>) =>
-        onReady?.({ toPlace: (at) => flow.screenToFlowPosition(at), places: shown })
-      }
+      onInit={(flow: ReactFlowInstance<Node<Data>, Edge>) => {
+        instance.current = flow;
+        onReady?.({ toPlace: (at) => flow.screenToFlowPosition(at), places: shown });
+      }}
     >
       <Background gap={16} />
       {!still && <Controls showInteractive={false} orientation="horizontal" />}
