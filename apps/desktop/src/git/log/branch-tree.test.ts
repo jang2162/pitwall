@@ -1,8 +1,12 @@
 // 브랜치 목록의 줄과 고른 줄이 닿는 ref(branch-tree.ts).
 
 import type { GitBranch, GitRefs, GitUpstream } from "@pitwall/rpc-client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { bundledTranslator } from "../../i18n/testing";
+import type { BranchOps } from "../branch-ops";
+import { branchStrings } from "../branch-strings";
+import { branchCommands } from "./branch-tools";
 import { type BranchRow, branchTree, FOLDED } from "./branch-tree";
 
 const branch = (name: string, head = false, upstream: GitUpstream | null = null): GitBranch => ({
@@ -108,5 +112,35 @@ describe("branchTree", () => {
     expect(branchTree(REFS).filter(new Set(["local"]))[0]).toBe("refs/heads/feat/now");
     expect(reach("all")).toEqual([]);
     expect(branchTree(REFS).filter(new Set(["all", "refs/heads/main"]))).toEqual([]);
+  });
+});
+
+describe("what several picked branches allow", () => {
+  const T = branchStrings(bundledTranslator("ko")).popup.menu;
+  const removeMany = vi.fn<BranchOps["removeMany"]>();
+  const commands = (selected: string[]) =>
+    branchCommands(
+      branchTree(REFS).reached(new Set(selected)),
+      REFS,
+      { removeMany } as unknown as BranchOps,
+      T,
+      true,
+    );
+  const remove = (selected: string[]) => commands(selected).find((c) => c.id === "delete")!;
+
+  it("deletes only when every one of them is local", () => {
+    const local = remove(["refs/heads/main", "refs/heads/fix/ui/tab"]);
+    expect(local.off).toBeUndefined();
+    void local.run();
+    expect(removeMany.mock.calls[0]![0].map((b) => b.name)).toEqual(["fix/ui/tab", "main"]);
+    for (const other of ["refs/remotes/origin/main", "refs/tags/v1"])
+      expect(remove(["refs/heads/main", other]).off).toBe(T.localOnly);
+  });
+
+  it("keeps the ones for a single branch off, saying why", () => {
+    for (const c of commands(["refs/heads/main", "refs/heads/feat/a"]).filter(
+      (c) => c.id !== "delete",
+    ))
+      expect(c.off).toBe(T.oneOnly);
   });
 });
