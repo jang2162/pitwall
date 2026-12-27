@@ -52,6 +52,7 @@ import {
   MenuSeparator,
   useContextMenu,
 } from "../ui/context-menu";
+import { pageDocument } from "../window/app-windows";
 
 /** 이 창의 탭 목록. 처음 받기 전에는 없다. */
 export function useTabList(native: TabsNative): TabList | undefined {
@@ -64,10 +65,10 @@ export function useTabList(native: TabsNative): TabList | undefined {
 export function usePageVisible(): boolean {
   return useSyncExternalStore(
     (listener) => {
-      document.addEventListener("visibilitychange", listener);
-      return () => document.removeEventListener("visibilitychange", listener);
+      pageDocument.addEventListener("visibilitychange", listener);
+      return () => pageDocument.removeEventListener("visibilitychange", listener);
     },
-    () => document.visibilityState !== "hidden",
+    () => pageDocument.visibilityState !== "hidden",
   );
 }
 
@@ -248,7 +249,7 @@ function StripView({
     const was = deleted.current;
     if (!was || tabs.some((t) => t.id === was.id)) return;
     deleted.current = undefined;
-    if (document.activeElement !== document.body) return;
+    if (pageDocument.activeElement !== pageDocument.body) return;
     const next = tabs[Math.min(was.index, tabs.length - 1)];
     tabElement(next?.id)?.querySelector<HTMLElement>("[role=tab]")?.focus();
   }, [tabs]);
@@ -257,10 +258,10 @@ function StripView({
   const header = useRef<HTMLElement>(null);
   const cameFrom = useRef<HTMLElement>(undefined);
   const leave = () => {
-    const inside = () => header.current?.contains(document.activeElement);
+    const inside = () => header.current?.contains(pageDocument.activeElement);
     if (!inside()) return;
     cameFrom.current?.focus();
-    if (inside()) (document.activeElement as HTMLElement).blur();
+    if (inside()) (pageDocument.activeElement as HTMLElement).blur();
   };
   /** 줄과 줄 밖 사이의 포커스 이동에서 줄 밖의 요소. 메뉴(포털)의 사건 · 창이 포커스를 잃고 얻는 것에는 없다. */
   const outside = (e: FocusEvent<HTMLElement>) =>
@@ -342,7 +343,7 @@ function StripView({
             if (e.currentTarget.contains(e.relatedTarget)) return;
             setCursor(undefined);
             // 창이 아니라 이 페이지 안에서 포커스가 떠났다 — 닫기가 거절됐다. 나중에 그 탭이 닫힐 때 포커스를 가져가지 않는다.
-            if (document.hasFocus()) deleted.current = undefined;
+            if (pageDocument.hasFocus()) deleted.current = undefined;
           }}
         >
           {tabs.map((tab, index) => (

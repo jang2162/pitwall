@@ -16,6 +16,7 @@ import type { GitDocumentSpec } from "../git/documents/spec";
 import type { ViewerKind } from "./viewer-kinds";
 import { isEditorGroup, isTabWindowGroup, newEditorGroup } from "../layout/dock-groups";
 import { qualifyOpen } from "../open-with/active-worktree";
+import { currentDocument, raiseWindowOf } from "../window/app-windows";
 
 /** 에디터 탭의 내용 컴포넌트 이름(project-window.tsx 의 COMPONENTS 키). */
 export const EDITOR_PANEL = "editorTab";
@@ -88,17 +89,22 @@ export function baseName(path: string): string {
   return trimmed.slice(Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1) || path;
 }
 
+/** 사람이 지금 쓰는 창의 에디터 그룹인가. 새 창에서 연 것은 새 창에, 본 창에서 연 것은 본 창에 열린다. */
+const isHere = (group: DockviewGroupPanel): boolean =>
+  (isEditorGroup(group) || isTabWindowGroup(group)) &&
+  group.element.ownerDocument === currentDocument();
+
 /**
- * 새 탭이 들어갈 그룹: 활성 그룹이 에디터 그룹이면 그것, 아니면 마지막으로 쓴 에디터 탭(`recent` 앞쪽)의 그룹, 그것도 없으면
+ * 새 탭이 들어갈 그룹: 사람이 지금 쓰는 창에서 활성 그룹이 에디터 그룹이면 그것, 아니면 마지막으로 쓴 에디터 탭(`recent` 앞쪽)의 그룹, 그것도 없으면
  * 첫 에디터 그룹이다. 에디터 그룹이 하나도 없으면(빈 영역 표시) 만든다. 툴 윈도우 칸과 에디터 영역의 자리 그룹은 같은 grid 에 있어도
  * 에디터 그룹이 아니다(layout/dock-groups.ts) — 거기에는 넣지 않는다.
  */
 export function targetGroup(api: DockviewApi, recent: readonly string[] = []): DockviewGroupPanel {
   const active = api.activeGroup;
-  if (active && isEditorGroup(active)) return active;
+  if (active && isHere(active)) return active;
   for (const id of recent) {
     const panel = api.getPanel(id);
-    if (panel && isEditorGroup(panel.group)) return panel.group;
+    if (panel && isHere(panel.group)) return panel.group;
   }
   return api.groups.find(isEditorGroup) ?? newEditorGroup(api);
 }
@@ -130,7 +136,8 @@ export function findTab(
   const tabs = editorPanels(api).filter((p) => tabParams(p).path === path);
   if (tabs.length === 0) return undefined;
   const rank = (p: IDockviewPanel) => {
-    if (group && p.group.id === group.id) return -1;
+    if (group && p.group.id === group.id) return -2;
+    if (isHere(p.group)) return -1;
     const i = recent.indexOf(p.id);
     return i < 0 ? recent.length : i;
   };
@@ -176,6 +183,8 @@ export function openTab(
   if (existing) {
     if (!preview) keepTab(existing);
     existing.api.setActive();
+    // 다른 창에 열려 있다. 훑어보는 것(미리보기)이면 창을 바꾸지 않는다.
+    if (!preview) raiseWindowOf(existing.group.element.ownerDocument);
     return { panel: existing, created: false };
   }
   const replaced = preview

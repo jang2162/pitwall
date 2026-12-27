@@ -37,6 +37,7 @@ import {
 } from "../../search-everywhere/search-everywhere";
 import { SEARCH_ITEM_CLASS, searchFilter } from "../../ui/search-popup";
 import { EXPLORER_ACTIONS, EXTERNAL_ACTIONS } from "../explorer/explorer-actions";
+import { listenEverywhere } from "../../window/app-windows";
 
 /** DB 객체 탭 하나가 보이는 수. */
 export const DB_OBJECT_LIMIT = 100;
@@ -249,8 +250,7 @@ function makeResults(deps: Deps) {
           }),
         );
       };
-      window.addEventListener("keydown", onKey, true);
-      return () => window.removeEventListener("keydown", onKey, true);
+      return listenEverywhere("keydown", onKey, true);
     }, [platform, registry, choose]);
 
     const notes: ReactNode[] = [];

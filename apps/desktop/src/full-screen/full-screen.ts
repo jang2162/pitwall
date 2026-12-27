@@ -5,11 +5,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import { WINDOW_FULL_SCREEN_CHANGED_EVENT } from "../tabs/contract";
+import { pageDocument } from "../window/app-windows";
 
 /** 신호등 자리의 폭(styles.css 의 `--app-traffic-lights`). */
 export const TRAFFIC_LIGHTS = 78;
 
-const root = () => document.documentElement;
+const root = () => pageDocument.documentElement;
 
 /** 창이 전체 화면이라 비우지 않은 신호등 자리. 보통 창에서의 위치를 셈할 때 더한다. */
 export function missingTrafficLights(): number {

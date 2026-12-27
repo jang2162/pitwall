@@ -33,6 +33,7 @@ import type { Places } from "./flow-draft";
 import { type StepModel, wouldCircle } from "./flow-model";
 import { StateText, TYPE_ICON } from "./step-look";
 import { type FlowStrings, type ShownState, useFlowStrings } from "./strings";
+import { pageDocument } from "../window/app-windows";
 
 export type Mark = "added" | "changed" | "removed";
 export interface NodeLook {
@@ -150,7 +151,7 @@ export function nodeLabel(step: StepModel, look: NodeLook, F: FlowStrings): stri
 }
 
 /** 앱의 테마(OS 가 아니라 사람이 고른 것 — theme/adapters.ts 의 `data-theme`). */
-const root = () => document.documentElement;
+const root = () => pageDocument.documentElement;
 function watchTheme(onChange: () => void) {
   const seen = new MutationObserver(onChange);
   seen.observe(root(), { attributes: true, attributeFilter: ["data-theme"] });

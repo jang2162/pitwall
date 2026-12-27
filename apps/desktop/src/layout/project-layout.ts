@@ -58,6 +58,7 @@ import {
   newEditorGroup,
   SLOT_COMPONENT,
 } from "./dock-groups";
+import { pageDocument } from "../window/app-windows";
 
 /** 툴 윈도우 칸. 좌 · 우는 위/아래 두 칸, 하단은 한 칸(전체 너비)이다. */
 export type Dock = "leftTop" | "leftBottom" | "rightTop" | "rightBottom" | "bottom";
@@ -1344,7 +1345,7 @@ export function watchToolWindows(api: DockviewApi, listener: () => void) {
 const lastByApi = new WeakMap<DockviewApi, string>();
 
 /** 포커스가 툴 윈도우 안으로 들어올 때마다 기억한다(「마지막 툴 윈도우로」). 해제 함수가 든 객체를 돌려준다. */
-export function trackLastToolWindow(api: DockviewApi, doc: Document = document) {
+export function trackLastToolWindow(api: DockviewApi, doc: Document = pageDocument) {
   const onFocus = (e: FocusEvent) => {
     const id = (e.target as Element | null)
       ?.closest?.("[data-tool-window]")

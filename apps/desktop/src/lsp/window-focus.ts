@@ -6,6 +6,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
+import { pageDocument, setPageRaiser } from "../window/app-windows";
+
 /** 이 창의 label(Host 의 `Caller::window` 와 같은 값). Tauri 밖이면 `null`. */
 export function windowLabel(): string | null {
   try {
@@ -20,10 +22,12 @@ export function windowLabel(): string | null {
  * 가졌으면 할 일이 없고, 사람이 다른 앱을 쓰는 중이면 그 앱에서 포커스를 빼앗지 않는다.
  */
 export async function bringForward(): Promise<void> {
-  if (document.hasFocus()) return;
+  if (pageDocument?.hasFocus()) return;
   try {
     await invoke("window_bring_forward");
   } catch {
     // Tauri 밖이거나 창이 닫히는 중 — 앞으로 가져오지 않는다.
   }
 }
+
+setPageRaiser(() => void bringForward());

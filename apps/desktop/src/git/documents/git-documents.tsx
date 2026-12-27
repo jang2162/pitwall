@@ -25,6 +25,7 @@ import { useHost } from "../../rpc/host";
 import { activeDiff } from "../diff/diff-view";
 import { type GitDocumentSource, gitDocumentSource } from "./source";
 import { type GitDocumentSpec, gitDocumentKey } from "./spec";
+import { focusedElement } from "../../window/app-windows";
 
 const short = (hash: string) => hash.slice(0, 7);
 
@@ -126,7 +127,7 @@ function useHostSource(projectId: string): GitDocumentSource {
 /** 포커스가 든 diff 뷰. 뷰가 포커스를 잃었으면(다른 곳을 누름) 없다. */
 function focusedDiff() {
   const c = activeDiff.getState().current;
-  const active = document.activeElement;
+  const active = focusedElement();
   return c && active && c.views().some((v) => v.dom.contains(active)) ? c : undefined;
 }
 

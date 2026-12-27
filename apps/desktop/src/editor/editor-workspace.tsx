@@ -69,6 +69,7 @@ import {
 } from "./editor-tabs";
 import { qualifyOpen } from "../open-with/active-worktree";
 import { machineOf } from "../checkout/checkout";
+import { currentDocument } from "../window/app-windows";
 
 /** `ancestor` 가 `path` 이거나 그 위 폴더다(Host 경로 — Windows 는 `\`). */
 function covers(ancestor: string, path: string): boolean {
@@ -214,11 +215,11 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
   function activeTab(): IDockviewPanel | undefined {
     if (!api) return undefined;
     if (isEditorPanel(api.activePanel)) return api.activePanel;
-    for (const id of recentOrder()) {
-      const panel = api.getPanel(id);
-      if (isEditorPanel(panel)) return panel;
-    }
-    return undefined;
+    const recents = recentOrder()
+      .map((id) => api?.getPanel(id))
+      .filter(isEditorPanel);
+    // 사람이 쓰는 창의 것이 먼저다.
+    return recents.find((p) => p.group.element.ownerDocument === currentDocument()) ?? recents[0];
   }
 
   function hold(panel: IDockviewPanel) {

@@ -145,7 +145,7 @@ function renderList(
     }
     menu.addEventListener("keydown", (e) => {
       const enabled = buttons.filter((b) => !b.disabled);
-      const at = enabled.indexOf(document.activeElement as HTMLButtonElement);
+      const at = enabled.indexOf(menu.ownerDocument.activeElement as HTMLButtonElement);
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         const step = e.key === "ArrowDown" ? 1 : -1;

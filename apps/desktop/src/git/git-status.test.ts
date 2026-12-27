@@ -10,6 +10,12 @@ import {
 } from "@pitwall/rpc-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const windows = vi.hoisted(() => ({ visible: true }));
+vi.mock("../window/app-windows", async (original) => ({
+  ...(await original<object>()),
+  isAnyVisible: () => windows.visible,
+}));
+
 import type { FsChanged } from "../file-tree/tree-model";
 
 import {
@@ -386,13 +392,11 @@ async function until(check: () => void) {
 describe("watchGitStatus without a repository", () => {
   afterEach(() => {
     vi.useRealTimers();
-    vi.unstubAllGlobals();
+    windows.visible = true;
   });
 
   it("reopens git.watch on the worktree's fs.changed and every RETRY_MS while visible, and stops once a repository shows up", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    const visibility = { visibilityState: "visible" };
-    vi.stubGlobal("document", visibility);
     const host = fakeHost(null);
     const store = new GitStatusStore();
     const stop = watchGitStatus(host.client, "p1", undefined, store);
@@ -409,9 +413,9 @@ describe("watchGitStatus without a repository", () => {
     // 주기: 보이는 동안만 연다. 숨은 동안의 주기는 건너뛴다(뒤의 수가 하나만 늘어난 것으로 본다).
     vi.advanceTimersByTime(RETRY_MS);
     await until(() => expect(host.watches).toHaveLength(3));
-    visibility.visibilityState = "hidden";
+    windows.visible = false;
     vi.advanceTimersByTime(RETRY_MS);
-    visibility.visibilityState = "visible";
+    windows.visible = true;
     vi.advanceTimersByTime(RETRY_MS);
     await until(() => expect(host.watches).toHaveLength(4));
     expect(host.cancelled).toHaveLength(3);

@@ -13,6 +13,7 @@ import { keymapPlatform } from "../../keymap/platform";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import { type ListedFile, useFileList } from "./file-menu";
 import { keep, move, moveOf, NOTHING, pick, pickAll, pickMode, type Picked } from "./selection";
+import { pageDocument } from "../../window/app-windows";
 
 /** 트리에 두는 파일: 단일 커밋의 `DiffFile` 과 합친 변경의 `CombinedFile` 이 함께 갖는 칸. */
 export type TreeFile = Pick<DiffFile, "status" | "path" | "oldPath" | "generated">;
@@ -175,7 +176,7 @@ export function ChangeTree<F extends TreeFile>({
 
   const leadRow = rowOf(picked.lead);
   const onKeyDown = (e: KeyboardEvent) => {
-    if (list.openMenu(e, document.getElementById(domId(leadRow)))) {
+    if (list.openMenu(e, pageDocument.getElementById(domId(leadRow)))) {
       e.preventDefault();
       return;
     }

@@ -57,6 +57,7 @@ import {
 } from "./target";
 import type { StoreApi } from "zustand/vanilla";
 import { checkoutArg } from "../terminal/terminal-tool-window";
+import { pageDocument } from "../window/app-windows";
 
 const windowTarget = createTargetStore();
 /** 이 창의 「실행할 체크아웃」(기본 활성 체크아웃 — run/target.tsx). */
@@ -536,7 +537,7 @@ export function RunToolbar({
 /** 툴바의 실행 단추 자리(layout/project-toolbar.tsx). 프로젝트 창이 그린 뒤에 찾는다. */
 function useTitlebarSlot(): Element | null {
   const [slot, setSlot] = useState<Element | null>(null);
-  useEffect(() => setSlot(document.querySelector("[data-toolbar-run]")), []);
+  useEffect(() => setSlot(pageDocument.querySelector("[data-toolbar-run]")), []);
   return slot;
 }
 

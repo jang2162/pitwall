@@ -88,7 +88,7 @@ function renameDom(view: EditorView, input: RenameInput) {
   field.addEventListener("blur", () => {
     // 툴팁을 다시 그리느라 잠깐 잃는 포커스는 지나간다.
     setTimeout(() => {
-      if (!settled && document.activeElement !== field) finish(null);
+      if (!settled && field.ownerDocument.activeElement !== field) finish(null);
     }, 0);
   });
   return {

@@ -35,10 +35,11 @@ import {
 } from "./commit-state";
 import { itemsOf } from "./commit-tool-window";
 import { type GitCommitStrings, useGitCommitStrings } from "./strings";
+import { pageDocument } from "../../window/app-windows";
 
 /** 포커스가 커밋 툴 윈도우 안에 있다. */
 function focusInCommitWindow(): boolean {
-  return document.activeElement?.closest('[data-tool-window="commit"]') != null;
+  return pageDocument.activeElement?.closest('[data-tool-window="commit"]') != null;
 }
 
 /** 되돌릴 항목: 커밋 툴 윈도우에서 고른 것, 그 밖이면 활성 에디터 탭 파일의 스테이징됨 · 변경 항목. */

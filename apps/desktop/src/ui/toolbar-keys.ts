@@ -55,7 +55,7 @@ export function rovingToolbar(toolbar: HTMLElement): () => void {
   const sync = () => {
     const all = items();
     if (current === undefined || !all.includes(current))
-      current = all.find((el) => el === document.activeElement) ?? all[0];
+      current = all.find((el) => el === el.ownerDocument.activeElement) ?? all[0];
     // 꺼진 항목도 -1 로 둔다 — 다시 켜질 때 Tab 멈춤이 둘이 되지 않게(켜짐은 MutationObserver 가 본다).
     for (const el of ownItems()) el.tabIndex = el === current ? 0 : -1;
   };

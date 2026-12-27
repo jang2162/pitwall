@@ -32,6 +32,7 @@ import { tooltipAt } from "../ui/tooltip-dom";
 import { isWebUrl, realHost } from "./link-text";
 import { fileLinkProvider, type LinkTarget, type LinkUi, urlLinkProvider } from "./terminal-links";
 import { XtermIme } from "./xterm-ime";
+import { pageWindow } from "../window/app-windows";
 
 /** 화면이 링크 · 키를 다룰 때 묻는 지금 값. 쓰는 쪽이 렌더마다 바꿔 넣는 deps 에서 꺼낸다. */
 export interface XtermDeps {
@@ -130,9 +131,9 @@ class HoveredLink {
     hint: { box: DOMRectReadOnly; text: string } | undefined,
   ) {
     this.close = hint ? tooltipAt(hint.box, hint.text) : () => {};
-    window.addEventListener("keydown", this.onKey, true);
-    window.addEventListener("keyup", this.onKey, true);
-    window.addEventListener("blur", this.onBlur);
+    pageWindow.addEventListener("keydown", this.onKey, true);
+    pageWindow.addEventListener("keyup", this.onKey, true);
+    pageWindow.addEventListener("blur", this.onBlur);
     this.arm(opens(event));
   }
 
@@ -146,9 +147,9 @@ class HoveredLink {
 
   dispose() {
     this.close();
-    window.removeEventListener("keydown", this.onKey, true);
-    window.removeEventListener("keyup", this.onKey, true);
-    window.removeEventListener("blur", this.onBlur);
+    pageWindow.removeEventListener("keydown", this.onKey, true);
+    pageWindow.removeEventListener("keyup", this.onKey, true);
+    pageWindow.removeEventListener("blur", this.onBlur);
     this.element.removeAttribute("data-link-armed");
   }
 }

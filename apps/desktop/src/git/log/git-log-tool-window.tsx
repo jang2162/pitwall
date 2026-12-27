@@ -68,6 +68,7 @@ import {
   MenuSeparator,
   useContextMenu,
 } from "../../ui/context-menu";
+import { pageDocument } from "../../window/app-windows";
 
 const RESET_MODES: readonly ResetMode[] = ["soft", "mixed", "keep", "hard"];
 
@@ -80,7 +81,7 @@ const SEPARATOR = <MenuSeparator />;
 
 /** 글꼴: 앱 본문의 글꼴로 12 px. */
 function listFont(): string {
-  const family = typeof document !== "undefined" ? getComputedStyle(document.body).fontFamily : "";
+  const family = pageDocument ? getComputedStyle(pageDocument.body).fontFamily : "";
   return `12px ${family || "system-ui, sans-serif"}`;
 }
 
@@ -376,7 +377,7 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
     () =>
       gitLogActions(T.menu, {
         chosen: () =>
-          rootRef.current?.querySelector('[role="grid"]')?.contains(document.activeElement) &&
+          rootRef.current?.querySelector('[role="grid"]')?.contains(pageDocument.activeElement) &&
           go.current.selected.length === 1
             ? go.current.selected[0]
             : undefined,

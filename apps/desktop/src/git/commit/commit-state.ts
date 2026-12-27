@@ -22,6 +22,7 @@ import { NOTHING, type Picked } from "../files/selection";
 import type { CommitOps } from "./commit-ops";
 import { templateUnedited, withoutTemplateComments } from "./commit-model";
 import type { GitCommitStrings } from "./strings";
+import { pageDocument } from "../../window/app-windows";
 
 /** 푸시 다이얼로그(M2-20 의 주인 — 행 사이 이음매). */
 export const PUSH_OPEN = "git.push.open";
@@ -195,7 +196,7 @@ export async function reloadStashes(feature: CommitFeature) {
 
 /** 메시지 칸에 포커스를 둔다. 툴 윈도우가 막 열렸으면 그려질 때까지 몇 프레임 기다린다. */
 export function focusCommitMessage(tries = 20) {
-  const box = document.querySelector<HTMLTextAreaElement>("[data-commit-message]");
+  const box = pageDocument.querySelector<HTMLTextAreaElement>("[data-commit-message]");
   if (box) {
     box.focus();
     return;

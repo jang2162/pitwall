@@ -236,3 +236,30 @@ fn the_close_button_of_a_window_closes_only_it() {
     assert!(f.tabs().popouts().labels_of(&a).is_empty());
     assert!(f.tabs().has(&a));
 }
+
+/// 새 창에는 제 스크립트가 없다. 거기서 고른 메뉴의 액션은 그 화면을 그리는 탭이 받는다 — 그 탭이 가려져 있어도.
+#[test]
+fn a_menu_action_in_the_window_goes_to_the_tab_that_draws_it() {
+    let f = fixture();
+    let a = f.open("alpha");
+    let window = open(&f, &a);
+    let b = f.open("beta");
+    assert!(f.tabs().is_shown(&b) && !f.tabs().is_shown(&a));
+    assert_eq!(crate::menu::webview_shown_in(f.handle(), &window), a);
+    f.invoke(&a, "tab_window_close", json!({ "window": window }))
+        .unwrap();
+    assert_eq!(crate::menu::webview_shown_in(f.handle(), &window), window);
+}
+
+/// 다른 탭의 창 · 새 창이 아닌 창을 앞으로 가져오지 못한다. 앱이 뒤에 있으면(시험 앱) 아무것도 하지 않는다.
+#[test]
+fn a_page_raises_only_its_own_windows() {
+    let f = fixture();
+    let (a, b) = (f.open("alpha"), f.open("beta"));
+    let window = open(&f, &a);
+    let raise =
+        |tab: &str, window: &str| f.invoke(tab, "tab_window_raise", json!({ "window": window }));
+    raise(&a, &window).unwrap();
+    assert!(raise(&b, &window).is_err());
+    assert!(raise(&a, &f.window_labels()[0]).is_err());
+}

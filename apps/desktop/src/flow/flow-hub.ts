@@ -10,6 +10,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { FS_CHANGED_TOPIC, type FsChangedEvent } from "../editor/documents";
 import { errorText } from "./flow-draft";
 import type { Catalog } from "./flow-form";
+import { listenEverywhere } from "../window/app-windows";
 
 /** `pw_flow::host::TOPIC_FLOW_CHANGED`. */
 export const TOPIC_FLOW_CHANGED = "flow.changed";
@@ -92,12 +93,12 @@ export class FlowHub {
       s.catch((e: unknown) => console.warn("[flow] cannot follow the flow events", e));
     // 개인 전용 프로젝트의 파일은 저장소 밖이라 `fs.changed` 에 오지 않는다. 창으로 돌아올 때 다시 본다.
     const back = () => this.filesChanged();
-    window.addEventListener("focus", back);
+    const offFocus = listenEverywhere("focus", back);
     void this.reload();
     void this.readRuns();
     return () => {
       this.closed = true;
-      window.removeEventListener("focus", back);
+      offFocus();
       for (const s of opened) s.then((x) => x.unsubscribe()).catch(() => {});
     };
   }

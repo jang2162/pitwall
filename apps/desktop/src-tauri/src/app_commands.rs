@@ -88,6 +88,7 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     // 에디터 탭의 새 창(src/layout/tab-windows.ts, tabs/popout.rs).
     ("tab_window_claim", &[Project]),
     ("tab_window_close", &[Project]),
+    ("tab_window_raise", &[Project]),
     // 새 탭 화면의 자리를 프로젝트로 바꾼다.
     ("tabs_open_here", &[Welcome]),
 ];
@@ -224,7 +225,8 @@ mod tests {
                 "mcp_approval_notify",
                 "debug_stopped_attention",
                 "tab_window_claim",
-                "tab_window_close"
+                "tab_window_close",
+                "tab_window_raise"
             ])
         );
         assert_eq!(

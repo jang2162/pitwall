@@ -13,6 +13,7 @@
 
 import { isComposingKey } from "../ui/ime";
 import { isWithin } from "./tree-model";
+import { pageDocument, pageWindow } from "../window/app-windows";
 
 /** 끌기가 시작되는 거리(CSS 픽셀). */
 export const DRAG_THRESHOLD = 4;
@@ -90,7 +91,7 @@ export function trackTreeDrag(o: TreeDragOptions): () => void {
     o.tree.scrollTop = before + step;
     // 행이 포인터 밑으로 움직였다 — 포인터는 그대로라 이벤트가 오지 않는다.
     if (o.tree.scrollTop !== before)
-      show(target(document.elementFromPoint(point.x, point.y)), state.copy);
+      show(target(pageDocument.elementFromPoint(point.x, point.y)), state.copy);
     stopScroll = frame(scroll);
   };
 
@@ -99,8 +100,8 @@ export function trackTreeDrag(o: TreeDragOptions): () => void {
       e.preventDefault();
       e.stopPropagation();
     };
-    window.addEventListener("click", swallow, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+    pageWindow.addEventListener("click", swallow, { capture: true, once: true });
+    setTimeout(() => pageWindow.removeEventListener("click", swallow, { capture: true }), 0);
   };
 
   const finish = () => {
@@ -109,12 +110,12 @@ export function trackTreeDrag(o: TreeDragOptions): () => void {
     phase = "done";
     stopScroll?.();
     stopScroll = undefined;
-    window.removeEventListener("pointermove", onMove, true);
-    window.removeEventListener("pointerup", onUp, true);
-    window.removeEventListener("pointercancel", onCancel, true);
-    window.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("keyup", onKey, true);
-    window.removeEventListener("blur", onCancel);
+    pageWindow.removeEventListener("pointermove", onMove, true);
+    pageWindow.removeEventListener("pointerup", onUp, true);
+    pageWindow.removeEventListener("pointercancel", onCancel, true);
+    pageWindow.removeEventListener("keydown", onKey, true);
+    pageWindow.removeEventListener("keyup", onKey, true);
+    pageWindow.removeEventListener("blur", onCancel);
     if (shown) o.onChange(undefined);
   };
   /** 놓지 않고 끝낸다. 끄던 중이면 뗄 때의 클릭을 삼키려고 그때까지 기다린다. */
@@ -160,11 +161,11 @@ export function trackTreeDrag(o: TreeDragOptions): () => void {
     show(state.dir, e.altKey);
   };
 
-  window.addEventListener("pointermove", onMove, true);
-  window.addEventListener("pointerup", onUp, true);
-  window.addEventListener("pointercancel", onCancel, true);
-  window.addEventListener("keydown", onKey, true);
-  window.addEventListener("keyup", onKey, true);
-  window.addEventListener("blur", onCancel);
+  pageWindow.addEventListener("pointermove", onMove, true);
+  pageWindow.addEventListener("pointerup", onUp, true);
+  pageWindow.addEventListener("pointercancel", onCancel, true);
+  pageWindow.addEventListener("keydown", onKey, true);
+  pageWindow.addEventListener("keyup", onKey, true);
+  pageWindow.addEventListener("blur", onCancel);
   return finish;
 }

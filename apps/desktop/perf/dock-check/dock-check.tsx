@@ -73,7 +73,11 @@ function Page() {
     const closed: string[] = [];
     let opened = 0;
     const tabWindows = createTabWindows(api, {
-      native: { claim: async () => `popout-${++opened}`, close: async (w) => void closed.push(w) },
+      native: {
+        claim: async () => `popout-${++opened}`,
+        close: async (w) => void closed.push(w),
+        raise: async () => {},
+      },
       limitMs: 3000,
     });
     all.push(tabWindows);

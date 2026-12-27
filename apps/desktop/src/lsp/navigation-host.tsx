@@ -31,6 +31,7 @@ import {
 import type { OutsideSourcesRuntime } from "./outside-sources";
 import { bringForward, windowLabel } from "./window-focus";
 import { LOCAL_MACHINE } from "../checkout/checkout";
+import { focusedElement } from "../window/app-windows";
 
 /** 서버가 루트 안 문서를 열라고 했다(crates/pw-lsp/src/navigation.rs 의 `TOPIC_SHOW_DOCUMENT`). */
 export const LSP_SHOW_DOCUMENT_TOPIC = "lsp.showDocument";
@@ -142,7 +143,7 @@ export function useLspNavigation(
 
 /** 서버가 보이라고 한 문서를 연다(위치로 가기 — 기록이 남는다). 포커스는 머리 주석. */
 async function showDocument(workspace: EditorWorkspace, show: LspShowDocument) {
-  const before = document.activeElement;
+  const before = focusedElement();
   const opened = await workspace.navigateTo(
     {
       path: show.path,
@@ -160,7 +161,7 @@ async function showDocument(workspace: EditorWorkspace, show: LspShowDocument) {
   await new Promise<void>((done) =>
     requestAnimationFrame(() => requestAnimationFrame(() => done())),
   );
-  if (before.isConnected && document.activeElement !== before)
+  if (before.isConnected && before.ownerDocument.activeElement !== before)
     before.focus({ preventScroll: true });
 }
 

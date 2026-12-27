@@ -242,6 +242,7 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::tabs::commands::tabs_reload,
             crate::tabs::popout::tab_window_claim,
             crate::tabs::popout::tab_window_close,
+            crate::tabs::popout::tab_window_raise,
             crate::tabs::commands::window_bring_forward,
             crate::tabs::commands::window_full_screen,
             crate::tabs::commands::window_set_theme
@@ -341,12 +342,13 @@ pub fn came_forward<R: Runtime>(app: &AppHandle<R>, label: &str) {
     }
 }
 
-/// 사람이 지금 이 웹뷰를 보고 있는가: 창이 포커스를 가졌고, 탭이면 보이는 탭이다.
+/// 사람이 지금 이 웹뷰를 보고 있는가: 창이 포커스를 가졌고, 탭이면 보이는 탭이다. 이 웹뷰가 그리는 새 창(`tabs::popout`)이 앞에 있어도 그렇다.
 pub fn in_front<R: Runtime>(webview: &Webview<R>) -> bool {
     let shown = webview
         .try_state::<Tabs>()
         .is_none_or(|tabs| tabs.is_shown(webview.label()));
-    shown && webview.window().is_focused().unwrap_or(false)
+    (shown && webview.window().is_focused().unwrap_or(false))
+        || tabs::popout::is_in_front(webview.app_handle(), webview.label())
 }
 
 /// 창 이벤트. 탭 창의 label 은 웹뷰 label 이 아니다 — 그 창의 탭은 [`crate::tabs`] 가 안다. 설정 · 단일 파일 창은 웹뷰 하나가 창 하나라
@@ -365,6 +367,9 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
             let shown = window
                 .try_state::<Tabs>()
                 .and_then(|tabs| tabs.active_in(label));
+            if let Some(owner) = tabs::popout::owner_of(app, label) {
+                came_forward(app, &owner);
+            }
             // 아직 탭이 들지 않은 탭 창이면 앞에 온 웹뷰가 없다.
             if shown.is_some() || WindowKind::of_label(label).is_some() {
                 came_forward(app, shown.as_deref().unwrap_or(label));

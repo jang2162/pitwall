@@ -6,6 +6,7 @@ import type { ConfigView } from "@pitwall/rpc-client";
 import { useEffect } from "react";
 
 import { useRpcQuery } from "../rpc/host";
+import { pageDocument, pageWindow } from "../window/app-windows";
 
 export type Density = "default" | "compact";
 
@@ -24,7 +25,7 @@ export function densityOf(config: ConfigView | undefined): Density | undefined {
 }
 
 function apply(density: Density) {
-  document.documentElement.dataset.density = density;
+  pageDocument.documentElement.dataset.density = density;
 }
 
 /** 첫 그림 전에 부른다. 다른 창이 바꾼 값도 따른다. */
@@ -34,7 +35,7 @@ export function bootDensity() {
   } catch {
     apply("default");
   }
-  window.addEventListener("storage", (e) => {
+  pageWindow.addEventListener("storage", (e) => {
     if (e.key === DENSITY_STORAGE_KEY) apply(parse(e.newValue));
   });
 }

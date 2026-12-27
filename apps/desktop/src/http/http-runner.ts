@@ -307,6 +307,7 @@ class HttpPanel implements Panel {
   private drag(e: PointerEvent) {
     if (e.button !== 0) return;
     e.preventDefault();
+    const win = this.view.dom.ownerDocument.defaultView!;
     (e.currentTarget as HTMLElement | null)?.setPointerCapture?.(e.pointerId);
     const move = (ev: PointerEvent) => {
       const rect = this.view.dom.getBoundingClientRect();
@@ -316,11 +317,11 @@ class HttpPanel implements Panel {
       this.fit();
     };
     const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      win.removeEventListener("pointermove", move);
+      win.removeEventListener("pointerup", up);
     };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    win.addEventListener("pointermove", move);
+    win.addEventListener("pointerup", up);
   }
 
   /** 편집기 스크롤을 지금 자리에 붙잡는다 — 돌려준 함수를 부르면 그 자리로 되돌린다(패널을 다시 그린 뒤). */

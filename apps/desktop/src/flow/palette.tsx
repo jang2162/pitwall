@@ -43,8 +43,10 @@ function Item({
     start.current = undefined;
     setAt(undefined);
   };
+  const button = useRef<HTMLButtonElement>(null);
   return (
     <button
+      ref={button}
       type="button"
       title={F.editor.addHint}
       disabled={disabled}
@@ -87,7 +89,7 @@ function Item({
           >
             {children}
           </span>,
-          document.body,
+          button.current!.ownerDocument.body,
         )}
     </button>
   );

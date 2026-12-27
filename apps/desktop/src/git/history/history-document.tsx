@@ -362,7 +362,11 @@ export function HistoryDocument({
 
   const page = () => Math.max(1, Math.floor((scroller.current?.clientHeight ?? 0) / ROW_HEIGHT));
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (row && list.openMenu(e, document.getElementById(`git-history-${row.hash}`))) return;
+    if (
+      row &&
+      list.openMenu(e, e.currentTarget.ownerDocument.getElementById(`git-history-${row.hash}`))
+    )
+      return;
     // 다른 키와 함께 누른 것은 키맵의 것이다(`⌘↓` 는 파일 열기).
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowDown") select(index + 1, e.shiftKey);

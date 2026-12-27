@@ -22,6 +22,14 @@ vi.mock("@tauri-apps/api/core", () => ({
     return command === "tabs_list" ? tauri.list : undefined;
   },
 }));
+// 이 시험에는 화면이 없다. 창의 문서를 그때그때 바꿔 끼운다.
+vi.mock("../window/app-windows", async (original) => ({
+  ...(await original<object>()),
+  allWindows: () => [{ document: globalThis.document }],
+  get pageDocument() {
+    return globalThis.document;
+  },
+}));
 vi.mock("@tauri-apps/api/webviewWindow", () => ({
   getCurrentWebviewWindow: () => ({
     label: "project-ab12",

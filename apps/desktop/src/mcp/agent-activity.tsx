@@ -61,6 +61,7 @@ import { useMcpProjectId } from "./mcp-status";
 import { PendingApprovals } from "./pending-approvals";
 import { sessionsOf, useMcpSessions } from "./sessions";
 import { type McpStrings, useMcpStrings } from "./strings";
+import { isAnyVisible, listenEverywhere, onVisibilityChange } from "../window/app-windows";
 
 export const ACTIVITY_ROW_HEIGHT = 22;
 const ACTIVITY_TOPIC = "mcp.activity";
@@ -214,14 +215,14 @@ function useLiveLog(
       }, WAKE_COALESCE_MS);
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") wake();
+      if (isAnyVisible()) wake();
     };
-    window.addEventListener("focus", wake);
-    document.addEventListener("visibilitychange", onVisible);
+    const offFocus = listenEverywhere("focus", wake);
+    const offVisible = onVisibilityChange(onVisible);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("focus", wake);
-      document.removeEventListener("visibilitychange", onVisible);
+      offFocus();
+      offVisible();
     };
   }, [log]);
 

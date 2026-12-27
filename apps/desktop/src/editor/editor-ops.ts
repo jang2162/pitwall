@@ -32,11 +32,12 @@ import { editorOfElement } from "./tooltip-layer";
 import { getDocLanguage } from "./language";
 import { multiCursorActions } from "./multi-cursor-actions";
 import { lspCompletionActions } from "../lsp/completion-actions";
+import { focusedElement } from "../window/app-windows";
 
 /** 포커스가 든 에디터 뷰, 없으면 활성 탭의 뷰. */
 export function targetView(workspace: EditorWorkspace): EditorView | undefined {
   // 포커스가 툴팁 안(이름 바꾸기 칸 · 코드 액션 단추)이어도 그 에디터다 — 툴팁은 툴팁 층에 있다(tooltip-layer.ts).
-  const focused = editorOfElement(document.activeElement);
+  const focused = editorOfElement(focusedElement());
   if (focused) return focused;
   const panel = workspace.activeTab();
   return panel ? workspace.view(panel.id) : undefined;
@@ -45,7 +46,7 @@ export function targetView(workspace: EditorWorkspace): EditorView | undefined {
 /** 포커스가 에디터 글자 영역 밖의 입력 칸(input · textarea · contenteditable)에 있다. 찾기 막대는 `.cm-editor` 안에 있어 글자
  * 영역(`.cm-content`)으로 가른다. */
 function typingOutsideEditor(): boolean {
-  const el = document.activeElement;
+  const el = focusedElement();
   if (!(el instanceof HTMLElement) || el.closest(".cm-content")) return false;
   return (
     el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el.isContentEditable

@@ -1,3 +1,4 @@
+import { currentDocument } from "../../window/app-windows";
 // 지금 포커스가 있는 결과 그리드(M3-16). 액션 `db.grid.copyAs`(⌘⇧C, db-grid-feature.tsx)는 창에 하나만 등록되고, 키를 받은
 // 순간 포커스가 든 그리드에 「다른 형식으로 복사」 를 연다. 그리드가 여럿(결과 탭 · 테이블 데이터 · Redis)이어도 같은 액션이다.
 
@@ -23,7 +24,7 @@ export function clearActiveGrid(target: GridTarget) {
 }
 
 /** 포커스가 든 그리드. 마지막으로 포커스를 받은 그리드라도 포커스가 지금 그 안에 없으면 없다. */
-export function focusedGrid(doc: Document = document): GridTarget | undefined {
+export function focusedGrid(doc: Document = currentDocument()): GridTarget | undefined {
   const root = active?.root();
   if (!root || !doc.activeElement || !root.contains(doc.activeElement)) return undefined;
   return active;

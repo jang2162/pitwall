@@ -74,6 +74,7 @@ import { countSql, dropText } from "./sql-names";
 import { type DbExplorerStrings, useDbExplorerStrings } from "./strings";
 import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
 import { SearchInput } from "../../ui/inputs";
+import { pageDocument } from "../../window/app-windows";
 
 export const ROW_HEIGHT = 22;
 
@@ -559,7 +560,7 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
   const onTreeKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== scrollRef.current || isComposingKey(e.nativeEvent)) return;
     const row = rows[selectedIndex];
-    if (openMenu(e, document.getElementById(rowDomId(selectedIndex)))) {
+    if (openMenu(e, pageDocument.getElementById(rowDomId(selectedIndex)))) {
       setMenuRow(row);
       return;
     }

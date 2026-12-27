@@ -11,6 +11,7 @@ export function fakeTabWindows() {
   const asked: string[] = [];
   const claimed: string[] = [];
   const closed: string[] = [];
+  const raised: string[] = [];
   let mode: "open" | "refuse" | "hang" = "open";
   const real = window.open.bind(window);
   vi.spyOn(window, "open").mockImplementation((url, target, features) => {
@@ -33,6 +34,7 @@ export function fakeTabWindows() {
       return label;
     },
     close: async (label) => void closed.push(label),
+    raise: async (label) => void raised.push(label),
   };
   return {
     /** 사람이 `at` 번째 창의 닫기 단추를 누른다. happy-dom 의 `close` 는 `beforeunload` 없이 문서를 허문다. */
@@ -46,6 +48,8 @@ export function fakeTabWindows() {
     claimed,
     /** 앱에 없애 달라고 한 창. */
     closed,
+    /** 앞으로 가져와 달라고 한 창. */
+    raised,
     native,
     refuse: () => (mode = "refuse"),
     neverLoad: () => (mode = "hang"),

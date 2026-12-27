@@ -25,6 +25,7 @@ import { openGitDocument } from "../documents/git-documents";
 import { gitDocumentSource } from "../documents/source";
 import type { GitDocumentSpec } from "../documents/spec";
 import { type GitHistoryStrings, useGitHistoryStrings } from "./strings";
+import { pageDocument } from "../../window/app-windows";
 
 /** 히스토리를 볼 파일. `dir` 은 알 때만(트리). */
 export interface HistoryTarget {
@@ -69,7 +70,7 @@ export function nestedRepository(tree: FileTreeModel, path: string): string | un
 
 /** 인자 없이 부른 때의 파일: 트리에 포커스가 있으면 고른 항목, 아니면 활성 에디터 탭(git 문서 · DB · 외부 소스 탭은 파일이 아니다). */
 function currentTarget(workspace: EditorWorkspace): HistoryTarget | undefined {
-  const focused = document.activeElement
+  const focused = pageDocument.activeElement
     ?.closest("[data-tool-window]")
     ?.getAttribute("data-tool-window");
   if (focused === "project") {

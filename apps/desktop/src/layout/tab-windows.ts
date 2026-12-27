@@ -5,12 +5,14 @@
 // - 창이 닫히면(닫기 단추 · 이 페이지가 닫음) 그 안의 탭은 떠나온 그룹으로 돌아온다. dockview 에 맡기지 않는다 — 돌아갈 그룹이 없으면
 //   grid 의 뿌리에 새 자리를 만들어 뼈대(project-layout.ts 머리 주석)를 깨뜨린다.
 // - 페이지가 `window.close()` 로 닫아도 네이티브 창은 빈 채로 남는다 — 앱에 없애 달라고 한다. 그 창의 label 은 연 직후에 받아 둔다(`claim`).
-// - 창은 하나씩 연다. Linux(WebKitGTK)는 사람의 손짓 안에서만 창을 열게 하므로 앞의 것을 기다렸다 열지 않고 그만둔다.
+// - 창은 하나씩 연다. 앞의 것이 열리는 동안 온 것은 기다렸다 열지 않고 그만둔다.
 
 import { invoke } from "@tauri-apps/api/core";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 
 import { isEditorPanel } from "../editor/editor-tabs";
+import { addWindow, pageDocument, raiseWindowOf } from "../window/app-windows";
+import { settleWindows } from "../window/settle";
 import { isEditorGroup, isTabWindowGroup, newEditorGroup } from "./dock-groups";
 
 /** 새 창의 페이지(public/tab-window.html). 앱은 이 주소만 연다. */
@@ -31,11 +33,14 @@ export interface TabWindowsNative {
   claim(): Promise<string | null>;
   /** 이 페이지가 닫은 창을 없앤다. */
   close(window: string): Promise<void>;
+  /** 이 페이지의 새 창을 앞으로 가져온다. */
+  raise(window: string): Promise<void>;
 }
 
 export const tauriTabWindows: TabWindowsNative = {
   claim: () => invoke<string | null>("tab_window_claim"),
   close: (window) => invoke("tab_window_close", { window }),
+  raise: (window) => invoke("tab_window_raise", { window }),
 };
 
 interface TabWindow {
@@ -44,6 +49,30 @@ interface TabWindow {
   from?: string;
   /** 창이 사라지면 `Window` 에 물을 수 없어 적어 둔다. */
   document?: Document;
+  /** 페이지의 창 목록에서 뺀다. */
+  forget?: () => void;
+}
+
+/** 새 창의 크기. 편집기 하나를 읽고 고치기 좋은 만큼. */
+const SIZE = { min: { width: 480, height: 320 }, max: { width: 1100, height: 900 } };
+/** 메뉴로 열 때 지금 창에서 비켜 두는 거리. */
+const ASIDE = 48;
+/** 놓은 자리가 탭 줄의 첫 탭 위가 되게 한다. */
+const GRIP = { x: 60, y: 14 };
+
+/** 탭이 있던 그룹만 한 상자를 지금 창 옆에, `at`(화면 좌표)이 있으면 그 자리에. */
+export function besideWindow(panel: IDockviewPanel, at?: { x: number; y: number }): TabWindowBox {
+  const { element } = panel.group;
+  const { width, height } = element.getBoundingClientRect();
+  const win = element.ownerDocument.defaultView!;
+  const fit = (value: number, min: number, max: number) =>
+    Math.round(Math.min(max, Math.max(min, value)));
+  return {
+    left: Math.round(at ? at.x - GRIP.x : win.screenX + ASIDE),
+    top: Math.round(at ? at.y - GRIP.y : win.screenY + ASIDE),
+    width: fit(width, SIZE.min.width, SIZE.max.width),
+    height: fit(height, SIZE.min.height, SIZE.max.height),
+  };
 }
 
 export function createTabWindows(
@@ -72,19 +101,45 @@ export function createTabWindows(
     const group = home(from);
     for (const panel of panels) panel.api.moveTo({ group });
     front.api.setActive();
+    settleWindows();
+  }
+
+  function raise(window: Window) {
+    void windows
+      .get(window)
+      ?.label?.then((label) => (label === null ? undefined : native.raise(label)))
+      .catch((e: unknown) => console.warn("[layout] could not raise a tab window", e));
+  }
+
+  /** 창마다 앞에 있는 탭의 이름을 제목으로 쓴다. 앱이 문서 제목을 창 제목으로 옮긴다. */
+  function nameWindows() {
+    for (const { document: doc } of windows.values()) {
+      if (!doc) continue;
+      const here = api.groups.filter((g) => g.element.ownerDocument === doc);
+      const group = here.find((g) => g === api.activeGroup) ?? here[0];
+      const title = group?.activePanel?.title;
+      if (title !== undefined && doc.title !== title) doc.title = title;
+    }
   }
 
   /** 창이 사라졌다고 앱에 알린다. */
   function drop(window: Window) {
     const known = windows.get(window);
     windows.delete(window);
+    known?.forget?.();
     void known?.label
       ?.then((label) => (label === null ? undefined : native.close(label)))
       .catch((e: unknown) => console.warn("[layout] could not close a tab window", e));
   }
 
-  const added = api.onDidAddPopoutGroup(({ window }) => {
-    windows.set(window, { ...windows.get(window), document: window.document });
+  const added = api.onDidAddPopoutGroup(({ window: opened }) => {
+    windows.set(opened, {
+      ...windows.get(opened),
+      document: opened.document,
+      forget: addWindow(opened, () => raise(opened)),
+    });
+    nameWindows();
+    settleWindows();
   });
   const closing = api.onWillClosePopoutWindow(({ window }) => {
     const known = windows.get(window);
@@ -96,6 +151,13 @@ export function createTabWindows(
       known?.from,
     );
     drop(window);
+  });
+
+  // 가려져 있던 탭은 보일 때에야 그 창의 문서에 든다.
+  const moved = api.onDidLayoutChange(() => {
+    if (windows.size === 0) return;
+    nameWindows();
+    settleWindows();
   });
 
   return {
@@ -132,17 +194,28 @@ export function createTabWindows(
       }
     },
 
-    /** 새 창에 있는 탭을 본 창으로 되돌린다. 창에 남은 탭이 없으면 창은 닫힌다. */
+    /** 새 창에 그 그룹의 탭 하나뿐인가. */
+    isAlone(group: IDockviewPanel["group"]): boolean {
+      const doc = group.element.ownerDocument;
+      return (
+        api.groups.filter((g) => g.element.ownerDocument === doc).flatMap((g) => g.panels).length <=
+        1
+      );
+    },
+
+    /** 새 창에 있는 탭을 본 창으로 되돌리고 본 창을 앞으로 가져온다. 창에 남은 탭이 없으면 창은 닫힌다. */
     bringBack(panel: IDockviewPanel) {
       if (!isTabWindowGroup(panel.group)) return;
       const doc = panel.group.element.ownerDocument;
       const known = [...windows.values()].find((w) => w.document === doc);
       bringHome([panel], known?.from);
+      raiseWindowOf(pageDocument);
     },
 
     dispose() {
       added.dispose();
       closing.dispose();
+      moved.dispose();
     },
   };
 }

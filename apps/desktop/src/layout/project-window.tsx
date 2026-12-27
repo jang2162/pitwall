@@ -236,6 +236,7 @@ import { TabWindowsProvider, useTabWindows } from "./tab-windows-context";
 import { type BarDrag, barDrag, startBarDrag, takeSuppressedClick } from "./tool-window-bar-drag";
 import { ToolWindowHeader } from "./tool-window-header";
 import { createWorktreeSession, type WorktreeSession } from "./worktree-session";
+import { pageWindow } from "../window/app-windows";
 
 const ICONS: Record<string, LucideIcon> = {
   project: FolderTree,
@@ -1387,8 +1388,8 @@ function ProjectWindowBody({
       session.current?.flush();
       void projectState.store.flush();
     };
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
+    pageWindow.addEventListener("pagehide", flush);
+    return () => pageWindow.removeEventListener("pagehide", flush);
   }, [projectState.store]);
   // 창이 받은 열기 요청은 워크트리 세션이 받는다(워크트리 전환 · 탭 묶음, worktree-session.ts). 도킹 영역 · Host 연결 · 프로젝트
   // 상태가 모두 준비된 뒤에 받는다 — 그 전의 요청은 우편함이 들고 있다.

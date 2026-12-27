@@ -939,10 +939,11 @@ fn focused_webview<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
     tabs::focused_window(app).map(|window| webview_shown_in(app, &window))
 }
 
-/// 그 창에 보이는 웹뷰의 label.
+/// 그 창에 보이는 웹뷰의 label. 에디터 탭의 새 창이면 그 화면을 그리는 탭이다.
 pub(crate) fn webview_shown_in<R: Runtime>(app: &AppHandle<R>, window: &str) -> String {
     app.try_state::<Tabs>()
         .and_then(|tabs| tabs.active_in(window))
+        .or_else(|| tabs::popout::owner_of(app, window))
         .unwrap_or_else(|| window.to_owned())
 }
 

@@ -9,6 +9,7 @@
 import { createStore } from "zustand/vanilla";
 
 import type { TransactionAnswer, TransactionQuestion } from "./transaction-dialog";
+import { currentDocument } from "../../window/app-windows";
 
 interface ConsoleWindowState {
   projectId: string | undefined;
@@ -56,7 +57,7 @@ export function consoleOf(panelId: string): ConsoleHandle | undefined {
 /** 키를 받은 콘솔: 포커스가 든 콘솔, 없으면 `activeTabId` 의 콘솔. */
 export function targetConsole(
   activeTabId: string | undefined,
-  doc: Document = document,
+  doc: Document = currentDocument(),
 ): ConsoleHandle | undefined {
   const focused = doc.activeElement;
   if (focused) for (const c of consoles.values()) if (c.root()?.contains(focused)) return c;

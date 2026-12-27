@@ -18,6 +18,7 @@ import {
 } from "../layout/project-layout";
 import type { ProjectStrings } from "../layout/strings";
 import type { ThemePreference } from "../theme/theme-store";
+import { focusedElement, pageDocument, raiseWindowOf } from "../window/app-windows";
 
 export function appActions(deps: {
   strings: AppStrings;
@@ -113,15 +114,15 @@ export function appActions(deps: {
 /** 포커스가 든 툴 윈도우의 id(`data-tool-window`, src/keymap/context.ts 의 툴 윈도우 층). */
 function focusedToolWindow(): string | undefined {
   return (
-    document.activeElement?.closest("[data-tool-window]")?.getAttribute("data-tool-window") ??
-    undefined
+    focusedElement()?.closest("[data-tool-window]")?.getAttribute("data-tool-window") ?? undefined
   );
 }
 
-/** 툴 윈도우의 내용에 포커스를 둔다. 막 다시 연 툴 윈도우는 다음 프레임에 그려진다. */
+/** 툴 윈도우의 내용에 포커스를 둔다. 에디터 탭의 새 창에서 불렀으면 본 창이 앞으로 온다. 막 다시 연 툴 윈도우는 다음 프레임에 그려진다. */
 function focusToolWindow(id: string) {
+  raiseWindowOf(pageDocument);
   requestAnimationFrame(() =>
-    document.querySelector<HTMLElement>(`[data-tool-window="${CSS.escape(id)}"]`)?.focus(),
+    pageDocument.querySelector<HTMLElement>(`[data-tool-window="${CSS.escape(id)}"]`)?.focus(),
   );
 }
 

@@ -1,3 +1,4 @@
+import { pageDocument } from "../window/app-windows";
 // 터미널에 포커스가 있을 때의 F6 · ⇧F6 은 터미널의 것이다(mc · htop 등이 쓴다).
 //
 // react-aria 는 토스트가 놓이는 영역을 landmark 로 등록하고, 문서의 캡처 단계에서 F6 을 받아 거기로 포커스를 옮긴다. 영역은 토스트가 떠
@@ -17,7 +18,7 @@ const inTerminal = (el: unknown) => el instanceof Element && el.closest(".xterm"
 /** 터미널에서 누른 F6 을 react-aria 가 쓰지 않게 한다. react-aria 보다 먼저(창의 캡처 단계) 부른다. */
 export function leaveF6ToTerminal(e: KeyboardEvent): void {
   if (e.key !== "F6" || !inTerminal(e.target)) return;
-  const manager = (document as unknown as Record<symbol, { navigate?: Navigate } | undefined>)[
+  const manager = (pageDocument as unknown as Record<symbol, { navigate?: Navigate } | undefined>)[
     MANAGER
   ];
   if (typeof manager?.navigate !== "function" || guarded.has(manager)) return;

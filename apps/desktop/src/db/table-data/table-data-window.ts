@@ -6,6 +6,7 @@
 // - 이 창에서 사람이 연 탭(`markOpenedHere`)은 곧바로 연결한다 — 연 동작이 곧 누름이다. 되살린 탭은 여기 없다(결정 M3-D13).
 
 import { createStore } from "zustand/vanilla";
+import { currentDocument } from "../../window/app-windows";
 
 export interface DiscardQuestion {
   table: string;
@@ -55,7 +56,7 @@ export function tableDataOf(panelId: string): TableDataHandle | undefined {
 /** 키를 받은 탭: 포커스가 든 탭, 없으면 `activeTabId` 의 탭. */
 export function targetTableData(
   activeTabId: string | undefined,
-  doc: Document = document,
+  doc: Document = currentDocument(),
 ): TableDataHandle | undefined {
   const focused = doc.activeElement;
   if (focused) for (const t of tabs.values()) if (t.root()?.contains(focused)) return t;

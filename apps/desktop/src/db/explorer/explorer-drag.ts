@@ -13,6 +13,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 
 import { isComposingKey } from "../../ui/ime";
+import { pageDocument, pageWindow } from "../../window/app-windows";
 
 /** 끌기가 시작되는 거리(CSS 픽셀). */
 export const DRAG_THRESHOLD = 4;
@@ -41,7 +42,7 @@ export function editorAt(element: Element | null): EditorView | undefined {
  * 재지 않는다. 에디터 밖이거나 못 찾으면 `undefined`.
  */
 function posAt(view: EditorView, point: { x: number; y: number }): number | undefined {
-  const range = document.caretRangeFromPoint?.(point.x, point.y);
+  const range = pageDocument.caretRangeFromPoint?.(point.x, point.y);
   if (!range || !view.contentDOM.contains(range.startContainer)) return undefined;
   try {
     return view.posAtDOM(range.startContainer, range.startOffset);
@@ -70,11 +71,11 @@ export function trackExplorerDrag(o: ExplorerDragOptions): () => void {
   const finish = () => {
     if (done) return;
     done = true;
-    window.removeEventListener("pointermove", onMove, true);
-    window.removeEventListener("pointerup", onUp, true);
-    window.removeEventListener("pointercancel", onCancel, true);
-    window.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("blur", onCancel);
+    pageWindow.removeEventListener("pointermove", onMove, true);
+    pageWindow.removeEventListener("pointerup", onUp, true);
+    pageWindow.removeEventListener("pointercancel", onCancel, true);
+    pageWindow.removeEventListener("keydown", onKey, true);
+    pageWindow.removeEventListener("blur", onCancel);
     if (dragging) {
       o.onDragging(false);
       // 끈 뒤 떼는 자리에서 나는 클릭을 삼킨다.
@@ -82,8 +83,8 @@ export function trackExplorerDrag(o: ExplorerDragOptions): () => void {
         e.stopPropagation();
         e.preventDefault();
       };
-      window.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+      pageWindow.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => pageWindow.removeEventListener("click", swallow, { capture: true }), 0);
     }
   };
 
@@ -98,7 +99,7 @@ export function trackExplorerDrag(o: ExplorerDragOptions): () => void {
     if (e.pointerId !== o.pointerId) return;
     if (dragging) {
       const point = { x: e.clientX, y: e.clientY };
-      const view = editorAt(document.elementFromPoint(point.x, point.y));
+      const view = editorAt(pageDocument.elementFromPoint(point.x, point.y));
       if (view) insertAt(view, point, o.text(e.altKey));
     }
     finish();
@@ -112,10 +113,10 @@ export function trackExplorerDrag(o: ExplorerDragOptions): () => void {
     finish();
   };
 
-  window.addEventListener("pointermove", onMove, true);
-  window.addEventListener("pointerup", onUp, true);
-  window.addEventListener("pointercancel", onCancel, true);
-  window.addEventListener("keydown", onKey, true);
-  window.addEventListener("blur", onCancel);
+  pageWindow.addEventListener("pointermove", onMove, true);
+  pageWindow.addEventListener("pointerup", onUp, true);
+  pageWindow.addEventListener("pointercancel", onCancel, true);
+  pageWindow.addEventListener("keydown", onKey, true);
+  pageWindow.addEventListener("blur", onCancel);
   return finish;
 }

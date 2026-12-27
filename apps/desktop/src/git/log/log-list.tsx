@@ -37,6 +37,7 @@ import {
 } from "./graph-render";
 import { type RowLanes, widestLane } from "./lanes";
 import type { LogModel } from "./log-model";
+import { pageWindow } from "../../window/app-windows";
 
 /** 끌기로 보는 거리(px). */
 const DRAG_THRESHOLD = 4;
@@ -70,11 +71,11 @@ export interface LogListProps {
 
 /** 화면 배율(`devicePixelRatio`). 바뀌면 새 값으로 다시 그린다 — 지금 배율의 `resolution` 미디어 질의가 풀리는 때가 바뀐 때다. */
 function useDevicePixelRatio(): number {
-  const [dpr, setDpr] = useState(() => window.devicePixelRatio || 1);
+  const [dpr, setDpr] = useState(() => pageWindow.devicePixelRatio || 1);
   useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia(`(resolution: ${dpr}dppx)`);
-    const changed = () => setDpr(window.devicePixelRatio || 1);
+    if (typeof pageWindow.matchMedia !== "function") return;
+    const query = pageWindow.matchMedia(`(resolution: ${dpr}dppx)`);
+    const changed = () => setDpr(pageWindow.devicePixelRatio || 1);
     query.addEventListener("change", changed);
     return () => query.removeEventListener("change", changed);
   }, [dpr]);
@@ -128,7 +129,7 @@ export function LogList(props: LogListProps) {
     if (!ctx) return;
     const width = scroll.clientWidth;
     const height = scroll.clientHeight;
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = pageWindow.devicePixelRatio || 1;
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);

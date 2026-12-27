@@ -48,6 +48,7 @@ import { useMachineName } from "../checkout/machine-mark";
 import { ARM_DELAY_MS, useArmed, useJustRevealed } from "../ui/armed";
 import { Button, type ButtonProps } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { listenEverywhere } from "../window/app-windows";
 
 const LOG = "[git]";
 
@@ -295,7 +296,8 @@ export function AskpassDialog({ prompt, machine, asker = "git", onAnswer }: Askp
     const dialog = content.current?.closest("[role=dialog]");
     if (!dialog) return;
     const inside = (e: Event) =>
-      e.target === document.body || (e.target instanceof Node && dialog.contains(e.target));
+      e.target === dialog.ownerDocument.body ||
+      (e.target instanceof Node && dialog.contains(e.target));
     // ⌘ · ⌃ 조합은 앱 · OS 의 것이라 남긴다 — 붙여넣기는 읽기 전용 칸이 받지 않는다.
     const dropKey = (e: KeyboardEvent) => {
       if (!inside(e)) return;
@@ -317,12 +319,11 @@ export function AskpassDialog({ prompt, machine, asker = "git", onAnswer }: Askp
       if (e.target instanceof Element && e.target.closest("input")) return;
       e.preventDefault();
     };
-    window.addEventListener("keydown", dropKey, true);
-    window.addEventListener("mousedown", keepFocus, true);
-    return () => {
-      window.removeEventListener("keydown", dropKey, true);
-      window.removeEventListener("mousedown", keepFocus, true);
-    };
+    const offs = [
+      listenEverywhere("keydown", dropKey, true),
+      listenEverywhere("mousedown", keepFocus, true),
+    ];
+    return () => offs.forEach((off) => off());
   }, []);
   const send = () => onAnswer({ kind: "askpass", value: field.current?.value ?? "" });
   // 칸의 Enter. [확인] 은 submit 단추가 아니다 — 그러면 Enter 도 그 단추의 누름으로 와서 두 잠금을 가를 수 없다.

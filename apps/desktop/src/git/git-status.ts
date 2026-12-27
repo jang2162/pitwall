@@ -36,6 +36,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { type FsChanged, separatorOf } from "../file-tree/tree-model";
 import { useActiveWorktree } from "../open-with/active-worktree";
 import { useHost } from "../rpc/host";
+import { isAnyVisible } from "../window/app-windows";
 
 /** 상태 색 토큰의 마지막 마디(`git.<tone>`). 클래스는 `text-git-<tone>`(styles.css). */
 export type GitTone =
@@ -392,7 +393,7 @@ export function watchGitStatus(
   const missing = () => {
     store.clear();
     retry ??= setInterval(() => {
-      if (typeof document === "undefined" || document.visibilityState !== "hidden") open();
+      if (isAnyVisible()) open();
     }, RETRY_MS);
     following ??= client
       .subscribe(

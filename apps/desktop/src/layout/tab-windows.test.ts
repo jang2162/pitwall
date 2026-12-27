@@ -76,6 +76,14 @@ describe("opening", () => {
     expect(opened.claimed).toEqual(["popout-1"]);
   });
 
+  it("names the window after the tab in front", async () => {
+    await tabWindows.open(file("a"), BOX);
+    const { document: doc } = opened.windows[0]!;
+    expect(doc.title).toBe("a");
+    openTab(api, { path: "/b" }).panel.api.moveTo({ group: api.groups.find(isTabWindowGroup)! });
+    await vi.waitFor(() => expect(doc.title).toBe("b"));
+  });
+
   it("shows the empty area when the only tab leaves", async () => {
     await tabWindows.open(file("a"), BOX);
     expect(centre()).toEqual([]);

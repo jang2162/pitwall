@@ -89,6 +89,7 @@ import {
   type TreeEntry,
   type TreeRow,
 } from "./tree-model";
+import { pageDocument, pageWindow } from "../window/app-windows";
 
 /** 행 높이(px). 가상화가 이 값으로 위치를 셈한다 — 행의 CSS 높이와 같아야 한다. */
 export const ROW_HEIGHT = 22;
@@ -530,7 +531,7 @@ export function FileTree({
             onKeyDown={(e) => {
               const at = menuPoint(e, {
                 mac: platform === "mac",
-                row: document.getElementById(rowDomId(selectedIndex)),
+                row: pageDocument.getElementById(rowDomId(selectedIndex)),
               });
               if (!at) return onTreeKey(e);
               setMenuRow(rows[selectedIndex] ?? rows[0]);
@@ -860,7 +861,7 @@ export function FileTreeToolWindow(_props: IDockviewPanelProps) {
         const tree = containerRef.current?.querySelector<HTMLElement>("[role=tree]");
         const root = model.getRoot();
         if (!tree || root === undefined) return;
-        const scale = window.devicePixelRatio || 1;
+        const scale = pageWindow.devicePixelRatio || 1;
         const dir = dropFolderAt(
           tree,
           { x: drop.x / scale, y: drop.y / scale },

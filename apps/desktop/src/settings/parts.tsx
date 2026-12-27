@@ -2,6 +2,7 @@
 
 import { SettingsGroup } from "@develma/ui";
 import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
+import { pageDocument } from "../window/app-windows";
 
 /** 흐린 도움말. */
 export const NOTE = "text-ui-sm text-ui-muted-foreground";
@@ -71,8 +72,8 @@ export function useRowFocus() {
   const [done, setDone] = useState(0);
   useEffect(() => {
     if (done === 0) return;
-    const at = document.activeElement;
-    if (at !== null && at !== document.body) return;
+    const at = pageDocument.activeElement;
+    if (at !== null && at !== pageDocument.body) return;
     rowRef.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
   }, [done]);
   return {

@@ -9,6 +9,7 @@
 
 import { missingTrafficLights } from "../full-screen/full-screen";
 import type { TabDragAt } from "./contract";
+import { pageDocument, pageWindow } from "../window/app-windows";
 
 /** 이만큼(px) 움직여야 끌기로 친다 — 그보다 작으면 누르기다. */
 const DRAG_THRESHOLD = 4;
@@ -119,13 +120,13 @@ export function startTabDrag(
     const { top, bottom } = strip.getBoundingClientRect();
     return (
       at.x >= -DROP_SLACK &&
-      at.x < window.innerWidth + DROP_SLACK &&
+      at.x < pageWindow.innerWidth + DROP_SLACK &&
       at.y >= top - DROP_SLACK &&
       at.y < bottom + DROP_SLACK
     );
   };
   /** 줄 안의 여유지만 웹뷰 밖이다. 거기 다른 창의 탭 줄이 보이는지는 Rust 만 안다. */
-  const near = () => inside() && (at.x < 0 || at.x >= window.innerWidth || at.y < 0);
+  const near = () => inside() && (at.x < 0 || at.x >= pageWindow.innerWidth || at.y < 0);
   /** Rust 에 자리를 알려 두었다. */
   let left = false;
   /** 여유에서 물은 자리가 다른 창의 탭 줄이었다. */
@@ -208,12 +209,12 @@ export function startTabDrag(
     state = "cancelled";
   };
   const end = () => {
-    document.removeEventListener("pointermove", move);
-    document.removeEventListener("pointerup", up);
-    document.removeEventListener("pointercancel", end);
-    document.removeEventListener("keydown", key, true);
+    pageDocument.removeEventListener("pointermove", move);
+    pageDocument.removeEventListener("pointerup", up);
+    pageDocument.removeEventListener("pointercancel", end);
+    pageDocument.removeEventListener("keydown", key, true);
     target.removeEventListener("lostpointercapture", end);
-    window.removeEventListener("blur", end);
+    pageWindow.removeEventListener("blur", end);
     if (abandon === end) abandon = giveUp = undefined;
     stop();
   };
@@ -246,11 +247,11 @@ export function startTabDrag(
     e.stopPropagation();
     cancel();
   };
-  document.addEventListener("pointermove", move);
-  document.addEventListener("pointerup", up);
-  document.addEventListener("pointercancel", end);
-  document.addEventListener("keydown", key, true);
-  window.addEventListener("blur", end);
+  pageDocument.addEventListener("pointermove", move);
+  pageDocument.addEventListener("pointerup", up);
+  pageDocument.addEventListener("pointercancel", end);
+  pageDocument.addEventListener("keydown", key, true);
+  pageWindow.addEventListener("blur", end);
   abandon = end;
   giveUp = cancel;
   try {

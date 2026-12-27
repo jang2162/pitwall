@@ -4,14 +4,12 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+import { listenEverywhere } from "./window/app-windows";
+
 export const EVERY_MS = 10_000;
 
-/** `target` 의 키 · 포인터 입력을 `EVERY_MS` 에 한 번 `note` 로 알린다. 해제 함수를 돌려준다. */
-export function watchInput(
-  target: Pick<Window, "addEventListener" | "removeEventListener">,
-  note: () => void,
-  now: () => number = () => Date.now(),
-): () => void {
+/** 이 페이지의 모든 창의 키 · 포인터 입력을 `EVERY_MS` 에 한 번 `note` 로 알린다. 해제 함수를 돌려준다. */
+export function watchInput(note: () => void, now: () => number = () => Date.now()): () => void {
   let last = -Infinity;
   const seen = () => {
     const at = now();
@@ -19,11 +17,10 @@ export function watchInput(
     last = at;
     note();
   };
-  const events = ["keydown", "pointerdown"] as const;
-  for (const name of events) target.addEventListener(name, seen, { capture: true, passive: true });
-  return () => {
-    for (const name of events) target.removeEventListener(name, seen, { capture: true });
-  };
+  const offs = (["keydown", "pointerdown"] as const).map((name) =>
+    listenEverywhere(name, seen, { capture: true, passive: true }),
+  );
+  return () => offs.forEach((off) => off());
 }
 
 export const tauriNoteInput = () => {

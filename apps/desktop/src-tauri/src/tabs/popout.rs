@@ -106,6 +106,20 @@ pub(super) fn page_for<R: Runtime>(app: &AppHandle<R>, owner: &str, url: &Url) -
     (tabs.has(owner) && !tabs.is_dead(owner) && !tabs.quitting()).then(|| page.clone())
 }
 
+/// 페이지가 사람의 손짓이 끝난 뒤에도 창을 열 수 있게 한다. WebKitGTK 의 기본은 누르는 동안만이라, 메뉴가 닫힌 뒤에 여는 창이 막힌다. 무엇을 열
+/// 수 있는지는 [`page_for`] 가 정한다.
+#[cfg(target_os = "linux")]
+pub(super) fn open_without_press<R: Runtime>(webview: &Webview<R>) {
+    use webkit2gtk::{SettingsExt, WebViewExt};
+
+    let asked = webview.with_webview(|platform| {
+        if let Some(settings) = WebViewExt::settings(&platform.inner()) {
+            settings.set_javascript_can_open_windows_automatically(true);
+        }
+    });
+    warn_err("letting a page open its windows", asked);
+}
+
 /// 새 웹뷰가 연 페이지의 통신 처리기를 물려받지 않게 한다. 물려받으면 그 탭의 label 로 명령을 부르고, 닫힐 때 그 탭의 통신도 끊는다.
 #[cfg(target_os = "macos")]
 fn own_ipc(features: &NewWindowFeatures) {
@@ -171,6 +185,41 @@ pub(super) fn claim<R: Runtime>(app: &AppHandle<R>, owner: &str) -> Option<Strin
         .find(|(_, p)| p.owner == owner && !p.claimed)?;
     popout.claimed = true;
     Some(label.clone())
+}
+
+/// 그 OS 창이 에디터 탭의 새 창이면 연 탭의 웹뷰 label. 새 창에는 제 스크립트가 없어 메뉴 · 알림은 이 웹뷰가 받는다.
+pub fn owner_of<R: Runtime>(app: &AppHandle<R>, window: &str) -> Option<String> {
+    let tabs = app.try_state::<Tabs>()?;
+    let popouts = tabs.popouts();
+    popouts.open.get(window).map(|p| p.owner.clone())
+}
+
+/// 그 탭의 새 창 하나가 앞에 있는가. 본 탭이 가려져 있어도 사람은 그 탭의 화면을 보고 있다.
+pub fn is_in_front<R: Runtime>(app: &AppHandle<R>, owner: &str) -> bool {
+    let Some(tabs) = app.try_state::<Tabs>() else {
+        return false;
+    };
+    let labels = tabs.popouts().labels_of(owner);
+    labels.iter().any(|label| {
+        app.get_window(label)
+            .is_some_and(|w| w.is_focused().unwrap_or(false))
+    })
+}
+
+/// 그 탭의 새 창을 앞으로 가져온다. 사람이 다른 앱을 쓰는 중이면 아무것도 하지 않는다. 그 탭의 창이 아니면 거절한다.
+pub(super) fn raise<R: Runtime>(
+    app: &AppHandle<R>,
+    owner: &str,
+    label: &str,
+) -> Result<(), String> {
+    match owner_of(app, label) {
+        Some(of) if of == owner => {}
+        _ => return Err(format!("`{label}` is not a window of this tab")),
+    }
+    if super::focused_window(app).is_none() {
+        return Ok(());
+    }
+    super::raise(app, label).map_err(|e| e.to_string())
 }
 
 /// 페이지가 닫은 창을 없앤다. 그 탭의 창이 아니면 거절한다. 이미 사라진 창이면 할 것이 없다.
@@ -246,4 +295,13 @@ pub async fn tab_window_close<R: Runtime>(
 ) -> Result<(), String> {
     let owner = webview.label().to_owned();
     super::commands::blocking(&webview, move |app| close(app, &owner, &window)).await
+}
+
+#[tauri::command]
+pub async fn tab_window_raise<R: Runtime>(
+    webview: Webview<R>,
+    window: String,
+) -> Result<(), String> {
+    let owner = webview.label().to_owned();
+    super::commands::blocking(&webview, move |app| raise(app, &owner, &window)).await
 }

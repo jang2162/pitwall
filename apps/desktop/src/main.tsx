@@ -1,3 +1,4 @@
+import "./window/install";
 import { RpcClient } from "@pitwall/rpc-client";
 import { invoke } from "@tauri-apps/api/core";
 import { StrictMode } from "react";
@@ -33,14 +34,15 @@ import { tauriNoteInput, watchInput } from "./remote-input";
 import { CrashedTab } from "./tabs/crashed-tab";
 import { installUiLog } from "./ui-log";
 import { detectPlatform, installWebviewGuards } from "./webview-guards";
+import { onEachWindow, pageDocument } from "./window/app-windows";
 import { isCrashedPage, parseWindowKind } from "./window-kind";
 
 /** 모든 페이지가 그리기 전에 하는 것. */
 function preparePage() {
   const platform = detectPlatform(navigator.userAgent);
-  installWebviewGuards(window, platform);
+  onEachWindow((w) => installWebviewGuards(w, platform));
   bootDensity();
-  document.documentElement.dataset.platform = platform.mac ? "mac" : "other";
+  pageDocument.documentElement.dataset.platform = platform.mac ? "mac" : "other";
   if (platform.mac) void followFullScreen();
   installTooltips();
 }
@@ -66,7 +68,7 @@ function startWindow(root: HTMLElement) {
     });
   }
   // 원격 셸의 열기 요청이 고를 「마지막 사람 입력」(remote-input.ts).
-  watchInput(window, tauriNoteInput);
+  watchInput(tauriNoteInput);
   preparePage();
 
   // 렌더 전에 만든다 — 첫 그림부터 저장된 테마의 색으로 그린다. 번들의 기본 테마로 먼저 칠하고 확장 레지스트리의 것으로
@@ -76,7 +78,7 @@ function startWindow(root: HTMLElement) {
     storage: localPreferenceStorage(window),
     native: tauriWindowTheme(),
     theme: parseTheme(defaultTheme),
-    apply: documentThemeApplier(document.documentElement),
+    apply: documentThemeApplier(pageDocument.documentElement),
   });
   void applyRegistryTheme(
     themeStore,
@@ -142,7 +144,7 @@ function startCrashedTab(root: HTMLElement) {
     system: mediaAppearance(window),
     storage: localPreferenceStorage(window),
     theme: parseTheme(defaultTheme),
-    apply: documentThemeApplier(document.documentElement),
+    apply: documentThemeApplier(pageDocument.documentElement),
   });
   createRoot(root).render(
     <StrictMode>
@@ -153,7 +155,7 @@ function startCrashedTab(root: HTMLElement) {
   );
 }
 
-const root = document.getElementById("root");
+const root = pageDocument.getElementById("root");
 if (!root) throw new Error("#root 가 index.html 에 없다");
 if (isCrashedPage(window.location.search)) startCrashedTab(root);
 else startWindow(root);

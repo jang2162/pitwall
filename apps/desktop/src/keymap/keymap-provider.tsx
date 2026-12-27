@@ -42,6 +42,13 @@ import type { KeymapNative } from "./native";
 import { keymapPlatform } from "./platform";
 import { type LastGoodKeymap, type PreviousKeymap, resolveKeymap } from "./resolve";
 import { leaveF6ToTerminal } from "./terminal-f6";
+import {
+  currentDocument,
+  focusedElement,
+  listenEverywhere,
+  pageDocument,
+  windowOf,
+} from "../window/app-windows";
 
 /**
  * 창이 띄운 팝업(`useKeymapPopup`)이 열려 있어도 네이티브 메뉴에서 고르면 도는 액션. 다른 창을 열 뿐 팝업 뒤의 창 내용을 바꾸지
@@ -171,6 +178,10 @@ function useLayoutMap(): LayoutMap | undefined {
   return layout;
 }
 
+/** 사람이 쓰는 창의 문서인가. 사라진 창의 것은 본 창으로 옮겨 온다(window/overlay-window.tsx). */
+const isCurrent = (doc: Document) =>
+  (windowOf(doc)?.document ?? pageDocument) === currentDocument();
+
 const CONTROLS =
   "button, a[href], input:is([type=checkbox], [type=radio]), [role=button], [role=tab], [role=radio], [role=switch]";
 const MODIFIERS: ReadonlySet<string> = new Set(["Meta", "Control", "Alt", "Shift"]);
@@ -258,28 +269,33 @@ export function KeymapProvider({
   }, []);
   const sourcesRef = useRef(sources);
   sourcesRef.current = sources;
-  const openSearch = useCallback(
-    (mode: SearchMode) => setSearch(availableMode(mode, sourcesRef.current)),
+  const openSearch = useCallback((mode: SearchMode) => {
+    if (!searchOpenRef.current) searchDocument.current = currentDocument();
+    setSearch(availableMode(mode, sourcesRef.current));
+  }, []);
+  // Search Everywhere 말고 창이 띄운 팝업의 수(`useKeymapPopup`). 렌더가 아니라 키 처리에서만 읽으므로 ref 다.
+  // 팝업은 그것이 뜬 창의 키만 쉬게 한다 — 에디터 탭의 새 창에 뜬 대화상자가 본 창의 단축키를 죽이지 않게.
+  const otherPopups = useRef(new Set<{ doc: Document }>());
+  const hasOtherPopup = useCallback(
+    () => [...otherPopups.current].some((p) => isCurrent(p.doc)),
     [],
   );
-  // Search Everywhere 말고 창이 띄운 팝업의 수(`useKeymapPopup`). 렌더가 아니라 키 처리에서만 읽으므로 ref 다.
-  const otherPopups = useRef(0);
   const searchOpenRef = useRef(false);
   searchOpenRef.current = search !== undefined;
-  const isPopupOpen = useCallback(() => searchOpenRef.current || otherPopups.current > 0, []);
+  const searchDocument = useRef(pageDocument);
+  const isPopupOpen = useCallback(
+    () => (searchOpenRef.current && isCurrent(searchDocument.current)) || hasOtherPopup(),
+    [hasOtherPopup],
+  );
   // 창이 띄운 팝업이 열려 있으면 팝업 액션만, 아니면 팝업 아닌 액션만 돈다. 키 · 메뉴 · 액션 찾기 목록이 같은 기준을 쓴다.
   const windowGate = useCallback(
-    (action: string) => otherPopups.current > 0 === registry.isPopup(action),
-    [registry],
+    (action: string) => hasOtherPopup() === registry.isPopup(action),
+    [registry, hasOtherPopup],
   );
   const enterPopup = useCallback(() => {
-    otherPopups.current++;
-    let left = false;
-    return () => {
-      if (left) return;
-      left = true;
-      otherPopups.current--;
-    };
+    const popup = { doc: currentDocument() };
+    otherPopups.current.add(popup);
+    return () => void otherPopups.current.delete(popup);
   }, []);
 
   const nativeRef = useRef(native);
@@ -308,8 +324,7 @@ export function KeymapProvider({
         // 팝업이 열려 있는 동안 단축키는 팝업이 받는다 — 뒤의 창에서 액션이 돌지 않게. 팝업 액션은 팝업이 열려 있을 때만 돈다.
         isEnabled: (action) =>
           isPopupOpen() === registry.isPopup(action) && registry.isEnabled(action),
-        context: () =>
-          contextLayers(document.activeElement, { popupOpen: isPopupOpen(), platform }),
+        context: () => contextLayers(focusedElement(), { popupOpen: isPopupOpen(), platform }),
         admits: terminalAdmits,
       }),
   );
@@ -339,16 +354,13 @@ export function KeymapProvider({
     };
     // 창이 포커스를 잃으면 수정 키의 뗌이 오지 않을 수 있다 — 더블 탭 · 연속 키의 기다림을 버린다(엔진 `reset`).
     const onBlur = () => engine.reset();
-    window.addEventListener("keydown", onEarlyDown, true);
-    window.addEventListener("keydown", onDown);
-    window.addEventListener("keyup", onUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onEarlyDown, true);
-      window.removeEventListener("keydown", onDown);
-      window.removeEventListener("keyup", onUp);
-      window.removeEventListener("blur", onBlur);
-    };
+    const offs = [
+      listenEverywhere("keydown", onEarlyDown, true),
+      listenEverywhere("keydown", onDown),
+      listenEverywhere("keyup", onUp),
+      listenEverywhere("blur", onBlur),
+    ];
+    return () => offs.forEach((off) => off());
   }, [engine]);
 
   // 메뉴 accelerator 는 병합 결과에서 만든다(packages/keymap keymap-file.ts 머리 주석). 가려진 키는 빼고 보낸다

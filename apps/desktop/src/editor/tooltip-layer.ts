@@ -35,6 +35,9 @@ import type { Extension } from "@codemirror/state";
 import { EditorView, tooltips, ViewPlugin } from "@codemirror/view";
 import { createContext, useContext } from "react";
 
+import { onSettle } from "../window/settle";
+import { pageDocument } from "../window/app-windows";
+
 export const TOOLTIP_LAYER_ID = "pw-editor-tooltips";
 /** 패널 안의 겹침(`z-10` · `z-20`, dockview 탭 5 · 10, 플로팅 그룹 `999 + 2i`) 위, `OVERLAY_Z` 아래. */
 export const TOOLTIP_LAYER_Z = 2000;
@@ -53,7 +56,7 @@ const hidden = new WeakSet<EditorView>();
 const views = new WeakMap<Element, EditorView>();
 
 /** 문서의 툴팁 층. 없으면 `#root` 바로 뒤(없으면 body 끝)에 만든다 — 포털보다 앞에 있어야 모달이 그 위에 그려진다. */
-export function tooltipLayer(doc: Document = document): HTMLElement {
+export function tooltipLayer(doc: Document = pageDocument): HTMLElement {
   const found = doc.getElementById(TOOLTIP_LAYER_ID);
   if (found) return found;
   const layer = doc.createElement("div");
@@ -88,10 +91,18 @@ export function editorTooltips(): Extension {
       views.set(host, view);
       host.hidden = hidden.has(view);
       carry(view, host);
+      // 편집기가 다른 창으로 옮겨졌다: 스타일과 창에서 듣는 것(스크롤 · 고른 글)을 그 문서의 것으로 바꾸고 툴팁도 따라간다.
+      const settled = onSettle(() => {
+        const doc = view.dom.ownerDocument;
+        if (!doc.defaultView || view.root === doc) return;
+        view.setRoot(doc);
+        tooltipLayer(doc).append(host);
+      });
       return {
         // 에디터가 DOM 에 붙거나 옮겨진 뒤의 첫 갱신에서 문맥을 다시 본다(툴팁은 갱신으로만 열린다).
         update: () => carry(view, host),
         destroy: () => {
+          settled();
           if (hosts.get(view) === host) hosts.delete(view);
           host.remove();
         },

@@ -54,6 +54,7 @@ import { terminalTheme } from "./terminal-theme";
 import { Button } from "../ui/button";
 import { selectsTab } from "../ui/tab-head";
 import { Tooltip } from "../ui/tooltip";
+import { pageWindow } from "../window/app-windows";
 
 /** 기본 이름이거나 사용자가 바꾼 이름. 다른 머신의 셸은 `remoteName`(있으면)으로 — 「로컬」 이라 부르지 않는다. */
 export function tabTitle(
@@ -310,7 +311,7 @@ function TerminalPanel({
         const instance = tabs.active();
         if (!view || !instance) return;
         // 숨은 툴 윈도우(접힌 dock · 다른 탭)는 사각형이 비어 맞지 않는다.
-        if (!dropHits(view.getBoundingClientRect(), payload.position, window.devicePixelRatio))
+        if (!dropHits(view.getBoundingClientRect(), payload.position, pageWindow.devicePixelRatio))
           return;
         const { state } = instance;
         const text = dropText(

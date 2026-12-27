@@ -22,6 +22,7 @@
 //   같은 글을 이름과 설명으로 두 번 읽지 않게.
 
 import { autoUpdate, computePosition, flip, offset, type Placement, shift } from "@floating-ui/dom";
+import { onEachWindow, pageDocument } from "../window/app-windows";
 
 /** 마우스를 올린 뒤 뜨기까지(10-ui §5.1 「호버 0.5s」). */
 export const TOOLTIP_DELAY_MS = 500;
@@ -98,7 +99,7 @@ function nameOf(el: Element): string {
     return words(
       by
         .split(/\s+/)
-        .map((id) => document.getElementById(id)?.textContent)
+        .map((id) => el.ownerDocument.getElementById(id)?.textContent)
         .join(" "),
     );
   return (
@@ -141,7 +142,7 @@ class Shown {
     shortcut.setAttribute("data-pw-tooltip-shortcut", "");
     shortcut.className = "flex-none text-ui-muted-foreground";
     this.fill();
-    document.body.append(body);
+    anchor.ownerDocument.body.append(body);
     this.stops.push(
       autoUpdate(this.box, body, () => void this.place(), { ancestorScroll: false }),
       // 떠 있는 동안 글이 바뀐다(켜고 끄는 단추의 이름, http/http-runner.ts 가 푼 URL).
@@ -153,7 +154,7 @@ class Shown {
         }
       }),
       // 에디터 거터의 단추는 줄이 바뀔 때마다 새로 만들어진다 — 떨어져 나간 요소의 툴팁을 남기지 않는다.
-      watch(document, { childList: true, subtree: true }, () => {
+      watch(anchor.ownerDocument, { childList: true, subtree: true }, () => {
         if (!anchor.isConnected) this.gone();
       }),
     );
@@ -189,7 +190,8 @@ class Shown {
     const line = Number.parseFloat(getComputedStyle(label).lineHeight) || 18;
     const chrome = body.offsetHeight - label.offsetHeight;
     const { top, bottom } = box.getBoundingClientRect();
-    const room = Math.max(top, window.innerHeight - bottom) - 2 * GAP - chrome;
+    const room =
+      Math.max(top, box.ownerDocument.defaultView!.innerHeight - bottom) - 2 * GAP - chrome;
     return Math.min(MAX_LINES, Math.max(1, Math.floor(room / line)));
   }
 
@@ -237,7 +239,7 @@ export function tooltipAt(box: DOMRectReadOnly, text: string): () => void {
     // 주소와 경로에는 빈칸이 없다 — 아무 데서나 꺾는다.
     body.className = `${BODY_CLASS} break-all whitespace-pre-line`;
     body.textContent = text;
-    document.body.append(body);
+    pageDocument.body.append(body);
     void computePosition({ getBoundingClientRect: () => box }, body, {
       strategy: "fixed",
       placement: "bottom-start",
@@ -340,10 +342,15 @@ export function installTooltips(): () => void {
     },
   };
   const all = Object.entries(listeners) as [string, EventListener][];
-  for (const [type, listener] of all) window.addEventListener(type, listener, { capture: true });
+  const stop = onEachWindow((w) => {
+    for (const [type, listener] of all) w.addEventListener(type, listener, { capture: true });
+    return () => {
+      for (const [type, listener] of all) w.removeEventListener(type, listener, { capture: true });
+      if (shown?.anchor.ownerDocument === w.document) hide();
+    };
+  });
   return () => {
-    for (const [type, listener] of all)
-      window.removeEventListener(type, listener, { capture: true });
+    stop();
     hide();
   };
 }

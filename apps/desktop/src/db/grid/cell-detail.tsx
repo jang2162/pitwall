@@ -54,7 +54,7 @@ function Shown({ text }: { text: string }) {
  * 블록(`div` · `pre`)이 바뀌는 자리에 줄바꿈을 넣는다(JSON 트리의 한 줄이 블록 하나).
  */
 function copyOriginal(e: ClipboardEvent<HTMLElement>) {
-  const selection = document.getSelection();
+  const selection = e.currentTarget.ownerDocument.getSelection();
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) return;
   const scope = e.currentTarget;
   const parts: string[] = [];

@@ -43,6 +43,7 @@ import type { LspDocument, LspServices } from "./lsp-sessions";
 import { closePopup, currentPopup, openPopup, type PopupSpec } from "./popup";
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
+import { listenEverywhere } from "../window/app-windows";
 
 /** 호버가 팝업을 띄우기까지(10-ui 「공통」). */
 export const HOVER_DELAY_MS = 500;
@@ -616,6 +617,7 @@ class Hovering implements PluginValue {
   private readonly onMove = (e: MouseEvent) => this.move(e);
   private readonly onLeave = (e: MouseEvent) => this.leave(e);
   private readonly onKey = (e: KeyboardEvent) => this.key(e);
+  private readonly keys: (() => void)[];
 
   constructor(
     private readonly view: EditorView,
@@ -623,8 +625,7 @@ class Hovering implements PluginValue {
   ) {
     view.contentDOM.addEventListener("mousemove", this.onMove);
     view.dom.addEventListener("mouseleave", this.onLeave);
-    window.addEventListener("keydown", this.onKey);
-    window.addEventListener("keyup", this.onKey);
+    this.keys = [listenEverywhere("keydown", this.onKey), listenEverywhere("keyup", this.onKey)];
     this.watchHost();
   }
 
@@ -727,8 +728,7 @@ class Hovering implements PluginValue {
     this.view.contentDOM.removeEventListener("mousemove", this.onMove);
     this.view.dom.removeEventListener("mouseleave", this.onLeave);
     this.host?.removeEventListener("mouseleave", this.onLeave);
-    window.removeEventListener("keydown", this.onKey);
-    window.removeEventListener("keyup", this.onKey);
+    for (const off of this.keys) off();
   }
 }
 

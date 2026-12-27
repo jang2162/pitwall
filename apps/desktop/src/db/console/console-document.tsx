@@ -54,6 +54,7 @@ import { consoleWindow, registerConsole, rememberConnection } from "./console-wi
 import { type PlanNode, planTree } from "./plan-tree";
 import { statementsToRun } from "./run-scope";
 import { type DbConsoleStrings, useDbConsoleStrings } from "./strings";
+import { pageWindow } from "../../window/app-windows";
 
 /** 편집을 모아 쓰는 시간. */
 export const SAVE_DELAY_MS = 300;
@@ -177,9 +178,9 @@ function useConsoleFile(
   // 창이 내려갈 때(새로고침 · 닫기) 기다리던 쓰기를 마저 보낸다.
   useEffect(() => {
     const out = () => void flush(undefined, false);
-    window.addEventListener("pagehide", out);
+    pageWindow.addEventListener("pagehide", out);
     return () => {
-      window.removeEventListener("pagehide", out);
+      pageWindow.removeEventListener("pagehide", out);
       out();
     };
   }, [flush]);

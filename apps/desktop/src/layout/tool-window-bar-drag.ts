@@ -12,6 +12,7 @@ import type { DockviewApi } from "dockview-react";
 import { createStore } from "zustand";
 
 import { type Dock, moveToolWindow } from "./project-layout";
+import { pageDocument } from "../window/app-windows";
 
 export interface BarDrag {
   id: string;
@@ -65,7 +66,7 @@ export function startBarDrag(
     api,
     id,
     from,
-    doc = document,
+    doc = pageDocument,
     target,
   }: {
     api: DockviewApi;

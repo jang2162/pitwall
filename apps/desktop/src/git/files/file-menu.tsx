@@ -94,7 +94,8 @@ const windowCommands = create<{ current: Commands | undefined }>(() => ({ curren
 /** 포커스를 마지막으로 받은 파일 목록. 단축키가 쓴다. */
 let focused: { element: Element; request(): FileRequest; selectAll?(): void } | undefined;
 
-const focusedList = () => (focused?.element.contains(document.activeElement) ? focused : undefined);
+const focusedList = () =>
+  focused?.element.contains(focused.element.ownerDocument.activeElement) ? focused : undefined;
 
 /**
  * 파일 목록의 메뉴와 단축키. `request` 는 부른 때 고른 파일을 돌려준다. `listProps` 는 포커스를 받는 목록 요소에 편다.

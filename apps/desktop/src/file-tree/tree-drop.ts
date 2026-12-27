@@ -9,6 +9,7 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import type { DropImported } from "./file-ops";
 import { parentOf, type TreeEntry } from "./tree-model";
+import { pageDocument } from "../window/app-windows";
 
 /** 데스크톱이 드롭을 기록했다(drop_import.rs `DROP_EVENT` · `DropRecorded`). */
 export const FILE_DROP_EVENT = "pitwall://file-drop";
@@ -72,7 +73,7 @@ export function dropFolderAt(
     point.y > rect.bottom
   )
     return undefined;
-  const row = document.elementFromPoint(point.x, point.y)?.closest("[role=treeitem]");
+  const row = pageDocument.elementFromPoint(point.x, point.y)?.closest("[role=treeitem]");
   const path = row && tree.contains(row) ? row.getAttribute("data-path") : null;
   const entry = path === null ? undefined : entryAt(path);
   return entry ? folderOf(entry, root) : root;
