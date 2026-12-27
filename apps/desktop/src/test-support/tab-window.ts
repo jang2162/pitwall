@@ -19,6 +19,10 @@ export function fakeTabWindows() {
     if (mode === "refuse") return null;
     const made = real("about:blank", target, features)!;
     windows.push(made);
+    // 닫힌 창의 문서도 쥔 쪽에는 그대로 남는다. happy-dom 의 `close` 는 요소까지 허문다.
+    let shut = false;
+    Object.defineProperty(made, "closed", { get: () => shut });
+    made.close = () => void (shut = true);
     if (mode === "hang") {
       const listen = made.addEventListener.bind(made);
       made.addEventListener = (type: string, ...rest: [never]) => {
@@ -37,7 +41,7 @@ export function fakeTabWindows() {
     raise: async (label) => void raised.push(label),
   };
   return {
-    /** 사람이 `at` 번째 창의 닫기 단추를 누른다. happy-dom 의 `close` 는 `beforeunload` 없이 문서를 허문다. */
+    /** 사람이 `at` 번째 창의 닫기 단추를 누른다. */
     closeByPerson(at: number) {
       const window = windows[at]!;
       window.dispatchEvent(new Event("beforeunload"));

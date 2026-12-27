@@ -132,6 +132,14 @@ function ProjectNameButton({
   return <NamedProjectButton name={name} setWindowTitle={setWindowTitle} />;
 }
 
+/** 이 프로젝트 탭의 이름(묶음이면 묶음 이름). 읽기 전에는 없다. */
+export function useProjectName(): string | undefined {
+  const windowId = projectIdFromQuery(window.location.search);
+  const { bundleWindow, bundle } = useWindowProject(windowId);
+  const project = useRpcQuery("project.get", { id: windowId ?? "" }, { enabled: !bundleWindow });
+  return bundle?.name ?? (bundleWindow ? undefined : project.data?.name);
+}
+
 /**
  * 프로젝트 이름(묶음 창이면 묶음 이름) ▾ — 누르면 프로젝트 스위처. 이름은 OS 창 제목과 같다(src-tauri/src/windows.rs
  * `open_project_as`) — 이름이 바뀌면(`bundle.update` · `project.update` — `project.changed` 로 다시 읽는다) OS 제목도 따라 바꾼다

@@ -1,4 +1,4 @@
-// 에디터 탭 액션. 모두 「활성 탭」(editor-workspace.ts)에 한다. 기본 키는 extensions/keymap-default/keymaps/default.toml
+// 에디터 탭 액션. 모두 사람이 쓰는 창의 활성 탭(editor-workspace.ts `tabHere`)에 한다. 기본 키는 extensions/keymap-default/keymaps/default.toml
 // (10-ui 「기본 단축키 (IntelliJ 기준)」 의 「툴 윈도우 · 창」 · 「검색 · 이동」). 탭 우클릭 메뉴(editor-tab.tsx)도 이 액션을 부른다.
 // 「Finder 에서 보기」(`editor.reveal`)와 「외부 도구로 열기」 는 외부 도구 실행을 가진 project-window.tsx 의 ProjectOpenWith 가 등록한다.
 //
@@ -50,19 +50,19 @@ export function editorActions(deps: {
 }): Action[] {
   const { workspace } = deps;
   const T = deps.strings.actions;
-  const hasTab = () => workspace.activeTab() !== undefined;
+  const hasTab = () => workspace.tabHere() !== undefined;
   // 파일 문서 탭(git · DB 문서 탭이 아님) — 경로 복사 · 저장 · 뷰어 바꾸기는 파일에만 뜻이 있다.
   const hasFileTab = () => {
-    const panel = workspace.activeTab();
+    const panel = workspace.tabHere();
     return panel !== undefined && isFileTab(panel);
   };
   const withTab =
-    (run: (panel: NonNullable<ReturnType<EditorWorkspace["activeTab"]>>) => unknown) => () => {
-      const panel = workspace.activeTab();
+    (run: (panel: NonNullable<ReturnType<EditorWorkspace["tabHere"]>>) => unknown) => () => {
+      const panel = workspace.tabHere();
       if (panel) void run(panel);
     };
   const { tabWindows } = deps;
-  const inOwnWindow = () => isTabWindowGroup(workspace.activeTab()?.group);
+  const inOwnWindow = () => isTabWindowGroup(workspace.tabHere()?.group);
   const moves: Action[] = tabWindows
     ? [
         {
@@ -71,7 +71,7 @@ export function editorActions(deps: {
           keywords: ["Move to New Window", "Detach", "Pop Out", "Open in New Window"],
           // 제 창에 혼자 있는 탭은 옮길 것이 없다.
           enabled: () => {
-            const group = workspace.activeTab()?.group;
+            const group = workspace.tabHere()?.group;
             return group !== undefined && !(isTabWindowGroup(group) && tabWindows.isAlone(group));
           },
           run: withTab(async (panel) => {
@@ -98,7 +98,7 @@ export function editorActions(deps: {
       label: deps.inProjectTab ? T.closeTabOrProject : T.closeTabOrWindow,
       keywords: ["Close", "Close Editor", "Close Window"],
       run: async () => {
-        const panel = workspace.activeTab();
+        const panel = workspace.tabHere();
         if (panel) await workspace.closeTabs([panel]);
         else await deps.closeWindow();
       },
@@ -122,7 +122,7 @@ export function editorActions(deps: {
       label: T.save,
       keywords: ["Save", "Save File"],
       enabled: () => {
-        const panel = workspace.activeTab();
+        const panel = workspace.tabHere();
         return panel !== undefined && (isFileTab(panel) || workspace.hasUnsavedEdits(panel));
       },
       run: withTab((panel) => void workspace.save(panel)),
@@ -188,7 +188,7 @@ export function editorActions(deps: {
       label: T.openAsDefault,
       keywords: ["Open with Default Viewer"],
       enabled: () => {
-        const panel = workspace.activeTab();
+        const panel = workspace.tabHere();
         return panel !== undefined && tabParams(panel).viewer !== undefined;
       },
       run: withTab((panel) => setTabViewer(panel.api, tabParams(panel), undefined)),
@@ -198,7 +198,7 @@ export function editorActions(deps: {
       label: T.gotoOffset,
       keywords: ["Go to Offset", "Hex"],
       enabled: () => {
-        const panel = workspace.activeTab();
+        const panel = workspace.tabHere();
         return panel !== undefined && hexControls.has(panel.id);
       },
       run: withTab((panel) => hexControls.get(panel.id)?.gotoOffset()),

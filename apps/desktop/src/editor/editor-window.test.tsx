@@ -924,6 +924,70 @@ it("keeps the view, the unsaved text and its undo in a separate window and back"
   expect(view!.state.doc.line(1).text).toBe("line 1 — some text");
 });
 
+it("gives a separate window its own title and status bar", async () => {
+  const other = "/work/demo/tests/main.rs";
+  host.files.set(other, lines(20));
+  await mount();
+  await openRequest(LIB, 2);
+  await openRequest(MAIN, 3);
+  const windows = await popOut("main.rs");
+  const own = windows.windows[0]!;
+  const items = (doc: Document) =>
+    Object.fromEntries(
+      [...doc.querySelectorAll<HTMLElement>("footer [data-status-item]")]
+        .filter((el) => el.textContent !== "")
+        .map((el) => [el.dataset.statusItem!, el.textContent!]),
+    );
+  const [here, there] = [() => items(document), () => items(own.document)];
+  expect(there().cursor).toMatch(/^3:/);
+  expect(here().cursor).toMatch(/^2:/);
+  expect([here().language, there().language]).toEqual(["Rust", "Rust"]);
+  // 작업 · 연결 · 언어 서버의 상태는 프로젝트 창에만 있다.
+  const allowed = ["branch", "cursor", "lineEnding", "encoding", "language"];
+  expect(Object.keys(there()).filter((id) => !allowed.includes(id))).toEqual([]);
+
+  // 제목: 저장하지 않은 표시, 이름이 같은 파일이 또 있으면 부모 폴더.
+  const project = own.document.title.replace("main.rs — ", "");
+  expect(own.document.title).toBe(`main.rs — ${project}`);
+  const view = EditorView.findFromDOM(own.document.querySelector<HTMLElement>(".cm-editor")!)!;
+  await typeInto(view, 0, "x");
+  await settle();
+  expect(own.document.title).toBe(`● main.rs — ${project}`);
+  await openRequest(other, 7);
+  await settle();
+  expect(own.document.title).toBe(`● main.rs — src — ${project}`);
+  expect(here().cursor).toMatch(/^7:/);
+  expect(there().cursor).toMatch(/^1:2/);
+
+  // 한 창에 편집기가 여럿이면 마지막에 쓴 것이다.
+  const tab = (path: string) => dock!.panels.find((p) => tabParams(p).path === path)!;
+  await act(async () => {
+    tab(other).api.moveTo({ group: tab(MAIN).group, position: "right" });
+    tab(other).api.setActive();
+  });
+  await settle();
+  expect(there().cursor).toMatch(/^7:/);
+  await act(async () => tab(MAIN).api.setActive());
+  await settle();
+  expect(there().cursor).toMatch(/^1:2/);
+  expect(here().cursor).toMatch(/^2:/);
+});
+
+it("empties the status bar of a separate window for a tab that is not a file", async () => {
+  await mount();
+  await openRequest(LIB, 2);
+  const spec: DbDocumentSpec = { kind: "flow", tabId: "tab-flow-1", flowId: "reissue" };
+  await act(async () => void openTab(dock!, { path: dbDocumentKey(spec), db: spec, title: "x" }));
+  await settle();
+  const own = (await popOut("x")).windows[0]!;
+  await settle();
+  expect(own.document.title).toMatch(/^x — /);
+  expect(own.document.querySelector("footer")).not.toBeNull();
+  for (const id of ["cursor", "line-ending", "encoding", "language"])
+    expect(own.document.querySelector(`[data-testid=status-${id}]`), id).toBeNull();
+  expect(document.querySelector("[data-testid=status-cursor]")!.textContent).toMatch(/^2:/);
+});
+
 it("closes a group whose saved files are all gone", async () => {
   await mount();
   await openRequest(LIB);

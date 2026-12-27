@@ -19,6 +19,7 @@ import {
   type ComponentType,
   createContext,
   type ReactNode,
+  type Ref,
   useContext,
   useEffect,
   useState,
@@ -148,13 +149,41 @@ function Items({ items }: { items: readonly StatusBarItem[] }) {
   ));
 }
 
+const BAR =
+  "flex h-[var(--app-size-status-bar)] items-center gap-3 border-t-(length:--app-window-line-width) border-[var(--app-window-line)] bg-ui-statusbar px-2 text-ui-sm text-ui-statusbar-foreground";
+
+/** 새 창의 상태바에 두는 항목: 파일에 딸린 것과 브랜치. 작업 · 연결 상태는 프로젝트 창에만 있다. */
+const IN_TAB_WINDOW: ReadonlySet<string> = new Set([
+  "branch",
+  "cursor",
+  "lineEnding",
+  "encoding",
+  "language",
+] satisfies (keyof typeof STATUS_SLOTS)[]);
+
+/** 에디터 탭의 새 창의 상태바. 창의 아래에 붙고, 좁으면 브랜치 이름, 커서 자리의 차례로 줄어든다. */
+export function TabWindowStatusBar({ label, ref }: { label: string; ref?: Ref<HTMLElement> }) {
+  const items = useStore(useStatusBarStore(), (s) => s.items).filter((i) =>
+    IN_TAB_WINDOW.has(i.id),
+  );
+  return (
+    <footer
+      ref={ref}
+      aria-label={label}
+      className={`fixed inset-x-0 bottom-0 overflow-hidden whitespace-nowrap [&_[data-status-item=cursor]]:min-w-0 [&_[data-status-item=cursor]>*]:max-w-full [&_[data-status-item=cursor]>*]:truncate ${BAR}`}
+    >
+      <div className="flex min-w-0 flex-1 items-center overflow-hidden *:min-w-0">
+        <Items items={itemsOn(items, "left")} />
+      </div>
+      <Items items={itemsOn(items, "right")} />
+    </footer>
+  );
+}
+
 export function StatusBar({ label }: { label: string }) {
   const items = useStore(useStatusBarStore(), (s) => s.items);
   return (
-    <footer
-      aria-label={label}
-      className="flex h-[var(--app-size-status-bar)] flex-none items-center gap-3 border-t-(length:--app-window-line-width) border-[var(--app-window-line)] bg-ui-statusbar px-2 text-ui-sm text-ui-statusbar-foreground"
-    >
+    <footer aria-label={label} className={`flex-none ${BAR}`}>
       <Items items={itemsOn(items, "left")} />
       <span className="flex-1" />
       <Items items={itemsOn(items, "right")} />

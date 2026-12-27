@@ -48,7 +48,7 @@ You can also keep a file in its own window, for example on a second screen:
 | Add another file to that window | Drag its tab onto the window |
 | Move the file back | Close the window, or right-click the tab and select **Move to Project Window** |
 
-The window belongs to its project tab. It closes with the project tab, and it does not open again the next time you start Pitwall. The files are then in the project window.
+The bar at the bottom shows the branch, the cursor position, and the language of the file in that window. The window belongs to its project tab. It closes with the project tab, and it does not open again the next time you start Pitwall. The files are then in the project window.
 
 ## 4. Open more projects
 

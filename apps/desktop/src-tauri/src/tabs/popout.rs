@@ -15,7 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{
-    AppHandle, Manager, Runtime, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Runtime, Url, Webview, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder,
 };
 
 use super::{Tabs, later, on_main, warn_err};
@@ -187,6 +188,16 @@ pub(super) fn claim<R: Runtime>(app: &AppHandle<R>, owner: &str) -> Option<Strin
     Some(label.clone())
 }
 
+/// 페이지가 창을 열며 청한 상자(화면 좌표). WebKitGTK 는 `window.open` 의 크기 · 자리를 앱에 넘기지 않아 페이지가 따로 알린다. Wayland 는 자리를
+/// 받지 않는다.
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+pub struct Place {
+    left: f64,
+    top: f64,
+    width: f64,
+    height: f64,
+}
+
 /// 그 OS 창이 에디터 탭의 새 창이면 연 탭의 웹뷰 label. 새 창에는 제 스크립트가 없어 메뉴 · 알림은 이 웹뷰가 받는다.
 pub fn owner_of<R: Runtime>(app: &AppHandle<R>, window: &str) -> Option<String> {
     let tabs = app.try_state::<Tabs>()?;
@@ -284,8 +295,22 @@ fn destroy<R: Runtime>(app: &AppHandle<R>, labels: Vec<String>) {
 }
 
 #[tauri::command]
-pub async fn tab_window_claim<R: Runtime>(webview: Webview<R>) -> Option<String> {
-    claim(webview.app_handle(), webview.label())
+pub async fn tab_window_claim<R: Runtime>(
+    webview: Webview<R>,
+    place: Option<Place>,
+) -> Option<String> {
+    let app = webview.app_handle();
+    let label = claim(app, webview.label())?;
+    if cfg!(target_os = "linux")
+        && let Some(place) = place
+        && let Some(window) = app.get_window(&label)
+    {
+        let size = LogicalSize::new(place.width, place.height);
+        warn_err("sizing a tab window", window.set_size(size));
+        let position = LogicalPosition::new(place.left, place.top);
+        warn_err("placing a tab window", window.set_position(position));
+    }
+    Some(label)
 }
 
 #[tauri::command]

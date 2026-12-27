@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { openWindow, playwright, runAction, serve } from "./browser.mjs";
-import { APPROVAL } from "./data.mjs";
+import { APPROVAL, ROOT } from "./data.mjs";
 import { SCENES } from "./scenes.mjs";
 
 const { values, positionals } = parseArgs({
@@ -26,7 +26,30 @@ const expect = (what, actual, wanted) => {
     failures.push(`${what}\n  got  ${JSON.stringify(actual)}\n  want ${JSON.stringify(wanted)}`);
 };
 
-const page = await openWindow(browser, server.url, "project", { dark: values.dark });
+// 가짜 Host 는 어느 파일을 물어도 App.kt 라고 답한다.
+const TAX = `${ROOT}/src/TaxRules.kt`;
+const page = await openWindow(browser, server.url, "project", {
+  dark: values.dark,
+  overrides: [
+    {
+      method: "lang.list",
+      result: { languages: ["Kotlin", "Python"].map((name) => ({ name, popular: true })) },
+    },
+    {
+      method: "fs.stat",
+      when: { path: TAX },
+      result: {
+        path: TAX,
+        kind: "file",
+        target: null,
+        size: 420,
+        mtimeMs: 0,
+        readonly: false,
+        sizeClass: "editable",
+      },
+    },
+  ],
+});
 page.setDefaultTimeout(6000);
 const header = (at, i = 0) => at.locator("[data-editor-tab-header]").nth(i);
 const count = async (at, selector) => at.locator(selector).count();
@@ -53,7 +76,32 @@ try {
     [await count(page, "[data-editor-tab-header]"), await count(win, "[data-editor-tab-header]")],
     [tabs - 1, 1],
   );
-  expect("the title", await win.title(), (await header(win).innerText()).trim().split("\n").at(-1));
+  expect("the title", await win.title(), "App.kt — billing-api");
+  const bar = (at) =>
+    at.evaluate(() =>
+      [...document.querySelectorAll("footer [data-status-item]")]
+        .filter((el) => el.innerText.trim() !== "")
+        .map((el) => el.dataset.statusItem),
+    );
+  const status = (at, id) => at.getByTestId(`status-${id}`).innerText();
+  expect("only what belongs to the file", await bar(win), [
+    "branch",
+    "cursor",
+    "lineEnding",
+    "encoding",
+    "language",
+  ]);
+  expect(
+    "the project window has no file",
+    await count(page, "footer [data-testid=status-cursor]"),
+    0,
+  );
+  const edges = await win.evaluate(() => {
+    const bar = document.querySelector("footer").getBoundingClientRect();
+    const group = document.querySelector(".dv-groupview").getBoundingClientRect();
+    return [bar.bottom === document.documentElement.clientHeight, group.bottom <= bar.top];
+  });
+  expect("the bar is under the editor", edges, [true, true]);
   await shot("plain");
 
   // 친 글이 남고, 키맵이 그 창에서 돈다.
@@ -66,6 +114,79 @@ try {
   expect("find opens here", await count(page, ".cm-panel input"), 0);
   await shot("find");
   await win.keyboard.press("Escape");
+
+  expect("the title tells it is unsaved", await win.title(), "● App.kt — billing-api");
+  expect("the caret moved in this bar", (await status(win, "cursor")).startsWith("3:"), true);
+  // 프로젝트 창에 다른 파일을 연다: 두 상태바가 저마다 제 파일을 보인다.
+  const here = await status(win, "cursor");
+  await page.getByRole("treeitem", { name: /TaxRules/ }).dblclick();
+  await page.locator(".cm-line").nth(4).click();
+  await page.waitForTimeout(200);
+  expect(
+    "each bar tells its own file",
+    [(await status(page, "cursor")).split(":")[0], await status(win, "cursor")],
+    ["5", here],
+  );
+  // 언어를 고르는 창은 누른 창에 뜨고, 그 창의 파일만 바뀐다.
+  const before = await status(page, "language");
+  await win.getByTestId("status-language").click();
+  await win.locator("[data-popup]").waitFor();
+  expect("the languages are here", await count(page, "[data-popup]"), 0);
+  await win.keyboard.type("python");
+  await win.keyboard.press("Enter");
+  await win.locator("[data-popup]").waitFor({ state: "detached" });
+  expect(
+    "the language of this file",
+    [await status(win, "language"), await status(page, "language")],
+    ["Python", before],
+  );
+  await win.getByTestId("status-branch").click();
+  await win.locator("[data-popup]").waitFor();
+  expect("the branches are here", await count(page, "[data-popup]"), 0);
+  await win.keyboard.press("Escape");
+  await win.locator("[data-popup]").waitFor({ state: "detached" });
+  await win.getByTestId("status-cursor").click();
+  await win.locator("[data-testid=goto-line-dialog]").waitFor();
+  await win.keyboard.type("7:1");
+  await win.keyboard.press("Enter");
+  await win.waitForTimeout(300);
+  expect(
+    "goes to the line of this file",
+    [await status(win, "cursor"), (await status(page, "cursor")).split(":")[0]],
+    ["7:1", "5"],
+  );
+  // 크기 둘, 폭 셋에서 겹치거나 넘치지 않는다. 브랜치 이름이 길고 글을 모두 골랐을 때로 본다.
+  await win.keyboard.press("Meta+a");
+  await win.getByTestId("status-branch-name").evaluate((el) => {
+    el.textContent = "feature/a-rather-long-branch-name-for-a-narrow-window";
+  });
+  for (const density of ["default", "compact"]) {
+    await page.evaluate((d) => (document.documentElement.dataset.density = d), density);
+    for (const width of [860, 360, 260]) {
+      await win.setViewportSize({ width, height: 420 });
+      await win.waitForTimeout(250);
+      const problems = await win.evaluate(() => {
+        const bar = document.querySelector("footer");
+        const box = bar.getBoundingClientRect();
+        const items = [...bar.querySelectorAll("[data-status-item]")]
+          .filter((el) => el.offsetWidth > 0)
+          .map((el) => ({ id: el.dataset.statusItem, r: el.getBoundingClientRect() }));
+        const out = [];
+        items.forEach(({ id, r }, i) => {
+          if (r.height > box.height) out.push(`${id} is taller than the bar`);
+          if (r.right > box.right) out.push(`${id} leaves the window`);
+          if (i > 0 && r.left < items[i - 1].r.right) out.push(`${id} covers ${items[i - 1].id}`);
+        });
+        const group = document.querySelector(".dv-groupview").getBoundingClientRect();
+        if (Math.abs(group.bottom - box.top) > 1) out.push(`gap ${group.bottom} ${box.top}`);
+        return out;
+      });
+      expect(`${density} at ${width}`, problems, []);
+      await shot(`status-${density}-${width}`);
+    }
+  }
+  await win.setViewportSize({ width: 860, height: 620 });
+  await page.evaluate(() => (document.documentElement.dataset.density = "default"));
 
   // 우클릭 메뉴와 통합 검색은 그 창에 뜬다.
   await header(win).click({ button: "right" });
@@ -110,14 +231,14 @@ try {
   await win.locator(".cm-line").nth(2).click();
   await runAction(page, "editor.splitRight");
   await win.locator("[data-editor-tab-header]").nth(1).waitFor();
-  expect("split here", await count(page, "[data-editor-tab-header]"), tabs - 1);
+  expect("split here", await count(page, "[data-editor-tab-header]"), tabs);
   await shot("split");
 
   // 창을 닫으면 글과 함께 돌아온다.
   await win.close({ runBeforeUnload: true });
   await page.waitForFunction(
     (n) => document.querySelectorAll("[data-editor-tab-header]").length === n,
-    tabs + 1,
+    tabs + 2,
   );
   expect("came back unsaved", await count(page, "[data-editor-tab-header][data-dirty]"), 2);
   expect("no errors", page.problems, []);

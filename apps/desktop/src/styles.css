@@ -327,8 +327,13 @@ body {
    패널(언어 서버 · 디스크 배너 — 10), dockview 의 탭(5 · 10)과 플로팅 그룹(999 + 2i), 툴팁 층(2000), 탭 전환기 · 탐색 팝업(2100).
    z-index 가 없던 포털은 그것들 아래로 그려져 배너가 대화상자를 가렸다. 포털끼리는 DOM 순서다(나중에 연 것이 위). 인라인
    z-index 를 단 포털이 있어 !important 로 덮는다. 값은 tooltip-layer.ts `PORTAL_Z`. */
-body > :not(#root, #pw-editor-tooltips, .dv-popout-window) {
+body > :not(#root, #pw-editor-tooltips, .dv-popout-window, [data-tab-window-status]) {
   z-index: 2200 !important;
+}
+
+/* 에디터 탭의 새 창은 아래에 상태바를 둔다(layout/tab-window-status.tsx). dockview 가 높이를 100% 로 준다. */
+body:has(> [data-tab-window-status]) > .dv-popout-window {
+  height: calc(100% - var(--app-size-status-bar)) !important;
 }
 
 /* 다른 창에서 끌어온 탭을 받을 그룹(src/layout/tab-windows.ts). 창 안에서 놓을 자리를 칠하는 dockview 의 색과 같다. */

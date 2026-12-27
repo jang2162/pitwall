@@ -231,7 +231,9 @@ import {
   type ProjectState,
 } from "./project-state";
 import { DockView } from "./dock-view";
+import { useProjectName } from "./project-toolbar";
 import { useProjectStrings } from "./strings";
+import { TabWindowStatus } from "./tab-window-status";
 import { TabWindowsProvider, useTabWindows } from "./tab-windows-context";
 import { type BarDrag, barDrag, startBarDrag, takeSuppressedClick } from "./tool-window-bar-drag";
 import { ToolWindowHeader } from "./tool-window-header";
@@ -1322,6 +1324,7 @@ function ProjectWindowBody({
   useEffect(() => (api ? workspace.attach(api) : undefined), [api, workspace]);
   const newWindowFailed = () =>
     notify({ level: "error", title: strings.editor.actions.newWindowFailed });
+  const projectName = useProjectName();
   const tabWindows = useTabWindows(api, (panel, ok = true) =>
     ok ? workspace.focus(panel.id) : newWindowFailed(),
   );
@@ -1670,6 +1673,11 @@ function ProjectWindowBody({
                         {/* 「원격 체크아웃 추가…」(브랜치 팝업 끝 — 18-m7-plan M7-11b ①). 창의 묶음에 더한다. */}
                         <AddCheckoutFeature windowProject={windowProject} />
                         <StatusBar label={strings.status.label} />
+                        <TabWindowStatus
+                          api={api}
+                          label={strings.status.label}
+                          project={projectName}
+                        />
                         {switcher.element}
                         {editorOperations}
                         {unsaved.element}

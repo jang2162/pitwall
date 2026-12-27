@@ -142,7 +142,7 @@ it("puts body portals (dialogs, their overlay, menus) over everything inside the
   // 실기 F-2: CodeMirror 의 위쪽 패널(언어 서버 배너 — `.cm-panels` 의 z-index 10)이 z-index 없는 대화상자 위로 그려졌다. 겹침
   // 자체(그림 순서)는 happy-dom 이 재지 않으므로 styles.css 의 규칙이 포털에 걸리는지와 그 값이 창 안의 겹침 위인지를 본다.
   const rules = source("../styles.css").match(
-    /^body > :not\(#root, #pw-editor-tooltips, \.dv-popout-window\)\s*\{[^}]*\}/gm,
+    /^body > :not\(#root, #pw-editor-tooltips, \.dv-popout-window, \[data-tab-window-status\]\)\s*\{[^}]*\}/gm,
   );
   expect(rules).toHaveLength(1);
   const style = document.createElement("style");

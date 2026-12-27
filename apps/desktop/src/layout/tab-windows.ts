@@ -37,8 +37,8 @@ export interface TabWindowBox {
 }
 
 export interface TabWindowsNative {
-  /** 이 페이지가 방금 연 창의 label. */
-  claim(): Promise<string | null>;
+  /** 이 페이지가 방금 연 창의 label. `place` 는 연 상자다 — Linux 의 웹뷰는 앱에 그것을 알려 주지 않는다. */
+  claim(place: TabWindowBox): Promise<string | null>;
   /** 이 페이지가 닫은 창을 없앤다. */
   close(window: string): Promise<void>;
   /** 이 페이지의 새 창을 앞으로 가져온다. */
@@ -46,7 +46,7 @@ export interface TabWindowsNative {
 }
 
 export const tauriTabWindows: TabWindowsNative = {
-  claim: () => invoke<string | null>("tab_window_claim"),
+  claim: (place) => invoke<string | null>("tab_window_claim", { place }),
   close: (window) => invoke("tab_window_close", { window }),
   raise: (window) => invoke("tab_window_raise", { window }),
 };
@@ -60,6 +60,25 @@ interface TabWindow {
   /** 페이지의 창 목록에서 뺀다. */
   forget?: () => void;
 }
+
+const reserved = new WeakMap<Window, number>();
+
+/**
+ * 새 창의 아래를 `height` 만큼 비운다(상태바). dockview 는 새 창의 도킹 영역을 창의 `innerHeight` 로 잡고 여백을 받지 않는다 — 그 값을 줄여
+ * 보이고 다시 재게 한다(상자의 높이는 styles.css 의 `.dv-popout-window`). 창의 진짜 높이는 `documentElement.clientHeight` 다.
+ */
+export function reserveBottom(own: Window, height: number) {
+  if ((reserved.get(own) ?? 0) === height) return;
+  if (!reserved.has(own))
+    Object.defineProperty(own, "innerHeight", {
+      configurable: true,
+      get: () => heightOf(own) - (reserved.get(own) ?? 0),
+    });
+  reserved.set(own, height);
+  if (!own.closed) own.dispatchEvent(new Event("resize"));
+}
+
+const heightOf = (own: Window) => own.document.documentElement.clientHeight;
 
 /** 다른 창에서 끌어온 탭을 받을 그룹의 표지(styles.css). */
 const DROP_MARK = "data-window-drop";
@@ -125,17 +144,6 @@ export function createTabWindows(
       .catch((e: unknown) => console.warn("[layout] could not raise a tab window", e));
   }
 
-  /** 창마다 앞에 있는 탭의 이름을 제목으로 쓴다. 앱이 문서 제목을 창 제목으로 옮긴다. */
-  function nameWindows() {
-    for (const { document: doc } of windows.values()) {
-      if (!doc) continue;
-      const here = api.groups.filter((g) => g.element.ownerDocument === doc);
-      const group = here.find((g) => g === api.activeGroup) ?? here[0];
-      const title = group?.activePanel?.title;
-      if (title !== undefined && doc.title !== title) doc.title = title;
-    }
-  }
-
   /** 창이 사라졌다고 앱에 알린다. */
   function drop(window: Window) {
     const known = windows.get(window);
@@ -152,7 +160,6 @@ export function createTabWindows(
       document: opened.document,
       forget: addWindow(opened, () => raise(opened)),
     });
-    nameWindows();
     settleWindows();
   });
   const closing = api.onWillClosePopoutWindow(({ window }) => {
@@ -170,7 +177,6 @@ export function createTabWindows(
   // 가려져 있던 탭은 보일 때에야 그 창의 문서에 든다.
   const moved = api.onDidLayoutChange(() => {
     if (windows.size === 0) return;
-    nameWindows();
     settleWindows();
   });
 
@@ -188,7 +194,7 @@ export function createTabWindows(
   /** 창 틀의 두께. 마우스가 지나간 적이 없는 창은 크기의 차이로 짐작한다. */
   const frameOf = (w: Window) => {
     const side = Math.max(0, (w.outerWidth - w.innerWidth) / 2);
-    return frames.get(w) ?? { x: side, y: Math.max(0, w.outerHeight - w.innerHeight - side) };
+    return frames.get(w) ?? { x: side, y: Math.max(0, w.outerHeight - heightOf(w) - side) };
   };
   /** 화면의 그 자리에 있는 이 페이지의 다른 창과, 거기서 탭을 받을 그룹. 받지 않는 자리(툴 윈도우)면 그룹이 없다. */
   function under(from: Document, { x, y }: ScreenPoint) {
@@ -197,7 +203,7 @@ export function createTabWindows(
       if (w.document === from || !isVisible(w)) continue;
       const frame = frameOf(w);
       const at = { x: x - w.screenX - frame.x, y: y - w.screenY - frame.y };
-      if (at.x < 0 || at.y < 0 || at.x >= w.innerWidth || at.y >= w.innerHeight) continue;
+      if (at.x < 0 || at.y < 0 || at.x >= w.innerWidth || at.y >= heightOf(w)) continue;
       const element = w.document.elementFromPoint(at.x, at.y)?.closest(".dv-groupview");
       const group = api.groups.find((g) => g.element === element);
       const takes =
@@ -255,7 +261,7 @@ export function createTabWindows(
           position,
           onDidOpen: (event) => {
             window = event.window;
-            windows.set(window, { label: native.claim(), from });
+            windows.set(window, { label: native.claim(position), from });
           },
         });
         if (!opened || !window) {

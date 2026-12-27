@@ -154,7 +154,8 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
       .filter((p) => isEditorPanel(p) && (isFileTab(p) || isDbTab(p)))
       // 그 체크아웃 머신의 탭만 — 다른 머신의 탭은 활성 체크아웃을 바꿔도 남는다(머리 주석).
       .filter((p) => panelMachine(p) === checkoutOfKey(key).machine);
-    const active = workspace.activeTab();
+    // 어느 창이 앞에 있든 마지막으로 쓴 탭이다.
+    const active = isEditorPanel(api.activePanel) ? api.activePanel : workspace.activeTab();
     // 툴 윈도우와 섞인 가운데 그룹도 에디터 탭이 있으면 에디터 그룹이다.
     const groups = [
       ...new Set(panels.filter((p) => !isTabWindowGroup(p.group)).map((p) => p.group.id)),

@@ -212,14 +212,25 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
 
   const recentOrder = () => recent?.order() ?? [];
 
-  function activeTab(): IDockviewPanel | undefined {
+  /** 그 창(문서)에서 마지막으로 쓴 에디터 탭. 창에 에디터 탭이 없으면 없다. */
+  function tabIn(doc: Document): IDockviewPanel | undefined {
     if (!api) return undefined;
-    if (isEditorPanel(api.activePanel)) return api.activePanel;
-    const recents = recentOrder()
+    const here = (panel: IDockviewPanel | undefined) =>
+      isEditorPanel(panel) && panel.group.element.ownerDocument === doc;
+    if (here(api.activePanel)) return api.activePanel;
+    return recentOrder()
       .map((id) => api?.getPanel(id))
-      .filter(isEditorPanel);
-    // 사람이 쓰는 창의 것이 먼저다.
-    return recents.find((p) => p.group.element.ownerDocument === currentDocument()) ?? recents[0];
+      .find(here);
+  }
+
+  /** 사람이 쓰는 창의 에디터 탭. 그 창에 없으면 다른 창에서 마지막으로 쓴 것이다. */
+  function activeTab(): IDockviewPanel | undefined {
+    const here = tabIn(currentDocument());
+    if (here || !api) return here;
+    if (isEditorPanel(api.activePanel)) return api.activePanel;
+    return recentOrder()
+      .map((id) => api?.getPanel(id))
+      .find(isEditorPanel);
   }
 
   function hold(panel: IDockviewPanel) {
@@ -493,6 +504,9 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
     api: () => api,
     recent: recentOrder,
     activeTab,
+    tabIn,
+    /** 사람이 쓰는 창의 에디터 탭만. 닫기 · 저장처럼 다른 창의 탭에 하면 안 되는 일이 쓴다. */
+    tabHere: () => tabIn(currentDocument()),
 
     /** 탭의 뷰를 등록한다. 기다리던 커서가 있으면 둔다. */
     registerView(panelId: string, view: EditorView): () => void {

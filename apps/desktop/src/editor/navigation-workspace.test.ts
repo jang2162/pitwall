@@ -34,6 +34,7 @@ function fakeDock() {
         panel = {
           id: token,
           params: { path: `/outside/${token}.rs`, git: { kind: "outside" } },
+          group: { element: {} },
           api: {
             component: EDITOR_PANEL,
             setActive: () => (api.activePanel = panel),

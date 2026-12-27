@@ -10,6 +10,7 @@
 import type { GitBranch, GitRefs, OperationInfo } from "@pitwall/rpc-client";
 import { GitBranch as BranchIcon } from "lucide-react";
 
+import { useTabIsElsewhere } from "../editor/window-editor";
 import { useKeymap } from "../keymap/keymap-provider";
 import { useBranch } from "./branch-state";
 import { type BranchStrings, useBranchStrings } from "./branch-strings";
@@ -47,6 +48,9 @@ export function BranchStatus() {
   const T = useBranchStrings();
   const { registry } = useKeymap();
   const { refs, operation } = useBranch();
+  // 새 창의 파일이 다른 체크아웃의 것이면 이 브랜치는 그 파일의 것이 아니다.
+  const elsewhere = useTabIsElsewhere();
+  if (elsewhere) return null;
   if (!refs || refs.workTree === null) return null;
   const open = () => registry.run("git.branches");
   if (refs.unsupported) {
@@ -81,10 +85,12 @@ export function BranchStatus() {
       title={title}
       aria-label={T.status.label([name, track, busy].filter(Boolean).join(" "))}
       onClick={open}
-      className="flex items-center gap-1 rounded-sm px-1 hover:bg-ui-hover"
+      className="flex min-w-0 items-center gap-1 rounded-sm px-1 hover:bg-ui-hover"
     >
-      <BranchIcon size={11} aria-hidden />
-      <span data-testid="status-branch-name">{name}</span>
+      <BranchIcon size={11} aria-hidden className="flex-none" />
+      <span data-testid="status-branch-name" className="truncate">
+        {name}
+      </span>
       {track && <span data-testid="status-branch-track">{track}</span>}
       {busy && (
         <span data-testid="status-branch-operation" className="font-semibold">

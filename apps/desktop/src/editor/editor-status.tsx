@@ -1,5 +1,5 @@
-// 상태바의 에디터 항목(12-m1-plan M1-18, 10-ui 「S4. 프로젝트 창 (메인)」 의 「상태바」): 커서 줄:열 · 선택 길이, 줄바꿈, 인코딩, 언어. 모두 「활성 탭」
-// (editor-workspace.tsx)의 것이고, 활성 탭이 텍스트 뷰어가 아니면 그리지 않는다. 자리는 status-bar.tsx 의 `STATUS_SLOTS`.
+// 상태바의 에디터 항목(12-m1-plan M1-18, 10-ui 「S4. 프로젝트 창 (메인)」 의 「상태바」): 커서 줄:열 · 선택 길이, 줄바꿈, 인코딩, 언어. 모두 상태바가 있는
+// 창의 활성 탭(window-editor.ts)의 것이고, 그 탭이 텍스트 뷰어가 아니면 그리지 않는다. 자리는 status-bar.tsx 의 `STATUS_SLOTS`.
 //
 // - 커서: 누르면 줄로 이동(⌘L 과 같은 대화상자). 선택이 있으면 고른 글자 수와 줄바꿈 수를 덧붙인다(IntelliJ 와 같다). 커서가
 //   여럿이면 줄:열 대신 「N 커서」, 컬럼 선택 모드면 「컬럼」 을 붙인다(M4-14).
@@ -19,44 +19,23 @@ import { useProjectStrings } from "../layout/strings";
 import { useRpcQuery } from "../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
 import { SEARCH_ITEM_CLASS, SearchPopup } from "../ui/search-popup";
-import { tabParams } from "./editor-tabs";
+import { allWindows, onWindows } from "../window/app-windows";
+import { isFileTab, tabParams } from "./editor-tabs";
 import { cursorOf, type EditorWorkspace, useEditorWorkspace } from "./editor-workspace";
 import { isColumnMode } from "./extensions/multi-cursor";
+import { NO_EDITOR, useWindowEditor, type WindowEditor, windowEditors } from "./window-editor";
 import { PLAIN_TEXT, setDocLanguageOverride, useDocLanguage } from "./language";
 
-interface ActiveEditor {
-  /** 활성 탭의 문서 경로. 뷰가 없으면(읽는 중 · 이미지) `undefined`. */
-  path?: string;
-  line: number;
-  column: number;
-  /** 고른 글자 수(모든 선택 범위의 합). */
-  chars: number;
-  /** 고른 범위 안의 줄바꿈 수. */
-  breaks: number;
-  /** 커서(선택 범위) 수(M4-14). 둘 이상이면 줄:열 대신 「N 커서」. */
-  cursors: number;
-  /** 컬럼 선택 모드(M4-14 — extensions/multi-cursor.ts). */
-  columnMode: boolean;
-}
-
-const NONE: ActiveEditor = {
-  line: 1,
-  column: 1,
-  chars: 0,
-  breaks: 0,
-  cursors: 1,
-  columnMode: false,
-};
-
-// 창 하나 = 웹뷰 하나라 모듈 store 가 창 단위다. `useEditorStatusItems` 를 부른 창이 채운다.
-const activeEditor = createStore<ActiveEditor>(() => NONE);
 /** 줄로 이동 대화상자를 여는 함수(창이 `useEditorStatusItems` 로 넘긴다). */
 const gotoLine = createStore<{ open?: () => void }>(() => ({}));
 
-function readActive(workspace: EditorWorkspace): ActiveEditor {
-  const panel = workspace.activeTab();
-  const view = panel && workspace.view(panel.id);
-  if (!panel || !view) return NONE;
+function readEditor(workspace: EditorWorkspace, doc: Document): WindowEditor {
+  const panel = workspace.tabIn(doc);
+  if (!panel) return NO_EDITOR;
+  const params = tabParams(panel);
+  const checkout = isFileTab(panel) ? { checkout: params.worktree ?? null } : {};
+  const view = workspace.view(panel.id);
+  if (!view) return { ...NO_EDITOR, ...checkout };
   const { state } = view;
   let chars = 0;
   let breaks = 0;
@@ -65,7 +44,8 @@ function readActive(workspace: EditorWorkspace): ActiveEditor {
     breaks += state.doc.lineAt(r.to).number - state.doc.lineAt(r.from).number;
   }
   return {
-    path: tabParams(panel).path,
+    path: params.path,
+    ...checkout,
     ...cursorOf(view),
     chars,
     breaks,
@@ -86,7 +66,7 @@ const ITEM_CLASS = "rounded px-1 hover:bg-ui-hover";
 
 function CursorStatus() {
   const T = useProjectStrings().editor.status;
-  const { path, line, column, chars, breaks, cursors, columnMode } = useStore(activeEditor);
+  const { path, line, column, chars, breaks, cursors, columnMode } = useWindowEditor();
   const open = useStore(gotoLine, (s) => s.open);
   if (path === undefined) return null;
   const where = cursors > 1 ? T.cursors(cursors) : T.cursor(line, column);
@@ -111,7 +91,7 @@ function CursorStatus() {
 
 function LineEndingStatus() {
   const T = useProjectStrings().editor.status;
-  const path = useStore(activeEditor, (s) => s.path);
+  const { path } = useWindowEditor();
   const ending = useTextDoc(path)?.judgment.lineEnding;
   if (ending === undefined || ending === "none") return null;
   return (
@@ -123,7 +103,7 @@ function LineEndingStatus() {
 
 function EncodingStatus() {
   const T = useProjectStrings().editor.status;
-  const path = useStore(activeEditor, (s) => s.path);
+  const { path } = useWindowEditor();
   const judgment = useTextDoc(path)?.judgment;
   if (!judgment?.encoding) return null;
   const bom = judgment.bom !== null;
@@ -152,7 +132,7 @@ function LanguagePopup({ path, onClose }: { path: string; onClose(): void }) {
   const choose = (lang: string | null) => {
     setDocLanguageOverride(path, lang);
     onClose();
-    const panel = workspace.activeTab();
+    const panel = workspace.tabHere();
     if (panel) workspace.focus(panel.id);
   };
   const item = (name: string, group: string) => (
@@ -192,7 +172,7 @@ function LanguagePopup({ path, onClose }: { path: string; onClose(): void }) {
 }
 
 function LanguageStatus() {
-  const path = useStore(activeEditor, (s) => s.path);
+  const { path } = useWindowEditor();
   return path === undefined ? null : <LanguageButton path={path} />;
 }
 
@@ -237,7 +217,10 @@ export function useEditorStatusItems(
   }, [openGotoLine]);
   useEffect(() => {
     let live = true;
-    const refresh = () => activeEditor.setState(readActive(workspace), true);
+    const refresh = () =>
+      windowEditors.setState({
+        by: new Map(allWindows().map((w) => [w.document, readEditor(workspace, w.document)])),
+      });
     const later = () =>
       queueMicrotask(() => {
         if (live) refresh();
@@ -246,12 +229,17 @@ export function useEditorStatusItems(
     const offCursor = workspace.onCursor(later);
     const active = api?.onDidActivePanelChange(later);
     const removed = api?.onDidRemovePanel(later);
+    // 탭이 창 사이를 옮겨 다니는 것은 활성 탭이 바뀌지 않아도 온다.
+    const moved = api?.onDidLayoutChange(later);
+    const offWindows = onWindows(later);
     return () => {
       live = false;
       offCursor();
       active?.dispose();
       removed?.dispose();
-      activeEditor.setState(NONE, true);
+      moved?.dispose();
+      offWindows();
+      windowEditors.setState({ by: new Map() });
     };
   }, [workspace, api]);
 }
