@@ -8,6 +8,8 @@
 // - 탭은 에디터의 공개 열기 길(`workspace.open`)로 다시 연다. 열기 전에 파일이 아직 있는지 보고(`exists`), 사라진 파일의 탭은 조용히
 //   건너뛴다 — 열기 실패 알림을 띄우지 않는다. 분할(에디터 그룹 여럿)은 빈 그룹을 먼저 세우고(editor-split.ts) 탭을 제 그룹에 연다.
 //   탭이 하나도 열리지 않은 그룹은 닫는다.
+// - 새 창(tab-windows.ts)에 있던 탭은 본 창의 탭으로 담는다 — 첫 그룹의 탭 뒤에. 다시 켰을 때 창을 멋대로 열지 않는다. 저장본의 꼴은
+//   그대로라 새 창을 모르는 버전도 그 탭을 연다.
 // - DB 문서 탭(src/db/documents/spec.ts)도 묶음에 담는다 — 문서의 꼴(`db`)과 탭 이름을 함께. 다시 열 때는 파일을 보지 않고 탭만
 //   연다(`openTab`) — 연결 · 세션 RPC 는 부르지 않는다(결정 M3-D13, 문서가 [연결] 을 기다린다). git 문서 탭은 담지 않는다.
 // - 탭은 그 탭을 연 워크트리로 다시 연다(`TabState.worktree`) — ⌘E · Search Everywhere 는 활성 워크트리를 바꾸지 않고 다른
@@ -39,6 +41,7 @@ import type { FileTreeModel } from "../file-tree/tree-model";
 import { checkoutOfKey, machineOf } from "../checkout/checkout";
 import { requestedWorktree } from "../open-with/active-worktree";
 import type { ProjectOpen } from "../project-open";
+import { isTabWindowGroup } from "./dock-groups";
 import { buildEditorSplit, readEditorSplit } from "./editor-split";
 import type { ProjectState, TabState, WorktreeKey, WorktreeState } from "./project-state";
 
@@ -144,8 +147,8 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
   }
 
   function snapshot(key: WorktreeKey): Omit<WorktreeState, "usedAt"> {
-    const panels = api.groups
-      .filter((g) => g.api.location.type === "grid")
+    const grid = api.groups.filter((g) => g.api.location.type === "grid");
+    const panels = [...grid, ...api.groups.filter(isTabWindowGroup)]
       .flatMap((g) => g.panels)
       // git 문서 탭은 묶음에 담지 않는다(src/git/documents/spec.ts) — 다시 시작해도 되살리지 않는다.
       .filter((p) => isEditorPanel(p) && (isFileTab(p) || isDbTab(p)))
@@ -153,12 +156,16 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
       .filter((p) => panelMachine(p) === checkoutOfKey(key).machine);
     const active = workspace.activeTab();
     // 툴 윈도우와 섞인 가운데 그룹도 에디터 탭이 있으면 에디터 그룹이다.
-    const groups = [...new Set(panels.map((p) => p.group.id))];
+    const groups = [
+      ...new Set(panels.filter((p) => !isTabWindowGroup(p.group)).map((p) => p.group.id)),
+    ];
     const split = readEditorSplit(api, groups);
     const tabs = panels.map((panel): TabState => ({
       ...tabState(panel, key),
-      ...(split && { group: groups.indexOf(panel.group.id) }),
-      ...(split && panel.group.activePanel === panel && { shown: true }),
+      ...(split && { group: Math.max(0, groups.indexOf(panel.group.id)) }),
+      ...(split &&
+        !isTabWindowGroup(panel.group) &&
+        panel.group.activePanel === panel && { shown: true }),
     }));
     const root = tree.getRoot();
     const treeState =

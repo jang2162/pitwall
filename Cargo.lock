@@ -5346,6 +5346,7 @@ dependencies = [
  "getrandom 0.4.3",
  "libc",
  "objc2",
+ "objc2-web-kit",
  "pw-core",
  "pw-db",
  "pw-db-driver",

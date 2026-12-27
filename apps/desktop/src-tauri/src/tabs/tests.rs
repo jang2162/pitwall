@@ -20,6 +20,8 @@ use super::*;
 use crate::launch::Launch;
 use crate::windows::FileWindows;
 
+mod popout;
+
 thread_local! {
     /// 이 스레드에서 단 창 제목(창 label, 제목).
     static TITLES: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
@@ -33,6 +35,13 @@ pub(super) fn discarded(window: &str) {
 
 pub(super) fn titled(window: &str, title: &str) {
     TITLES.with(|t| t.borrow_mut().push((window.to_owned(), title.to_owned())));
+}
+
+/// 앱이 없앤 에디터 탭의 새 창. mock 은 창을 없애도 매니저에 남긴다.
+static POPOUTS_DESTROYED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+pub(super) fn popout_destroyed(window: &str) {
+    POPOUTS_DESTROYED.lock().unwrap().push(window.to_owned());
 }
 
 fn take_titles() -> Vec<(String, String)> {

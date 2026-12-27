@@ -34,7 +34,7 @@ fn in_my_window<R: Runtime>(webview: &Webview<R>, tab: &str) -> Result<String, S
 }
 
 /// 창 · 웹뷰를 바꾸는 일은 메인 스레드를 기다린다 — 명령의 스레드 풀을 막지 않게 블로킹 스레드에서 한다.
-async fn blocking<R: Runtime, T: Send + 'static>(
+pub(super) async fn blocking<R: Runtime, T: Send + 'static>(
     webview: &Webview<R>,
     f: impl FnOnce(&AppHandle<R>) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {

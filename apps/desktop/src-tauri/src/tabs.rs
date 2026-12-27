@@ -36,6 +36,7 @@ pub mod contract;
 mod drag;
 mod focus;
 mod model;
+pub mod popout;
 mod session;
 
 use contract::{CloseReason, CloseRequested, TabKind, TabList, TabMarks};
@@ -67,6 +68,8 @@ pub struct Tabs {
     render_done: Condvar,
     /// 세션 파일([`session::file_name`]). 없으면(시험) 저장하지 않는다.
     file: Option<PathBuf>,
+    /// 에디터 탭의 새 창들.
+    popouts: Mutex<popout::Popouts>,
     /// 탭 줄 밖으로 나온 끌기.
     drag: Mutex<Option<drag::Drag>>,
     /// 받을 창의 웹뷰가 탭 자리를 알렸다.
@@ -142,6 +145,10 @@ impl Tabs {
 
     fn ops(&self) -> MutexGuard<'_, ()> {
         self.ops.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn popouts(&self) -> MutexGuard<'_, popout::Popouts> {
+        self.popouts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// 그 웹뷰가 자기 창의 보이는 탭인가. 탭이 아닌 웹뷰(설정 · 단일 파일 창)는 창 전체라 늘 참이다.
@@ -349,6 +356,7 @@ fn add_webview<R: Runtime>(
         .auto_resize()
         // 뒤 탭이 보이는 탭의 키보드 포커스를 가져가지 않게.
         .focused(visible)
+        .on_new_window(popout::opener(window.app_handle().clone(), id.to_owned()))
         // 줌 · 스와이프는 windows.rs 의 `build_titled` 와 같다.
         .zoom_hotkeys_enabled(false);
     let builder = match windows::webview_store(window.app_handle()) {
@@ -1379,6 +1387,7 @@ fn lose_webview<R: Runtime>(app: &AppHandle<R>, id: &str) {
     if let Some(ipc) = app.try_state::<ipc::IpcState>() {
         ipc.page_reloaded(id);
     }
+    popout::owner_gone(app, id);
     let label = id.to_owned();
     let closed = on_main(app, move |app| {
         app.get_webview(&label).map_or(Ok(()), |w| w.close())
@@ -1904,8 +1913,9 @@ pub fn quit<R: Runtime>(app: &AppHandle<R>) -> bool {
         None => Vec::new(),
     };
     for window in windows.values() {
-        // 탭 창은 아래에서 차례로 묻는다.
-        if !tab_windows.iter().any(|l| l == window.label())
+        // 탭 창은 아래에서 차례로 묻는다. 에디터 탭의 새 창은 그 탭이 닫힐 때 함께 사라진다 — 먼저 닫으면 끝내기를 그만뒀을 때 돌아오지 않는다.
+        if !popout::is_popout(window.label())
+            && !tab_windows.iter().any(|l| l == window.label())
             && let Err(error) = window.close()
         {
             tracing::error!(window = window.label(), %error, "cannot ask a window to close");
@@ -1968,6 +1978,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         }
         WindowEvent::Destroyed => {
             crate::full_screen::forget(window);
+            popout::window_gone(&tabs, label);
             let gone = {
                 let mut model = tabs.model();
                 model.set_focused(label, false);
@@ -2020,6 +2031,7 @@ pub fn on_process_gone<R: Runtime>(webview: &Webview<R>) {
     if let Some(ipc) = app.try_state::<ipc::IpcState>() {
         ipc.page_reloaded(id);
     }
+    popout::owner_gone(app, id);
     let Some(tabs) = app.try_state::<Tabs>() else {
         return;
     };

@@ -14,7 +14,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-r
 import type { DbDocumentSpec } from "../db/documents/spec";
 import type { GitDocumentSpec } from "../git/documents/spec";
 import type { ViewerKind } from "./viewer-kinds";
-import { isEditorGroup, newEditorGroup } from "../layout/dock-groups";
+import { isEditorGroup, isTabWindowGroup, newEditorGroup } from "../layout/dock-groups";
 import { qualifyOpen } from "../open-with/active-worktree";
 
 /** 에디터 탭의 내용 컴포넌트 이름(project-window.tsx 의 COMPONENTS 키). */
@@ -218,7 +218,13 @@ export function closeOtherTabs(panel: IDockviewPanel) {
 
 /** 같은 파일을 오른쪽 새 그룹에 연다(⌘\). 워크트리 · 뷰어 · 언어는 따라가고 미리보기 · 고정은 따라가지 않는다. 새 탭이 활성이 된다. */
 export function splitRight(api: DockviewApi, panel: IDockviewPanel): IDockviewPanel {
-  return copyTab(api, panel, { referencePanel: panel.id, direction: "right" });
+  if (!isTabWindowGroup(panel.group))
+    return copyTab(api, panel, { referencePanel: panel.id, direction: "right" });
+  // 새 창의 탭 옆에 더하면 dockview(8.5)는 본 창에 만든다 — 같은 그룹에 더한 뒤 그 창 안에서 옮긴다.
+  const { group } = panel;
+  const copy = copyTab(api, panel, { referenceGroup: group.id });
+  copy.api.moveTo({ group, position: "right" });
+  return copy;
 }
 
 /** 같은 파일의 탭을 `position` 에 하나 더 연다. 따라가는 것은 `splitRight` 와 같다. */

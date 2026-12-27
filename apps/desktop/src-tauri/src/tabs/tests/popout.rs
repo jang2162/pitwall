@@ -1,0 +1,238 @@
+//! 에디터 탭의 새 창(tabs/popout.rs). mock 웹뷰는 `window.open` 을 부르지 않으므로 [`popout::opener`] 가 부르는 함수를 바로 부른다.
+
+use std::sync::atomic::AtomicBool;
+
+use super::super::popout::{admits, build, is_page, page_for};
+use super::*;
+
+const PAGE: &str = "tauri://localhost/index.html";
+const WINDOW: &str = "tauri://localhost/tab-window.html";
+
+fn url(text: &str) -> Url {
+    text.parse().unwrap()
+}
+
+/// 앱 페이지가 한 번 뜬 뒤의 것.
+fn fixture() -> Fixture {
+    let f = Fixture::new();
+    let _ = f.tabs().page.set(url(PAGE));
+    f
+}
+
+/// 그 탭의 페이지가 창을 연다. 창의 label 을 돌려준다.
+fn open(f: &Fixture, tab: &str) -> String {
+    let page = page_for(f.handle(), tab, &url(WINDOW)).expect("the tab may open a window");
+    build(f.handle(), tab, page, |b| b)
+        .unwrap()
+        .label()
+        .to_owned()
+}
+
+fn destroyed(window: &str) -> bool {
+    POPOUTS_DESTROYED
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|w| w == window)
+}
+
+/// 창 label 은 시험마다 `popout-1` 부터다. 나란히 도는 시험과 겹치지 않게 번호를 띄운다.
+fn number_from(f: &Fixture, next: u64) {
+    f.tabs().popouts().next = next;
+}
+
+#[test]
+fn only_the_window_page_of_the_app_opens() {
+    let f = fixture();
+    let tab = f.open("alpha");
+    assert!(page_for(f.handle(), &tab, &url(WINDOW)).is_some());
+    for other in [
+        "https://example.com/",
+        "https://example.com/tab-window.html",
+        "about:blank",
+        PAGE,
+        "tauri://localhost/",
+        "tauri://localhost/tab-window.html?window=settings",
+        "tauri://localhost/tab-window.html#x",
+        "tauri://user@localhost/tab-window.html",
+        "tauri://localhost/tab-window.html/",
+        "tauri://localhost/tab-window.html/../index.html",
+        "tauri://other/tab-window.html",
+        "http://tauri.localhost/tab-window.html",
+        "javascript:1",
+        "data:text/html,x",
+        "file:///tab-window.html",
+    ] {
+        assert!(page_for(f.handle(), &tab, &url(other)).is_none(), "{other}");
+    }
+    // Windows 와 개발 서버의 앱 페이지는 다른 곳에 있다.
+    for page in [
+        "http://tauri.localhost/index.html",
+        "http://127.0.0.1:5173/",
+    ] {
+        assert!(!is_page(&url(page), &url(WINDOW)));
+        assert!(is_page(
+            &url(page),
+            &url(page).join("/tab-window.html").unwrap()
+        ));
+    }
+}
+
+#[test]
+fn only_a_live_project_tab_opens_one() {
+    let f = fixture();
+    let tab = f.open("alpha");
+    let new_tab = open_new_tab(f.handle(), &NewTabIn::Host).unwrap();
+    for other in [&new_tab, "settings", "file-1", "popout-1", "project-gone"] {
+        assert!(
+            page_for(f.handle(), other, &url(WINDOW)).is_none(),
+            "{other}"
+        );
+    }
+    f.tabs().model().entry_mut(&tab).unwrap().dead = true;
+    assert!(page_for(f.handle(), &tab, &url(WINDOW)).is_none());
+    f.tabs().model().entry_mut(&tab).unwrap().dead = false;
+    f.tabs().model().quitting = true;
+    assert!(page_for(f.handle(), &tab, &url(WINDOW)).is_none());
+}
+
+/// 새 창은 빈 문서에서 제 페이지로 한 번만 간다.
+#[test]
+fn the_window_goes_nowhere_else() {
+    let (page, shown) = (url(PAGE), AtomicBool::new(false));
+    let goes = |to: &str| admits(&page, &shown, &url(to));
+    assert!(goes("about:blank"));
+    assert!(!goes("https://example.com/"));
+    assert!(!goes(PAGE));
+    assert!(goes(WINDOW));
+    for to in [WINDOW, "about:blank", PAGE, "https://example.com/"] {
+        assert!(!goes(to), "{to}");
+    }
+}
+
+/// 새 창의 label 로는 앱 명령도 플러그인 명령도 부를 수 없다.
+#[test]
+fn the_window_may_call_nothing() {
+    let f = fixture();
+    let tab = f.open("alpha");
+    let window = open(&f, &tab);
+    let webview = f.webview(&window);
+    for (command, _) in crate::app_commands::COMMANDS {
+        let refused = invoke(&webview, command, json!({})).unwrap_err();
+        assert_eq!(refused, crate::app_commands::refusal(command), "{command}");
+    }
+    for (file, capability) in capabilities() {
+        let patterns = capability["webviews"].as_array().unwrap();
+        for pattern in patterns {
+            let pattern = pattern.as_str().unwrap();
+            let matched = pattern
+                .strip_suffix('*')
+                .map_or(pattern == window, |prefix| window.starts_with(prefix));
+            assert!(!matched, "{file}: {pattern}");
+        }
+        assert!(capability.get("windows").is_none(), "{file}");
+    }
+}
+
+/// 새 창의 페이지에서는 어떤 스크립트도 돌지 않는다. 앱의 CSP 는 앱의 스크립트를 허용하므로 페이지가 더 좁힌다.
+#[test]
+fn the_page_runs_no_script() {
+    let page = include_str!("../../../../public/tab-window.html");
+    assert!(page.contains("default-src 'none'; script-src 'none';"));
+    assert_eq!(page.matches("<script").count(), 0);
+}
+
+#[test]
+fn a_page_learns_and_closes_only_its_own_windows() {
+    let f = fixture();
+    number_from(&f, 100);
+    let (a, b) = (f.open("alpha"), f.open("beta"));
+    let first = open(&f, &a);
+    let claim = |tab: &str| f.invoke(tab, "tab_window_claim", json!({})).unwrap();
+    assert_eq!(claim(&b), Value::Null);
+    assert_eq!(claim(&a), json!(first));
+    assert_eq!(claim(&a), Value::Null);
+    let second = open(&f, &a);
+    assert_eq!(claim(&a), json!(second));
+
+    let close =
+        |tab: &str, window: &str| f.invoke(tab, "tab_window_close", json!({ "window": window }));
+    assert!(close(&b, &first).is_err());
+    assert!(!destroyed(&first));
+    close(&a, &first).unwrap();
+    assert!(destroyed(&first) && !destroyed(&second));
+    // 이미 닫힌 창이면 할 것이 없다.
+    close(&a, &first).unwrap();
+}
+
+/// 그릴 페이지가 사라진 창은 남지 않는다. 다른 탭의 창은 그대로다.
+#[test]
+fn a_window_goes_with_the_page_that_draws_it() {
+    let f = fixture();
+    number_from(&f, 200);
+    let (a, b) = (f.open("alpha"), f.open("beta"));
+    let kept = open(&f, &b);
+    let gone = |what: &str, window: &str| f.until(what, || destroyed(window));
+
+    let window = open(&f, &a);
+    ipc::on_page_load(
+        &f.webview(&a),
+        tauri::webview::PageLoadEvent::Started,
+        &url(PAGE),
+    );
+    gone("the reload", &window);
+
+    let window = open(&f, &a);
+    on_process_gone(&f.webview(&a));
+    gone("the crash", &window);
+    f.tabs().model().entry_mut(&a).unwrap().dead = false;
+
+    let window = open(&f, &a);
+    close(&f, &a, &[&a]);
+    gone("closing the tab", &window);
+    assert!(!destroyed(&kept));
+}
+
+/// 새 창은 탭이 다른 창으로 가도 남는다 — 그리는 페이지가 그대로다.
+#[test]
+fn moving_the_tab_keeps_its_windows() {
+    let f = fixture();
+    number_from(&f, 300);
+    let a = f.open("alpha");
+    f.open("beta");
+    let window = open(&f, &a);
+    move_tab(f.handle(), &a, &MoveTo::NewWindow(None)).unwrap();
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!destroyed(&window));
+}
+
+/// 끝내기는 새 창을 먼저 닫지 않는다 — 탭이 거절하면 그대로 남아야 한다.
+#[test]
+fn quitting_leaves_the_windows_to_their_tabs() {
+    let f = fixture();
+    number_from(&f, 400);
+    let a = f.open("alpha");
+    f.guard(&a);
+    let window = open(&f, &a);
+    assert!(quit(f.handle()));
+    let ask = f.next_ask();
+    f.answer(&a, &ask, false);
+    assert!(!destroyed(&window) && !f.tabs().quitting());
+    assert!(quit(f.handle()));
+    let ask = f.next_ask();
+    f.answer(&a, &ask, true);
+    f.until("the tab closed", || destroyed(&window));
+}
+
+/// 닫기 단추로 닫은 창은 묻지 않고 닫힌다. 탭은 그대로다.
+#[test]
+fn the_close_button_of_a_window_closes_only_it() {
+    let f = fixture();
+    let a = f.open("alpha");
+    let window = open(&f, &a);
+    assert!(!on_close_requested(f.handle(), &window));
+    let os_window = f.handle().get_window(&window).unwrap();
+    on_window_event(&os_window, &WindowEvent::Destroyed);
+    assert!(f.tabs().popouts().labels_of(&a).is_empty());
+    assert!(f.tabs().has(&a));
+}

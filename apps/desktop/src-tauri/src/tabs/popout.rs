@@ -1,0 +1,249 @@
+//! 에디터 탭의 새 창(docs/design/20-project-tabs.md 「에디터 탭의 새 창」). 프로젝트 탭의 페이지가 `window.open` 으로 여는 창이고, 그 안의 화면은 그
+//! 페이지가 그린다 — 새 창에는 제 스크립트가 없다. 글 · 되돌리기 기록 · 언어 세션이 페이지에 그대로 있어 옮겨도 잃는 것이 없다.
+//!
+//! - 열리는 주소는 [`PAGE`] 하나다([`is_page`]). 새 창은 다른 곳으로 가지도 또 창을 열지도 못한다.
+//! - 새 창은 아무 명령도 부르지 못한다 — label 이 [`WindowKind`](crate::windows::WindowKind) 의 어느 종류도 아니라 명령 목록과 capabilities 가
+//!   모두 거절한다. macOS 의 웹뷰는 연 페이지의 통신 처리기를 물려받아 그 label 로 부르게 되므로 새것을 준다([`own_ipc`]). Linux
+//!   (WebKitGTK)는 갈라 줄 길이 없어 물려받는다 — 까닭과 그래도 되는 근거는 위 문서에 있다.
+//! - 창의 주인은 연 탭이다. 그 탭의 페이지가 사라지면(닫힘 · 다시 읽음 · 죽음) 창도 없앤다([`owner_gone`]) — 그릴 페이지가 없는 빈 창이다.
+//!   페이지가 스스로 닫은 창은 네이티브 창이 남으므로 페이지가 알린다(`tab_window_close`).
+//! - 창의 닫기 단추는 묻지 않는다. 페이지가 창이 닫힌 것을 보고 탭을 글과 함께 본 창으로 되돌린다.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tauri::webview::{NewWindowFeatures, NewWindowResponse};
+use tauri::{
+    AppHandle, Manager, Runtime, Url, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
+
+use super::{Tabs, later, on_main, warn_err};
+use crate::windows;
+
+const LABEL_PREFIX: &str = "popout-";
+/// 새 창의 페이지(`apps/desktop/public/tab-window.html`). 스크립트를 모두 막는 CSP 를 담는다.
+const PAGE: &str = "/tab-window.html";
+const BLANK: &str = "about:blank";
+
+/// 새 창들: label → 주인.
+#[derive(Default)]
+pub(super) struct Popouts {
+    pub(super) next: u64,
+    open: BTreeMap<String, Popout>,
+}
+
+struct Popout {
+    /// 연 탭의 웹뷰 label.
+    owner: String,
+    /// 페이지가 자기가 연 창임을 알았다([`claim`]).
+    claimed: bool,
+}
+
+impl Popouts {
+    /// 그 탭의 새 창들.
+    pub(super) fn labels_of(&self, owner: &str) -> Vec<String> {
+        self.open
+            .iter()
+            .filter(|(_, p)| p.owner == owner)
+            .map(|(label, _)| label.clone())
+            .collect()
+    }
+}
+
+/// 그 OS 창이 에디터 탭의 새 창인가.
+pub fn is_popout(window: &str) -> bool {
+    window.starts_with(LABEL_PREFIX)
+}
+
+/// `url` 이 `page`(앱 페이지의 주소)와 같은 곳의 새 창 페이지인가. 쿼리 · 조각 · 사용자 정보가 붙은 것도 아니다.
+pub(super) fn is_page(page: &Url, url: &Url) -> bool {
+    let mut expected = page.clone();
+    expected.set_path(PAGE);
+    expected.set_query(None);
+    expected.set_fragment(None);
+    *url == expected
+}
+
+/// 새 창이 가도 되는 곳: 처음의 빈 문서, 그다음 새 창 페이지 한 번. 다시 읽기도 막는다 — 페이지가 그려 둔 화면이 사라진다.
+pub(super) fn admits(page: &Url, shown: &AtomicBool, url: &Url) -> bool {
+    if is_page(page, url) {
+        !shown.swap(true, Ordering::Relaxed)
+    } else {
+        url.as_str() == BLANK && !shown.load(Ordering::Relaxed)
+    }
+}
+
+/// 탭 `owner` 의 페이지가 부른 `window.open` 에 답하는 함수. 메인 스레드에서 불린다.
+pub(super) fn opener<R: Runtime>(
+    app: AppHandle<R>,
+    owner: String,
+) -> impl Fn(Url, NewWindowFeatures) -> NewWindowResponse<R> + Send + 'static {
+    move |url, features| {
+        let Some(page) = page_for(&app, &owner, &url) else {
+            tracing::warn!(tab = owner, "a page asked for a window it may not open");
+            return NewWindowResponse::Deny;
+        };
+        #[cfg(target_os = "macos")]
+        own_ipc(&features);
+        match build(&app, &owner, page, |builder| {
+            builder.window_features(features)
+        }) {
+            Ok(window) => NewWindowResponse::Create { window },
+            Err(error) => {
+                tracing::error!(%error, "cannot open a window for an editor tab");
+                NewWindowResponse::Deny
+            }
+        }
+    }
+}
+
+/// 그 탭이 `url` 로 새 창을 열어도 되면 앱 페이지의 주소. 프로젝트 탭만 연다. 끝내는 중에는 열지 않는다.
+pub(super) fn page_for<R: Runtime>(app: &AppHandle<R>, owner: &str, url: &Url) -> Option<Url> {
+    windows::project_of_label(owner)?;
+    let tabs = app.state::<Tabs>();
+    let page = tabs.page.get().filter(|page| is_page(page, url))?;
+    (tabs.has(owner) && !tabs.is_dead(owner) && !tabs.quitting()).then(|| page.clone())
+}
+
+/// 새 웹뷰가 연 페이지의 통신 처리기를 물려받지 않게 한다. 물려받으면 그 탭의 label 로 명령을 부르고, 닫힐 때 그 탭의 통신도 끊는다.
+#[cfg(target_os = "macos")]
+fn own_ipc(features: &NewWindowFeatures) {
+    use objc2::MainThreadMarker;
+    use objc2_web_kit::WKUserContentController;
+
+    let main = MainThreadMarker::new().expect("WebKit asks on the main thread");
+    // SAFETY: 메인 스레드이고, 이 설정은 아직 웹뷰가 쓰지 않는다.
+    unsafe {
+        features
+            .opener()
+            .target_configuration
+            .setUserContentController(&WKUserContentController::new(main));
+    }
+}
+
+pub(super) fn build<R: Runtime>(
+    app: &AppHandle<R>,
+    owner: &str,
+    page: Url,
+    place: impl FnOnce(
+        WebviewWindowBuilder<'_, R, AppHandle<R>>,
+    ) -> WebviewWindowBuilder<'_, R, AppHandle<R>>,
+) -> tauri::Result<WebviewWindow<R>> {
+    let tabs = app.state::<Tabs>();
+    let label = {
+        let mut popouts = tabs.popouts();
+        popouts.next += 1;
+        let label = format!("{LABEL_PREFIX}{}", popouts.next);
+        let popout = Popout {
+            owner: owner.to_owned(),
+            claimed: false,
+        };
+        popouts.open.insert(label.clone(), popout);
+        label
+    };
+    let shown = Arc::new(AtomicBool::new(false));
+    let blank = WebviewUrl::External(BLANK.parse().expect("a constant url"));
+    let builder = place(WebviewWindowBuilder::new(app, &label, blank))
+        .title(windows::APP_TITLE)
+        .zoom_hotkeys_enabled(false)
+        .on_navigation(move |url| admits(&page, &shown, url))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        // 새 창의 이름은 페이지가 문서 제목으로 쓴다.
+        .on_document_title_changed(|window, title| {
+            warn_err("setting the window title", window.set_title(&title));
+        });
+    let window = builder.build().inspect_err(|_| {
+        tabs.popouts().open.remove(&label);
+    })?;
+    #[cfg(target_os = "macos")]
+    crate::tab_keys::page_first(window.as_ref());
+    Ok(window)
+}
+
+/// `owner` 의 페이지가 방금 연 창의 label. `window.open` 은 창의 label 을 알려 주지 않는다 — 페이지는 창을 하나씩 열고 바로 묻는다.
+pub(super) fn claim<R: Runtime>(app: &AppHandle<R>, owner: &str) -> Option<String> {
+    let tabs = app.state::<Tabs>();
+    let mut popouts = tabs.popouts();
+    let (label, popout) = popouts
+        .open
+        .iter_mut()
+        .find(|(_, p)| p.owner == owner && !p.claimed)?;
+    popout.claimed = true;
+    Some(label.clone())
+}
+
+/// 페이지가 닫은 창을 없앤다. 그 탭의 창이 아니면 거절한다. 이미 사라진 창이면 할 것이 없다.
+pub(super) fn close<R: Runtime>(
+    app: &AppHandle<R>,
+    owner: &str,
+    label: &str,
+) -> Result<(), String> {
+    {
+        let tabs = app.state::<Tabs>();
+        let mut popouts = tabs.popouts();
+        match popouts.open.get(label) {
+            None => return Ok(()),
+            Some(popout) if popout.owner != owner => {
+                return Err(format!("`{label}` is not a window of this tab"));
+            }
+            Some(_) => popouts.open.remove(label),
+        };
+    }
+    destroy(app, vec![label.to_owned()]);
+    Ok(())
+}
+
+/// 탭의 페이지가 사라졌다. 그 페이지가 그리던 창을 없앤다.
+pub fn owner_gone<R: Runtime>(app: &AppHandle<R>, owner: &str) {
+    let Some(tabs) = app.try_state::<Tabs>() else {
+        return;
+    };
+    let gone: Vec<String> = {
+        let mut popouts = tabs.popouts();
+        let labels = popouts.labels_of(owner);
+        for label in &labels {
+            popouts.open.remove(label);
+        }
+        labels
+    };
+    if !gone.is_empty() {
+        later(app, move |app| destroy(app, gone));
+    }
+}
+
+/// OS 창이 사라졌다.
+pub(super) fn window_gone(tabs: &Tabs, label: &str) {
+    tabs.popouts().open.remove(label);
+}
+
+fn destroy<R: Runtime>(app: &AppHandle<R>, labels: Vec<String>) {
+    let destroyed = on_main(app, move |app| {
+        for label in labels {
+            #[cfg(test)]
+            super::tests::popout_destroyed(&label);
+            if let Some(window) = app.get_window(&label) {
+                window.destroy()?;
+            }
+        }
+        Ok(())
+    });
+    warn_err(
+        "closing the window of an editor tab",
+        destroyed.and_then(|r| r),
+    );
+}
+
+#[tauri::command]
+pub async fn tab_window_claim<R: Runtime>(webview: Webview<R>) -> Option<String> {
+    claim(webview.app_handle(), webview.label())
+}
+
+#[tauri::command]
+pub async fn tab_window_close<R: Runtime>(
+    webview: Webview<R>,
+    window: String,
+) -> Result<(), String> {
+    let owner = webview.label().to_owned();
+    super::commands::blocking(&webview, move |app| close(app, &owner, &window)).await
+}

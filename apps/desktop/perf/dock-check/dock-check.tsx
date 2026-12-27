@@ -28,6 +28,7 @@ import { EDITOR_PANEL, EDITOR_TAB_HEADER, openTab, splitRight } from "../../src/
 import { SLOT_COMPONENT } from "../../src/layout/dock-groups";
 import { DockView } from "../../src/layout/dock-view";
 import * as layout from "../../src/layout/project-layout";
+import { createTabWindows } from "../../src/layout/tab-windows";
 import { documentThemeApplier } from "../../src/theme/adapters";
 import { parseTheme } from "../../src/theme/tokens";
 
@@ -68,6 +69,15 @@ function Page() {
       layout.trackDockLayout(api, root.current!),
       layout.guardDockDrops(api),
     ];
+    // 새 창(popout)의 네이티브 쪽은 부른 것만 적는다.
+    const closed: string[] = [];
+    let opened = 0;
+    const tabWindows = createTabWindows(api, {
+      native: { claim: async () => `popout-${++opened}`, close: async (w) => void closed.push(w) },
+      limitMs: 3000,
+    });
+    all.push(tabWindows);
+    Object.assign((window as unknown as { dock: object }).dock, { tabWindows, closed });
     document.title = "done";
     return () => all.forEach((d) => d.dispose());
   }, [api]);

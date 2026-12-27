@@ -240,6 +240,8 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::tabs::commands::tabs_drag_slots,
             crate::tabs::commands::tabs_set_visible,
             crate::tabs::commands::tabs_reload,
+            crate::tabs::popout::tab_window_claim,
+            crate::tabs::popout::tab_window_close,
             crate::tabs::commands::window_bring_forward,
             crate::tabs::commands::window_full_screen,
             crate::tabs::commands::window_set_theme
@@ -280,8 +282,10 @@ fn allow_listed<R: Runtime>(
 
 /// 새로고침하면 프론트엔드는 연결 id 와 채널을 잃는다. 남은 연결은 아무도 닫지 못하므로 새 페이지가 시작될 때 닫는다.
 pub fn on_page_load<R: Runtime>(webview: &Webview<R>, event: PageLoadEvent, url: &Url) {
-    if event == PageLoadEvent::Started {
+    // 에디터 탭의 새 창에는 연결도 탭도 없다.
+    if event == PageLoadEvent::Started && !tabs::popout::is_popout(webview.label()) {
         webview.state::<IpcState>().page_reloaded(webview.label());
+        tabs::popout::owner_gone(webview.app_handle(), webview.label());
         tabs::on_page_started(webview, url);
     }
 }
@@ -298,6 +302,7 @@ pub fn webview_gone_ending<R: Runtime>(app: &AppHandle<R>, label: &str, ending: 
     if let Some(ipc) = app.try_state::<IpcState>() {
         ipc.close_webview(label);
     }
+    tabs::popout::owner_gone(app, label);
     if let Some(files) = app.try_state::<FileWindows>() {
         files.forget(label);
     }

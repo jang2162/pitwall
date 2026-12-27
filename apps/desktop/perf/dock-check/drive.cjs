@@ -506,6 +506,107 @@ const SCENES = {
       await t.keeps(`terminal to ${to}`);
     }
   },
+  "a tab in its own window": async (t) => {
+    const box = { left: 40, top: 60, width: 600, height: 400 };
+    const popout = (title) => {
+      const opened = t.page.waitForEvent("popup");
+      const done = t.page.evaluate(
+        ([title, box]) => {
+          const { api, tabWindows } = window.dock;
+          return tabWindows.open(
+            api.panels.find((p) => p.title === title),
+            box,
+          );
+        },
+        [title, box],
+      );
+      return Promise.all([opened, done]);
+    };
+    const shown = () =>
+      t.call(() =>
+        window.dock.api.groups
+          .filter((g) => g.api.location.type === "popout")
+          .map((g) => g.panels.map((p) => p.title)),
+      );
+    const closed = () => t.call(() => window.dock.closed);
+    const settled = () =>
+      t.page.waitForFunction(() =>
+        window.dock.api.groups.every((g) => g.api.location.type !== "popout"),
+      );
+    await t.call(openTwo);
+    const titles = (await t.look()).editors.flat();
+    const [first, second] = titles;
+    // 그려지고, 누를 수 있고, 뼈대는 그대로다.
+    let [win, ok] = await popout(second);
+    t.expect("opened", ok, true);
+    t.expect(
+      "one window",
+      [(await t.keeps("one out")).editors, await shown()],
+      [[[first]], [[second]]],
+    );
+    const button = win.locator("button");
+    const size = await button.evaluate((b) => b.closest(".dv-groupview").getBoundingClientRect());
+    t.expect(
+      "fills the window",
+      [size.width, size.height],
+      [await win.evaluate(() => innerWidth), await win.evaluate(() => innerHeight)],
+    );
+    // 페이지에서는 스크립트가 돌지 않는다.
+    t.expect(
+      "runs no script",
+      await t.page.evaluate(() => {
+        const popup = window.dock.api.groups
+          .find((g) => g.api.location.type === "popout")
+          .api.location.getWindow();
+        const script = popup.document.createElement("script");
+        script.textContent = "window.ran = true";
+        popup.document.head.append(script);
+        return popup.ran === true;
+      }),
+      false,
+    );
+    // 창이 하나 더 열리고, 가운데는 빈 영역이 된다.
+    const [win2] = await popout(first);
+    t.expect(
+      "both out",
+      [(await t.keeps("both out")).editors, await shown()],
+      [[], [[second], [first]]],
+    );
+    // 닫기 단추(beforeunload 가 온다)와 갑자기 사라지는 것.
+    await win.close({ runBeforeUnload: true });
+    await t.page.waitForFunction(() => window.dock.closed.length === 1);
+    t.expect("the first came back", (await t.keeps("one back")).editors, [[second]]);
+    await win2.close();
+    await settled();
+    t.expect("the second came back", (await t.keeps("both back")).editors, [[second, first]]);
+    t.expect("the app is told", await closed(), ["popout-1", "popout-2"]);
+    // 새 창 안에서 나눈 것도 모두 돌아온다. 마지막 탭을 닫으면 창도 닫힌다.
+    [win, ok] = await popout(second);
+    await t.call((title) => {
+      const { api, splitRight } = window.dock;
+      splitRight(
+        api,
+        api.panels.find((p) => p.title === title),
+      );
+    }, second);
+    t.expect("split in the window", await shown(), [[second], ["a"]]);
+    await win.close({ runBeforeUnload: true });
+    await settled();
+    t.expect("the split came back", (await t.keeps("split back")).editors, [[first, second, "a"]]);
+    [win] = await popout(second);
+    await t.call((title) => {
+      const { api } = window.dock;
+      const panel = api.panels.find((p) => p.title === title && p.api.location.type === "popout");
+      panel.api.close();
+    }, second);
+    await settled();
+    t.expect("closed with its last tab", (await t.keeps("last tab")).editors, [[first, "a"]]);
+    // 다시 읽으면 창은 열리지 않는다.
+    await popout(first);
+    t.expect("reopens the save", await t.reload(), "restored");
+    t.expect("no window comes back", await shown(), []);
+    await t.keeps("reopened");
+  },
 };
 
 (async () => {

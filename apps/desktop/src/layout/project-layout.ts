@@ -982,11 +982,13 @@ export function restoreLayout(api: DockviewApi, storage: LayoutStorage): Restore
 
 export function saveLayout(api: DockviewApi, storage: LayoutStorage) {
   try {
+    // 에디터 탭의 새 창은 담지 않는다 — 담으면 다시 켤 때 dockview 가 창을 연다. 그 탭은 탭 묶음에 있다(worktree-session.ts).
+    const { popoutGroups: _, ...layout } = api.toJSON();
     storage.setItem(
       LAYOUT_STORAGE_KEY,
       JSON.stringify({
         version: LAYOUT_VERSION,
-        layout: api.toJSON(),
+        layout,
         hidden: Object.fromEntries(hiddenOf(api)),
         // 제자리(`home`)가 아닌 것만 둔다.
         docks: Object.fromEntries(

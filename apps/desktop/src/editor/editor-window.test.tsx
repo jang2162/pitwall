@@ -37,6 +37,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { dragTabOnto } from "../test-support/dock-drag";
+import { fakeTabWindows } from "../test-support/tab-window";
 import { expectOnTooltipLayer, showTestTooltip } from "../test-support/editor-tooltips";
 import { act, endTest, it } from "../test-support/ended-test";
 import { type DbDocumentSpec, dbDocumentKey } from "../db/documents/spec";
@@ -848,6 +849,79 @@ it("brings back one file shown in two groups, each at its own cursor", async () 
   );
   await vi.waitFor(() => expect(views()).toHaveLength(2));
   expect(views().map((v) => cursorOf(v).line)).toEqual([5, 30]);
+});
+
+/** 그 탭을 새 창으로(layout/tab-windows.ts). */
+async function popOut(title: string) {
+  const windows = fakeTabWindows();
+  await act(
+    async () =>
+      void (await dock!.addPopoutGroup(panelOf(title), { popoutUrl: "/tab-window.html" })),
+  );
+  await settle();
+  expect(panelOf(title).api.location.type).toBe("popout");
+  return windows;
+}
+
+it("puts the tabs of a separate window into the main window after a restart", async () => {
+  const files = [1, 2, 3].map((n) => `/work/demo/src/f${n}.rs`);
+  for (const f of files) host.files.set(f, lines(50));
+  await mount();
+  for (const f of files) await openRequest(f, 7);
+  await act(async () => void dragTabOnto(panelOf("f2.rs").id, panelOf("f1.rs").group, { x: 255 }));
+  await settle();
+  const windows = await popOut("f3.rs");
+  await act(async () => {
+    togglePinned(panelOf("f3.rs"));
+    panelOf("f3.rs").api.setActive();
+  });
+  await savedWhen((main) => {
+    expect(main?.tabs.map((t) => [t.path, (t as { group?: number }).group])).toEqual([
+      [files[0], 0],
+      [files[1], 1],
+      [files[2], 0],
+    ]);
+    expect(main?.tabs[2]).toMatchObject({ pinned: true, cursor: { line: 7 } });
+    expect(main?.active).toBe(2);
+  });
+  expect(JSON.stringify(savedState()?.layout)).not.toContain("popoutGroups");
+
+  await restart();
+  await vi.waitFor(() =>
+    expect(editorGroups()).toEqual([
+      [["f1.rs", "f3.rs"], "f3.rs"],
+      [["f2.rs"], "f2.rs"],
+    ]),
+  );
+  expect(windows.asked).toHaveLength(1);
+  expect(panelOf("f3.rs").api.location.type).toBe("grid");
+});
+
+it("keeps the view, the unsaved text and its undo in a separate window and back", async () => {
+  await mount();
+  await openRequest(README);
+  await openRequest(MAIN, 3);
+  const [view] = views().filter((v) => v.state.facet(editorContext)?.path === MAIN);
+  await typeInto(view!, 0, "mine ");
+  const windows = await popOut("main.rs");
+  const inWindow = windows.windows[0]!.document;
+  expect(view!.dom.ownerDocument).toBe(inWindow);
+  expect(view!.state.doc.line(1).text).toBe("mine line 1 — some text");
+  // 저장하지 않은 글은 본 창을 닫을 때 묻는다.
+  let asked = false;
+  await act(async () => {
+    void closeGuard!(async () => void (asked = true));
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  expect(asked).toBe(true);
+  await clickButton(document.body, "취소");
+  await act(async () => windows.closeByPerson(0));
+  await settle();
+  expect(view!.dom.ownerDocument).toBe(document);
+  expect(views()).toContain(view);
+  expect(view!.state.doc.line(1).text).toBe("mine line 1 — some text");
+  await act(async () => void view!.state.facet(editorContext)!.history.undo(view!));
+  expect(view!.state.doc.line(1).text).toBe("line 1 — some text");
 });
 
 it("closes a group whose saved files are all gone", async () => {

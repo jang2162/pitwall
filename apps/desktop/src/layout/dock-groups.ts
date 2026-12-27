@@ -48,6 +48,11 @@ export function newEditorGroup(api: DockviewApi): DockviewGroupPanel {
   return group;
 }
 
+/** 에디터 탭의 새 창에 든 그룹인가(tab-windows.ts). 새 창에는 에디터 탭만 있다. */
+export function isTabWindowGroup(group: GroupLike | undefined): boolean {
+  return group?.api.location.type === "popout";
+}
+
 /** 뼈대를 지키는 자리 패널인가. */
 export function isSlotPanel(panel: { id: string } | undefined): boolean {
   return panel?.id.startsWith("slot:") ?? false;
