@@ -34,6 +34,7 @@ use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel}
 pub mod commands;
 pub mod contract;
 mod drag;
+mod focus;
 mod model;
 mod session;
 
@@ -396,6 +397,8 @@ fn build_window<R: Runtime>(
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true);
         let window = builder.build()?;
+        #[cfg(windows)]
+        focus::pass_to_shown_tab(&window);
         if let Some((id, url)) = first
             && let Err(e) = add_webview(&window, &id, url, true)
         {
@@ -1942,7 +1945,9 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
                 }
                 shown
             };
-            if let Some(webview) = shown.and_then(|id| app.get_webview(&id)) {
+            if let Some(webview) = shown.and_then(|id| app.get_webview(&id))
+                && !focus::is_held(&webview)
+            {
                 warn_err("focusing the shown tab", webview.set_focus());
             }
             // 설정 · 단일 파일 창이 앞에 와도 메뉴가 바뀐다.
