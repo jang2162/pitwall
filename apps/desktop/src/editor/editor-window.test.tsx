@@ -988,6 +988,35 @@ it("empties the status bar of a separate window for a tab that is not a file", a
   expect(document.querySelector("[data-testid=status-cursor]")!.textContent).toMatch(/^2:/);
 });
 
+it("puts the person into the editor when a request without a line opens a file", async () => {
+  await mount();
+  await openRequest(LIB, 5);
+  await openRequest(MAIN, 3);
+  const at = (path: string) => views().find((v) => v.state.facet(editorContext)?.path === path)!;
+  expect(at(MAIN).hasFocus).toBe(true);
+  // 이미 열려 있는 파일. 보이던 편집기는 탭이 바뀌며 포커스를 잃는다.
+  await openRequest(LIB);
+  await settle();
+  expect(at(LIB).hasFocus).toBe(true);
+  expect(cursorOf(at(LIB)).line).toBe(5);
+  // 앞에 있는 그 파일 그대로.
+  await openRequest(LIB);
+  await settle();
+  expect(at(LIB).hasFocus).toBe(true);
+  // 아직 열지 않은 파일.
+  await openRequest(README);
+  await settle();
+  expect(at(README).hasFocus).toBe(true);
+  // 사람이 다른 칸에서 치고 있으면 빼앗지 않는다.
+  const field = document.createElement("input");
+  document.body.append(field);
+  field.focus();
+  await openRequest(LIB);
+  await settle();
+  expect(document.activeElement).toBe(field);
+  field.remove();
+});
+
 it("closes a group whose saved files are all gone", async () => {
   await mount();
   await openRequest(LIB);

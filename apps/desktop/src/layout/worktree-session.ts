@@ -332,7 +332,11 @@ export function createWorktreeSession(deps: WorktreeSessionDeps) {
           path: open.file,
           worktree: open.worktree,
         };
-    const panel = await workspace.open({ ...target, line: open.line, column: open.col });
+    const panel = await workspace.openRequested({
+      ...target,
+      line: open.line,
+      column: open.col,
+    });
     // 뷰가 생기기 전(문서를 읽는 중)에 저장해도 요청의 줄이 남게.
     if (panel && open.line !== undefined)
       known.set(panel.id, { cursor: { line: open.line, column: open.col ?? 1 } });

@@ -69,7 +69,7 @@ import {
 } from "./editor-tabs";
 import { qualifyOpen } from "../open-with/active-worktree";
 import { machineOf } from "../checkout/checkout";
-import { currentDocument } from "../window/app-windows";
+import { currentDocument, focusedElement } from "../window/app-windows";
 
 /** `ancestor` 가 `path` 이거나 그 위 폴더다(Host 경로 — Windows 는 `\`). */
 function covers(ancestor: string, path: string): boolean {
@@ -433,6 +433,18 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
   const syntax = deps.syntax && createSyntaxSessions(deps.syntax, deps.documents);
   const lsp = deps.lsp && createLspSessions({ ...deps.lsp, documents: deps.documents });
 
+  /**
+   * 앱 밖에서 온 열기 요청(명령줄 · Finder)을 연다. 줄이 없어도 사람이 바로 칠 수 있게 편집기에 포커스를 둔다 — 보이던 편집기는 탭이 바뀌며
+   * 포커스를 잃는다. 다른 칸에서 치고 있으면 빼앗지 않는다.
+   */
+  async function openRequested(request: OpenRequest): Promise<IDockviewPanel | undefined> {
+    const panel = await open(request);
+    const on = focusedElement();
+    if (panel && request.line === undefined && (!on || on === currentDocument().body))
+      focus(panel.id);
+    return panel;
+  }
+
   return {
     documents: deps.documents,
     /** 문서 모델 밖의 미저장 탭의 패널 id(탭 머리의 미저장 표시). */
@@ -650,6 +662,7 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
     },
 
     open,
+    openRequested,
 
     /**
      * 위치로 가기(머리 주석): 연다(탭 · 커서 · 포커스). `record` 면 떠나는 자리를 내비게이션 기록에 넣는다. 갔으면 `true`. 위치를

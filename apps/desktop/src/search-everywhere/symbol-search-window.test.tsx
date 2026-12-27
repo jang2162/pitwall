@@ -39,6 +39,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { FIRST_ROWS } from "./symbol-tab";
+import { leaveFocus } from "../test-support/focus";
 import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
@@ -626,6 +627,7 @@ it("merges the index and the server with ⌘⌥O — one row per symbol, server 
   ];
   await mount();
   await openTab("/work/demo/src/main.rs");
+  leaveFocus();
   await gotoSymbol();
   expect(popup()?.getAttribute("data-search-everywhere")).toBe("symbols");
   expect(selectedTab()).toBe("심볼");

@@ -27,6 +27,7 @@ import { projectOpenInbox } from "../project-open";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
+import { leaveFocus } from "../test-support/focus";
 import { act, endTest, it } from "../test-support/ended-test";
 import { type Dock, DOCKS, dockGroup, isDockOpen } from "./project-layout";
 
@@ -339,6 +340,7 @@ it("applies Git review with ⌃⌥2 under a Korean IME, keeps the tabs and unsav
   // lib.rs 를 고치고(저장하지 않음) 고정한다.
   const lib = dock!.panels.find((p) => (p.params as { path?: string }).path === LIB)!;
   await act(async () => {
+    leaveFocus();
     libView().dispatch({ changes: { from: 0, insert: "x " } });
     lib.api.updateParameters({ ...(lib.params as object), pinned: true });
   });
@@ -359,6 +361,7 @@ it("applies Git review with ⌃⌥2 under a Korean IME, keeps the tabs and unsav
   expect(dock!.panels.filter((p) => p.api.component === lib.api.component)).toEqual(editorPanels);
 
   // 닫기 확인의 미저장 질문은 이 시험이 보는 것이 아니다 — 편집을 버리고 닫는다.
+  leaveFocus();
   await act(async () => libView().dispatch({ changes: { from: 0, to: 2, insert: "" } }));
   await settle();
   expect(dirtyTabs()).toEqual([]);

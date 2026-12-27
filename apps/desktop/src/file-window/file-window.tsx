@@ -284,9 +284,10 @@ function FileWindowBody({
   const ready = api !== undefined && client !== undefined;
   useEffect(() => {
     if (!ready) return;
-    void workspace.open({ path });
+    void workspace.openRequested({ path });
     return projectOpenInbox.connect((open) => {
-      if (open.file) void workspace.open({ path: open.file, line: open.line, column: open.col });
+      if (open.file)
+        void workspace.openRequested({ path: open.file, line: open.line, column: open.col });
     });
   }, [ready, workspace, path]);
 

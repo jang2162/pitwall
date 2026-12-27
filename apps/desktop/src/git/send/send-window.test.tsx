@@ -7,6 +7,7 @@
 // 가짜 Host 는 연결 대상마다 따로이고 실제 범위 규칙대로 거절한다(fake-send-host.ts — M7-11 리뷰 B1). 이 머신(`?project=p1`)과 다른
 // 머신 `MINI` 의 멤버(`r1`)가 **같은 작업 트리 경로**(`/work/demo`)를 가진다 — 머신을 섞으면 경로가 같아 티가 나지 않는 자리를 잡는다.
 
+import { leaveFocus } from "../../test-support/focus";
 import { clearToasts, TOAST, toastNodes } from "../../test-support/toasts";
 import { EditorView } from "@codemirror/view";
 import { ActionRegistry } from "@pitwall/keymap";
@@ -562,6 +563,7 @@ it("asks about the remote checkout's unsaved document when receiving into it", a
     expect(found).toBeDefined();
     return found!;
   });
+  leaveFocus();
   await act(async () =>
     view.dispatch({ changes: { from: 0, insert: "edited " }, userEvent: "input.type" }),
   );
@@ -648,6 +650,7 @@ it("asks about an unsaved document of the inactive target machine before applyin
     expect(found).toBeDefined();
     return found!;
   });
+  leaveFocus();
   await act(async () =>
     view.dispatch({ changes: { from: 0, insert: "edited " }, userEvent: "input.type" }),
   );
@@ -736,6 +739,7 @@ it("asks, in a window whose active checkout is local, about an unsaved document 
     expect(found).toBeDefined();
     return found!;
   });
+  leaveFocus();
   await act(async () =>
     localView.dispatch({ changes: { from: 0, insert: "edited " }, userEvent: "input.type" }),
   );
@@ -756,6 +760,7 @@ it("asks, in a window whose active checkout is local, about an unsaved document 
     expect(found).toBeDefined();
     return found!;
   });
+  leaveFocus();
   await act(async () =>
     remoteView.dispatch({ changes: { from: 0, insert: "edited " }, userEvent: "input.type" }),
   );

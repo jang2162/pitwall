@@ -29,6 +29,7 @@ import type { TabList } from "../tabs/contract";
 import { tauriTabsNative } from "../tabs/native";
 import { activeWorktree, activeWorktreeStore } from "../open-with/active-worktree";
 import { projectOpenInbox } from "../project-open";
+import { leaveFocus } from "../test-support/focus";
 import { act, endTest, it } from "../test-support/ended-test";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
@@ -605,6 +606,7 @@ async function push(open: Parameters<typeof projectOpenInbox.push>[0]) {
 }
 
 async function save(view: EditorView, text: string) {
+  leaveFocus();
   await act(async () =>
     view.dispatch({ changes: { from: 0, insert: text }, userEvent: "input.type" }),
   );
@@ -656,7 +658,10 @@ it("marks its project tab with unsaved edits, waiting approvals and the other ma
   await push({ file: FILE });
   await vi.waitFor(() => expect(viewWith("local text")).toBeDefined());
   const type = (insert: string) =>
-    act(async () => viewWith("local text")!.dispatch({ changes: { from: 0, insert } }));
+    act(async () => {
+      leaveFocus();
+      viewWith("local text")!.dispatch({ changes: { from: 0, insert } });
+    });
   await type("a");
   await type("b");
   await type("c");
@@ -1410,6 +1415,7 @@ it("asks to reopen a bundle window whose bundle went away, without saving its st
     expect(found).toBeDefined();
     return found!;
   });
+  leaveFocus();
   await act(async () =>
     view.dispatch({ changes: { from: 0, insert: "edited " }, userEvent: "input.type" }),
   );
