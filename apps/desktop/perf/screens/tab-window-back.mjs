@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 
 import { openWindow, playwright, runAction, serve } from "./browser.mjs";
 import { APPROVAL, ROOT } from "./data.mjs";
+import { dbAnswers } from "./db-data.mjs";
 import { FLOW, installFlow } from "./flow-data.mjs";
 import { gitAnswers } from "./git-data.mjs";
 import { SCENES } from "./scenes.mjs";
@@ -49,6 +50,52 @@ const WAYS = {
 
 const press = (page, selector) => page.locator(selector).first().click();
 const attribute = (page, selector, name) => page.locator(selector).first().getAttribute(name);
+
+/** 콘솔 글은 파일이다. 쓴 것을 읽을 때 돌려준다. */
+function keepConsole() {
+  let text = null;
+  window.__answer = (method, params) => {
+    if (method === "project.console.write") {
+      text = params.text;
+      return null;
+    }
+    return method === "project.console.read" ? { text } : undefined;
+  };
+}
+
+/** 결과 그리드의 `name` 칸, 위에서 `row` 번째 줄의 가운데. 그리드는 캔버스라 자리로 누른다. */
+async function cell(page, within, row) {
+  const grid = page.locator(`[data-testid=${within}] [data-testid=db-result-grid]`);
+  const box = await grid.boundingBox();
+  return [box.x + 150, box.y + 29 + 24 * row + 12];
+}
+/** 앞의 누르기와 이어진 두 번 누르기로 세지 않게 쉬었다 누른다. 그리드는 포인터가 지난 칸을 누른 것으로 본다. */
+async function chooseCell(page, [x, y], options) {
+  await page.waitForTimeout(600);
+  await page.mouse.move(x + 8, y + 2);
+  await page.mouse.move(x, y, { steps: 3 });
+  await page.waitForTimeout(60);
+  await page.mouse.click(x, y, options);
+  await page.waitForTimeout(60);
+}
+async function gridButton(page, within, expect) {
+  const button = page.locator(`[data-testid=${within}] [data-testid=db-grid-detail-toggle]`);
+  for (const pressed of ["true", "false"]) {
+    await button.click();
+    expect("the button of the grid", await button.getAttribute("aria-pressed"), pressed);
+  }
+}
+async function gridMenu(page, at, expect) {
+  await chooseCell(page, at, { button: "right" });
+  const item = page.locator("[role=menuitem]").first();
+  const opened = await item.waitFor({ timeout: 2000 }).then(
+    () => true,
+    () => false,
+  );
+  expect("the menu of the grid", opened, true);
+  await page.keyboard.press("Escape");
+  await item.waitFor({ state: "detached" });
+}
 
 /** 종류마다: 여는 길, 탭의 이름, 화면이 다 뜬 표지, 돌아온 뒤 단추 하나를 눌러 본 것. */
 const KINDS = {
@@ -150,19 +197,7 @@ const KINDS = {
     },
   },
   console: {
-    // 콘솔 글은 파일이다. 쓴 것을 읽을 때 돌려준다.
-    install: (page) =>
-      page.addInitScript(() => {
-        let text = null;
-        window.__answer = (method, params) => {
-          if (method === "project.console.write") {
-            text = params.text;
-            return null;
-          }
-          if (method === "project.console.read") return { text };
-          return undefined;
-        };
-      }),
+    install: (page) => page.addInitScript(keepConsole),
     open: SCENES["db-console"].open,
     ready: "[data-testid=db-console-bar]",
     async use(page, turn, expect) {
@@ -177,6 +212,55 @@ const KINDS = {
       expect("its button", await count(page, "[role=dialog]"), 1);
       await page.keyboard.press("Escape");
       await page.locator("[role=dialog]").waitFor({ state: "detached" });
+    },
+  },
+  table: {
+    overrides: dbAnswers(),
+    async open(page) {
+      await SCENES["tw-database"].open(page);
+      await page.getByText("billing (개발)").dblclick();
+      for (const name of ["public", "테이블", "invoices"])
+        await page
+          .locator("[data-tool-window=database] [role=treeitem]", { hasText: name })
+          .first()
+          .dblclick();
+      await page.locator("[data-testid=db-result-grid] canvas").first().waitFor();
+    },
+    ready: "[data-testid=db-table-data] [data-testid=db-result-grid] canvas",
+    async use(page, turn, expect) {
+      const pending = page.locator("[data-testid=db-table-data-pending]");
+      const told = async () => ((await pending.count()) ? await pending.innerText() : "");
+      // 제출하지 않은 고침은 창을 오가도 남는다.
+      if (turn > 1) expect("what was not submitted", /\d+/.exec(await told())?.[0], `${turn - 1}`);
+      // 칸을 골라 Enter 로 고친다. 줄마다 하나씩.
+      const at = await cell(page, "db-table-data", turn - 1);
+      await chooseCell(page, at);
+      await page.keyboard.press("Enter");
+      await page.locator("[data-testid=db-table-data-inline-editor] input").fill(`edited ${turn}`);
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(150);
+      expect("a cell is edited", /\d+/.exec(await told())?.[0], `${turn}`);
+      await gridMenu(page, at, expect);
+      await gridButton(page, "db-table-data", expect);
+    },
+  },
+  results: {
+    overrides: dbAnswers(),
+    install: (page) => page.addInitScript(keepConsole),
+    async open(page) {
+      await SCENES["db-console"].open(page);
+      await page.locator("[data-testid=db-console] .cm-content").click();
+      await page.keyboard.type("select 1");
+      await press(page, "[data-testid=db-console-connect]");
+      await page.locator("[data-testid=db-console-run]:not([disabled])").click();
+      await page.locator("[data-testid=db-console-results] canvas").first().waitFor();
+    },
+    ready: "[data-testid=db-console-results] [data-testid=db-result-grid] canvas",
+    async use(page, turn, expect) {
+      const at = await cell(page, "db-console-results", turn - 1);
+      await chooseCell(page, at);
+      await gridMenu(page, at, expect);
+      await gridButton(page, "db-console-results", expect);
     },
   },
   image: {
@@ -331,8 +415,9 @@ async function run(name, kind, way) {
       await tab().click({ button: "right" });
       await menuOpens(page, `${label}, turn ${turn}: the menu of the tab`);
     }
-    // 그 밖의 오류.
-    expect(`${label}: no errors`, page.problems, []);
+    // 크기 관찰을 다음 그림으로 미뤘다는 안내는 오류가 아니다.
+    const problems = page.problems.filter((p) => !p.startsWith("ResizeObserver loop"));
+    expect(`${label}: no errors`, problems, []);
   } catch (error) {
     failures.push(`${label}: ${String(error).split("\n").slice(0, 3).join(" | ")}`);
   }

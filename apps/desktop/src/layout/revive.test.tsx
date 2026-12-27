@@ -4,7 +4,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import { forgetRevived, Revivable, revive } from "./revive";
+import { forgetRevived, Revivable, revive, useKept } from "./revive";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -13,8 +13,16 @@ let dead: HTMLElement;
 
 function Counter() {
   const [n, setN] = useState(0);
+  const kept = useKept("presses", () => ({ count: 0 }));
   return (
-    <button type="button" onClick={() => setN(n + 1)}>
+    <button
+      type="button"
+      data-kept={kept.count}
+      onClick={() => {
+        kept.count += 1;
+        setN(n + 1);
+      }}
+    >
       {n}
     </button>
   );
@@ -54,6 +62,8 @@ it("answers presses again once it is drawn anew, every time", async () => {
     expect(shown()).toBe("0");
     await press();
     expect(shown()).toBe("1");
+    // 이어 쓰는 것은 화면과 함께 처음으로 돌아가지 않는다.
+    expect(dead.querySelector("button")!.dataset.kept).toBe(String(time));
     expect(dead.querySelectorAll("button")).toHaveLength(1);
   }
 });

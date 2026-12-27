@@ -16,6 +16,7 @@ import { useI18n } from "../../i18n/i18n-provider";
 import type { DbSessionChanged, DbSessionMode, ExplainPlan, RpcClient } from "@pitwall/rpc-client";
 import { Play, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useKept } from "../../layout/revive";
 import { useStore } from "zustand";
 import type { EditorView } from "@codemirror/view";
 
@@ -250,18 +251,24 @@ function ConsoleBody({
   });
   latest.current = { ...latest.current, client, projectId, onSpec, risk, dialogs, params, T, S };
 
-  const [store] = useState(() =>
+  // 화면을 새로 그려도 연결 · 결과 · 제출하지 않은 고침이 남는다. 이어 쓰는 저장소는 지금 화면의 값을 읽는다.
+  const now = useKept("now", () => ({ latest }));
+  now.latest = latest;
+  const store = useKept("store", () =>
     createConsoleStore(spec, {
-      client: () => latest.current.client,
+      client: () => now.latest.current.client,
       projectId,
       worktree: activeWorktree,
-      askParams: (names) => latest.current.params.ask(names),
-      confirmRisk: (question) => latest.current.risk.confirm(question),
+      askParams: (names) => now.latest.current.params.ask(names),
+      confirmRisk: (question) => now.latest.current.risk.confirm(question),
       confirmCancelRollback: () =>
-        latest.current.dialogs.confirm({ ...latest.current.S.cancelRollback, danger: true }),
-      onSpec: (next) => latest.current.onSpec(next),
-      color: () => latest.current.color,
-      resolveAccess: (error, connectionId) => latest.current.resolveAccess(error, connectionId),
+        now.latest.current.dialogs.confirm({
+          ...now.latest.current.S.cancelRollback,
+          danger: true,
+        }),
+      onSpec: (next) => now.latest.current.onSpec(next),
+      color: () => now.latest.current.color,
+      resolveAccess: (error, connectionId) => now.latest.current.resolveAccess(error, connectionId),
     }),
   );
   const state = useStore(store);
