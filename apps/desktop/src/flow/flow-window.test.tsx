@@ -77,12 +77,9 @@ afterEach(async () => {
 
 const settle = (ms = 20) => act(async () => new Promise<void>((r) => setTimeout(r, ms)));
 
-async function mount(flowId = "reissue") {
-  hub = new FlowHub(host.client, "p1", undefined);
-  stop = hub.start();
-  hub.onFiles(flowFilesChanged);
-  flowHubStore.setState({ hub });
-  await act(async () =>
+/** 그린다. `armDelayMs` 는 물음 창의 허용이 잠겨 있는 시간이다. */
+const draw = (flowId: string, armDelayMs: number) =>
+  act(async () =>
     root.render(
       <StrictMode>
         <LocalizationProvider l10n={bundledLocalization("ko")}>
@@ -91,11 +88,18 @@ async function mount(flowId = "reissue") {
             params={{ path: "db:flow:t" }}
             panelId="panel"
           />
-          <FlowAsks hub={hub} armDelayMs={60} />
+          <FlowAsks hub={hub} armDelayMs={armDelayMs} />
         </LocalizationProvider>
       </StrictMode>,
     ),
   );
+
+async function mount(flowId = "reissue", armDelayMs = 60) {
+  hub = new FlowHub(host.client, "p1", undefined);
+  stop = hub.start();
+  hub.onFiles(flowFilesChanged);
+  flowHubStore.setState({ hub });
+  await draw(flowId, armDelayMs);
   await settle();
 }
 
@@ -456,7 +460,8 @@ const report = (stepId: string, over: object = {}) => ({
 });
 
 it("asks over the window, starts on the stopping side and answers with the shown hash", async () => {
-  await mount();
+  // 잠긴 것을 보는 동안 풀리지 않게 길게 둔다. 짧으면 느린 러너에서 보기 전에 풀린다.
+  await mount("reissue", 60_000);
   const steps = [report("render", { name: "PDF 만들기" })];
   await act(async () => host.status({ runId: "r1", state: "asking", ask: ASK, steps }));
   await settle();
@@ -467,7 +472,10 @@ it("asks over the window, starts on the stopping side and answers with the shown
   expect(dialog.textContent).toContain("out/17.pdf⟨U+202E⟩");
   const go = q<HTMLButtonElement>('[data-answer="go"]')!;
   expect(go.disabled).toBe(true);
-  await settle(120);
+  await click(go);
+  expect(host.of("flow.answer")).toEqual([]);
+  await draw("reissue", 60);
+  await vi.waitFor(() => expect(go.disabled).toBe(false), 5000);
   host.answer = () => host.status({ runId: "r1", state: "running", ask: null });
   await click(go, { detail: 1 });
   expect(host.of("flow.answer")).toEqual([
