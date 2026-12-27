@@ -27,7 +27,7 @@
 //   다시 그려도 바뀔 것 목록(`Changes`)은 다시 그리지 않는다.
 
 import type { McpApprovalAnswer, McpApprovalRequest, ToolPlan } from "@pitwall/rpc-client";
-import { Lock, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useMachineName } from "../checkout/machine-mark";
@@ -35,6 +35,7 @@ import { ConnectionNameField } from "../db/safety/name-confirm";
 import { ARM_DELAY_MS, useArmed, useJustRevealed } from "../ui/armed";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { LockLabel } from "../ui/lock-label";
 import { ReadOn, useReadToEnd } from "../flow/read-to-end";
 import { AgentLine } from "./agent-view";
 import { clock } from "./clock";
@@ -82,18 +83,6 @@ function serverOf(plan: ToolPlan): string {
     if (c.kind === "flowStep" && c.ssh) return agentLine(c.ssh.host);
   }
   return "";
-}
-
-/** 잠긴 단추의 자물쇠. 풀리면 사라지므로 누름은 단추가 받는다(git-prompts.tsx 의 `AnswerButton`). */
-function LockMark() {
-  return (
-    <Lock
-      size={12}
-      aria-hidden
-      data-testid="mcp-approval-lock"
-      className="pointer-events-none flex-none"
-    />
-  );
 }
 
 export interface ApprovalDialogProps {
@@ -247,8 +236,9 @@ export function ApprovalDialog({
                 onPointerDown={() => press("once")}
                 onClick={(e) => allow("once", e)}
               >
-                {!armed && <LockMark />}
-                {T.once}
+                <LockLabel locked={!armed} testId="mcp-approval-lock">
+                  {T.once}
+                </LockLabel>
               </Button>
             )}
             {third !== undefined && (
@@ -261,8 +251,9 @@ export function ApprovalDialog({
                 onPointerDown={() => press(third)}
                 onClick={(e) => allow(third, e)}
               >
-                {!armed && <LockMark />}
-                {third === "window" ? T.window : T.session}
+                <LockLabel locked={!armed} testId="mcp-approval-lock">
+                  {third === "window" ? T.window : T.session}
+                </LockLabel>
               </Button>
             )}
             {machine !== undefined && request.answers.includes("machine") && (
@@ -276,12 +267,11 @@ export function ApprovalDialog({
                 onPointerDown={() => press("machine")}
                 onClick={(e) => allow("machine", e)}
               >
-                {!armed && <LockMark />}
-                <span className="truncate">
+                <LockLabel locked={!armed} testId="mcp-approval-lock">
                   <MachineName machine={machine}>
                     {(name) => (request.cli ? T.allowMachineCli(name) : T.allowMachine(name))}
                   </MachineName>
-                </span>
+                </LockLabel>
               </Button>
             )}
           </div>
