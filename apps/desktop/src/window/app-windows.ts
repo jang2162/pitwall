@@ -32,6 +32,9 @@ let last: Window = pageWindow;
 export const allWindows = (): Window[] =>
   pageWindow ? [pageWindow, ...others.keys()] : [...others.keys()];
 
+/** 열린 새 창들. */
+export const ownWindows = (): Window[] => [...others.keys()];
+
 /** 이 페이지의 새 창인가. */
 export const isOwnWindow = (window: Window): boolean => others.has(window);
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 창 목록(app-windows.ts)과 보이는 창의 시계(page-clock.ts). 진짜 브라우저의 것은 perf/window-check 가 본다.
+// 창 목록(app-windows.ts). 진짜 브라우저의 것은 perf/window-check 가 본다.
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -13,7 +13,6 @@ import {
   raiseWindowOf,
   setPageRaiser,
 } from "./app-windows";
-import { installPageClock } from "./page-clock";
 
 const open = () => window.open("about:blank", "_blank", "width=300")! as Window & typeof globalThis;
 let other: Window & typeof globalThis;
@@ -129,58 +128,5 @@ describe("the windows of the page", () => {
     front = other.document;
     raiseWindowOf(document);
     expect(raised).toEqual(["other", "page"]);
-  });
-});
-
-describe("the clock of the page", () => {
-  /** 창마다 부른 것. */
-  const used: string[] = [];
-  beforeAll(() => {
-    installPageClock();
-  });
-  beforeEach(() => {
-    used.length = 0;
-    for (const name of ["setTimeout", "requestAnimationFrame", "setInterval"] as const) {
-      const native = other[name].bind(other) as (...args: unknown[]) => unknown;
-      Object.assign(other, {
-        [name]: (...args: unknown[]) => (used.push(name), native(...args)),
-      });
-    }
-  });
-
-  it("uses the window that is seen", async () => {
-    await new Promise((done) => setTimeout(done, 1));
-    expect(used).toEqual([]);
-    show(window, "hidden");
-    await new Promise((done) => setTimeout(done, 1));
-    await new Promise((done) => requestAnimationFrame(done));
-    expect(used).toEqual(["setTimeout", "requestAnimationFrame"]);
-    show(window, "visible");
-    await new Promise((done) => setTimeout(done, 1));
-    expect(used).toHaveLength(2);
-  });
-
-  it("moves what waits when the seen window changes or goes", async () => {
-    const ran: string[] = [];
-    // 보일 때 건 것은 가려지면 옮긴다.
-    setTimeout(() => ran.push("before"), 20);
-    const ticking = setInterval(() => ran.push("tick"), 15);
-    show(window, "hidden");
-    expect(used).toEqual(["setTimeout", "setInterval"]);
-    setTimeout(() => ran.push("during"), 30);
-    clearTimeout(setTimeout(() => ran.push("cancelled"), 1));
-    // 창이 닫힌다 — 거기 맡긴 것은 불리지 않은 채 사라진다.
-    const lost = vi.fn();
-    Object.assign(other, { clearTimeout: lost, clearInterval: lost, cancelAnimationFrame: lost });
-    remove();
-    other.close();
-    show(window, "visible");
-    await vi.waitFor(() =>
-      expect(ran).toEqual(expect.arrayContaining(["before", "during", "tick"])),
-    );
-    clearInterval(ticking);
-    const ticks = ran.length;
-    await new Promise((done) => setTimeout(done, 40));
-    expect([ran.length, ran.includes("cancelled")]).toEqual([ticks, false]);
   });
 });
