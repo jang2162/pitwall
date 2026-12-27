@@ -219,8 +219,18 @@ try {
   expect("the approval is here", await page.getByTestId("mcp-approval-dialog").count(), 0);
   expect("locked first", (await win.getByTestId("mcp-approval-lock").count()) > 0, true);
   await shot("approval");
+  // 풀리며 자물쇠가 사라져도 단추는 제자리다. 밀리면 그 순간에 누른 [거절] 이 옆 빈자리로 빗나간다.
+  const places = () =>
+    dialog.locator("[data-answer]").evaluateAll((all) =>
+      all.map((el) => {
+        const { x, width } = el.getBoundingClientRect();
+        return [el.dataset.answer, x, width];
+      }),
+    );
+  const locked = await places();
   await win.waitForTimeout(1300);
   expect("then open", await win.getByTestId("mcp-approval-lock").count(), 0);
+  expect("the buttons stay in place", await places(), locked);
   await page.evaluate(
     ([method, data]) => window.__stream(method, data),
     ["mcp.approvals", { kind: "closed", id: APPROVAL.id }],

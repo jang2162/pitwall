@@ -6,7 +6,6 @@
 
 import { Alert, Checkbox } from "@develma/ui";
 import type { FlowResumePlan, FlowStepChange, RpcClient, RunInfo } from "@pitwall/rpc-client";
-import { Lock } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ConnectionNameField } from "../db/safety/name-confirm";
@@ -15,6 +14,7 @@ import { Changes } from "../mcp/plan-changes";
 import { useMcpStrings } from "../mcp/strings";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { LockLabel } from "../ui/lock-label";
 import { ReadOn, useReadToEnd } from "./read-to-end";
 import { errorText } from "./flow-draft";
 import type { FlowRun } from "./flow-hub";
@@ -253,10 +253,7 @@ export function FlowResumeDialog({
                 if (ready && guard.allows(e)) void resume();
               }}
             >
-              {ready && !guard.armed && (
-                <Lock size={12} aria-hidden className="pointer-events-none flex-none" />
-              )}
-              {F.resume.go}
+              <LockLabel locked={ready && !guard.armed}>{F.resume.go}</LockLabel>
             </Button>
           </div>
         </div>

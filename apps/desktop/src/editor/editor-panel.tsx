@@ -14,6 +14,7 @@ import { DbDocumentPanel } from "../db/documents/db-document-panel";
 import { isDbDocumentSpec } from "../db/documents/spec";
 import { GitDocumentPanel } from "../git/documents/document-panel";
 import { isGitDocumentSpec } from "../git/documents/spec";
+import { Revivable } from "../layout/revive";
 import { useProjectStrings } from "../layout/strings";
 import { OutsideSourcePanel, outsideSpecOf } from "../lsp/outside-sources";
 import { useDocument } from "./documents";
@@ -28,7 +29,9 @@ export function EditorPanel(props: IDockviewPanelProps<EditorTabParams>) {
   // 탭 안에 따로 만든 EditorView 의 툴팁이 이 탭의 보임을 따른다(tooltip-layer.ts `followTab`).
   return (
     <TooltipTab.Provider value={props.api}>
-      <PanelContent {...props} />
+      <Revivable id={props.api.id}>
+        <PanelContent {...props} />
+      </Revivable>
     </TooltipTab.Provider>
   );
 }

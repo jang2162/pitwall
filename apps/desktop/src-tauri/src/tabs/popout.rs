@@ -7,25 +7,29 @@
 //!   (WebKitGTK)는 갈라 줄 길이 없어 물려받는다 — 까닭과 그래도 되는 근거는 위 문서에 있다.
 //! - 창의 주인은 연 탭이다. 그 탭의 페이지가 사라지면(닫힘 · 다시 읽음 · 죽음) 창도 없앤다([`owner_gone`]) — 그릴 페이지가 없는 빈 창이다.
 //!   페이지가 스스로 닫은 창은 네이티브 창이 남으므로 페이지가 알린다(`tab_window_close`).
-//! - 창의 닫기 단추는 묻지 않는다. 페이지가 창이 닫힌 것을 보고 탭을 글과 함께 본 창으로 되돌린다.
+//! - 창의 닫기 단추는 묻지 않지만 곧바로 없애지도 않는다. 창이 사라지면 브라우저가 그 문서에 든 요소의 사건 듣기를 모두 떼어, 뒤늦게 옮긴 탭은 눌러도
+//!   듣지 않는다. 페이지에 알려([`closing`]) 탭을 본 창으로 옮긴 뒤 닫게 하고, 답이 없으면 [`LEAVE_WITHIN`] 뒤에 없앤다.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Runtime, Url, Webview, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, Runtime, Url, Webview,
+    WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
-use super::{Tabs, later, on_main, warn_err};
+use super::{Tabs, contract, later, on_main, warn_err};
 use crate::windows;
 
 const LABEL_PREFIX: &str = "popout-";
 /// 새 창의 페이지(`apps/desktop/public/tab-window.html`). 스크립트를 모두 막는 CSP 를 담는다.
 const PAGE: &str = "/tab-window.html";
 const BLANK: &str = "about:blank";
+/// 닫으려는 창의 탭을 페이지가 옮기기를 기다리는 시간. 사람이 닫기 단추를 누르고 보는 동안이라 짧다.
+const LEAVE_WITHIN: Duration = Duration::from_secs(2);
 
 /// 새 창들: label → 주인.
 #[derive(Default)]
@@ -39,6 +43,8 @@ struct Popout {
     owner: String,
     /// 페이지가 자기가 연 창임을 알았다([`claim`]).
     claimed: bool,
+    /// 페이지에 닫는다고 알렸다([`closing`]).
+    leaving: bool,
 }
 
 impl Popouts {
@@ -153,6 +159,7 @@ pub(super) fn build<R: Runtime>(
         let popout = Popout {
             owner: owner.to_owned(),
             claimed: false,
+            leaving: false,
         };
         popouts.open.insert(label.clone(), popout);
         label
@@ -270,6 +277,52 @@ pub fn owner_gone<R: Runtime>(app: &AppHandle<R>, owner: &str) {
     if !gone.is_empty() {
         later(app, move |app| destroy(app, gone));
     }
+}
+
+/// OS 가 새 창을 닫으려 한다. 그 탭의 페이지에 알리고 닫기를 막는다(참). 페이지는 탭을 옮긴 뒤 `tab_window_close` 를 부른다. 알릴 페이지가 없으면
+/// 거짓 — 그대로 닫힌다.
+pub(super) fn closing<R: Runtime>(app: &AppHandle<R>, window: &str) -> bool {
+    let tabs = app.state::<Tabs>();
+    let owner = {
+        let mut popouts = tabs.popouts();
+        let Some(popout) = popouts.open.get_mut(window) else {
+            return false;
+        };
+        // 이미 알렸다. 다시 눌러도 시계는 하나다.
+        if std::mem::replace(&mut popout.leaving, true) {
+            return true;
+        }
+        popout.owner.clone()
+    };
+    if !tabs.has(&owner) || tabs.is_dead(&owner) {
+        return false;
+    }
+    let told = app.emit_to(
+        EventTarget::webview_window(&owner),
+        contract::WINDOW_CLOSING_EVENT,
+        window,
+    );
+    if let Err(error) = told {
+        tracing::warn!(%error, window, "cannot tell a tab that its window closes");
+        return false;
+    }
+    let (app, window) = (app.clone(), window.to_owned());
+    let within = tabs.leave_within();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(within).await;
+        let left = app
+            .try_state::<Tabs>()
+            .and_then(|tabs| tabs.popouts().open.remove(&window));
+        if left.is_some() {
+            tracing::warn!(window, "a tab did not empty its window in time");
+            later(&app, move |app| destroy(app, vec![window]));
+        }
+    });
+    true
+}
+
+pub(super) const fn leave_within() -> Duration {
+    LEAVE_WITHIN
 }
 
 /// OS 창이 사라졌다.

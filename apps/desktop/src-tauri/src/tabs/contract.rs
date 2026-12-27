@@ -57,6 +57,9 @@ pub const THEME_CHANGED_EVENT: &str = "window://theme-changed";
 /// 이 웹뷰가 든 창이 전체 화면에 들어갔거나 나오기 시작했다. payload 는 전체 화면인가(`bool`). 때는 [`crate::full_screen`].
 pub const FULL_SCREEN_CHANGED_EVENT: &str = "window://full-screen-changed";
 
+/// 에디터 탭의 새 창을 사람이 닫는다. payload 는 그 창의 label. 그 창을 그리는 탭에 보낸다 — 탭을 본 창으로 옮긴 뒤 `tab_window_close` 를 부른다.
+pub const WINDOW_CLOSING_EVENT: &str = "tab-window://closing";
+
 /// 탭의 종류.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -256,6 +259,7 @@ mod tests {
                 "closeRequested": CLOSE_REQUESTED_EVENT,
                 "dragOver": DRAG_OVER_EVENT,
                 "failed": FAILED_EVENT,
+                "windowClosing": WINDOW_CLOSING_EVENT,
                 "fullScreenChanged": FULL_SCREEN_CHANGED_EVENT,
                 "overview": OVERVIEW_EVENT,
                 "themeChanged": THEME_CHANGED_EVENT,

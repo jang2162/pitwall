@@ -183,6 +183,7 @@ function Page() {
         claim: async () => `popout-${++opened}`,
         close: async () => {},
         raise: async (w) => void raised.push(w),
+        onClosing: () => () => {},
       },
       limitMs: 3000,
     });

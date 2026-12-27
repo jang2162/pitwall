@@ -4,7 +4,6 @@
 // 보기에서 다시 연다. 시한이 지나면 Host 가 멈춘다.
 
 import type { FlowAsk } from "@pitwall/rpc-client";
-import { Lock } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AgentBlock, AgentLine } from "../mcp/agent-view";
@@ -12,6 +11,7 @@ import { clock } from "../mcp/clock";
 import { useMcpStrings } from "../mcp/strings";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { LockLabel } from "../ui/lock-label";
 import { ReadOn, useReadToEnd } from "./read-to-end";
 import { useGuard } from "./guard";
 import { CommandView, sayValue, SshView } from "./plan-step";
@@ -87,10 +87,7 @@ export function FlowAskDialog({
                 if (open && guard.allows(e)) onAnswer(true);
               }}
             >
-              {!guard.armed && (
-                <Lock size={12} aria-hidden className="pointer-events-none flex-none" />
-              )}
-              {command ? F.ask.allow : F.ask.proceed}
+              <LockLabel locked={!guard.armed}>{command ? F.ask.allow : F.ask.proceed}</LockLabel>
             </Button>
           </div>
         </div>

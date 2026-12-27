@@ -16,6 +16,7 @@ import { useI18n } from "../../i18n/i18n-provider";
 import type { DbSessionChanged, DbSessionMode, ExplainPlan, RpcClient } from "@pitwall/rpc-client";
 import { Play, Square } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useKept } from "../../layout/revive";
 import { useStore } from "zustand";
 import type { EditorView } from "@codemirror/view";
 
@@ -73,6 +74,9 @@ export interface ConsoleDocumentProps {
   onTitle?(title: string): void;
 }
 
+/** 콘솔 파일마다 끝나지 않은 쓰기. */
+const writing = new Map<string, Promise<void>>();
+
 /**
  * 콘솔 파일을 읽고, 편집을 모아 쓴다. 탭이 닫힐 때 `flush` 로 마저 쓴다.
  *
@@ -81,6 +85,8 @@ export interface ConsoleDocumentProps {
  *   두고(`readFailed`) [다시 읽기](`reload`)를 준다.
  * - **쓰기는 하나씩**: 앞 쓰기가 끝나기 전에는 다음을 보내지 않고 마지막 글만 남긴다 — Host 의 원자적 쓰기가 늦게 끝나면 옛 글이
  *   새 글 뒤에 이름을 바꿔 사람의 글이 사라진다. 지우기도 기다리던 쓰기가 끝난 뒤에 보낸다.
+ * - **앞 화면의 쓰기가 끝난 뒤에 읽는다**([`writing`]). 탭을 새로 그리면(layout/revive.tsx) 앞 화면이 내려가며 막 친 글을 쓴다. 기다리지 않으면 그 전의
+ *   글을 읽어, 다음 편집이 막 친 글을 덮는다.
  */
 function useConsoleFile(
   client: RpcClient | undefined,
@@ -101,7 +107,8 @@ function useConsoleFile(
   useEffect(() => {
     if (!client || !projectId || initial !== undefined || readFailed !== undefined) return;
     let live = true;
-    client.call("project.console.read", { projectId, consoleId }).then(
+    const read = () => client.call("project.console.read", { projectId, consoleId });
+    (writing.get(consoleId)?.then(read) ?? read()).then(
       (read) => {
         if (!live) return;
         loaded.current = true;
@@ -139,10 +146,13 @@ function useConsoleFile(
           );
         }
       };
-      q.running = drain().finally(() => {
+      const running = drain().finally(() => {
         q.running = undefined;
+        if (writing.get(consoleId) === running) writing.delete(consoleId);
       });
-      return q.running;
+      q.running = running;
+      writing.set(consoleId, running);
+      return running;
     },
     [consoleId],
   );
@@ -241,18 +251,24 @@ function ConsoleBody({
   });
   latest.current = { ...latest.current, client, projectId, onSpec, risk, dialogs, params, T, S };
 
-  const [store] = useState(() =>
+  // 화면을 새로 그려도 연결 · 결과 · 제출하지 않은 고침이 남는다. 이어 쓰는 저장소는 지금 화면의 값을 읽는다.
+  const now = useKept("now", () => ({ latest }));
+  now.latest = latest;
+  const store = useKept("store", () =>
     createConsoleStore(spec, {
-      client: () => latest.current.client,
+      client: () => now.latest.current.client,
       projectId,
       worktree: activeWorktree,
-      askParams: (names) => latest.current.params.ask(names),
-      confirmRisk: (question) => latest.current.risk.confirm(question),
+      askParams: (names) => now.latest.current.params.ask(names),
+      confirmRisk: (question) => now.latest.current.risk.confirm(question),
       confirmCancelRollback: () =>
-        latest.current.dialogs.confirm({ ...latest.current.S.cancelRollback, danger: true }),
-      onSpec: (next) => latest.current.onSpec(next),
-      color: () => latest.current.color,
-      resolveAccess: (error, connectionId) => latest.current.resolveAccess(error, connectionId),
+        now.latest.current.dialogs.confirm({
+          ...now.latest.current.S.cancelRollback,
+          danger: true,
+        }),
+      onSpec: (next) => now.latest.current.onSpec(next),
+      color: () => now.latest.current.color,
+      resolveAccess: (error, connectionId) => now.latest.current.resolveAccess(error, connectionId),
     }),
   );
   const state = useStore(store);

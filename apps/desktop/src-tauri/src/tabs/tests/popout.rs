@@ -224,12 +224,50 @@ fn quitting_leaves_the_windows_to_their_tabs() {
     f.until("the tab closed", || destroyed(&window));
 }
 
-/// 닫기 단추로 닫은 창은 묻지 않고 닫힌다. 탭은 그대로다.
+/// 닫기 단추를 누르면 창은 탭이 옮겨질 때까지 남는다. 먼저 사라지면 브라우저가 옮길 탭의 사건 듣기를 뗀다.
 #[test]
-fn the_close_button_of_a_window_closes_only_it() {
+fn the_close_button_waits_for_the_page_to_move_its_tabs() {
+    let f = fixture();
+    number_from(&f, 500);
+    let a = f.open("alpha");
+    let window = open(&f, &a);
+    let (tx, told) = std::sync::mpsc::channel();
+    f.handle()
+        .listen_any(contract::WINDOW_CLOSING_EVENT, move |event| {
+            let window: String = serde_json::from_str(event.payload()).unwrap();
+            tx.send(window).unwrap();
+        });
+    assert!(on_close_requested(f.handle(), &window));
+    // 다시 눌러도 한 번만 알린다.
+    assert!(on_close_requested(f.handle(), &window));
+    assert_eq!(told.recv_timeout(Duration::from_secs(5)).unwrap(), window);
+    assert!(told.try_recv().is_err());
+    assert!(!destroyed(&window));
+    f.invoke(&a, "tab_window_close", json!({ "window": window }))
+        .unwrap();
+    assert!(destroyed(&window) && f.tabs().has(&a));
+}
+
+/// 페이지가 답하지 않아도 창은 남지 않는다.
+#[test]
+fn a_window_whose_page_does_not_answer_closes_anyway() {
+    let f = fixture();
+    number_from(&f, 600);
+    let a = f.open("alpha");
+    let window = open(&f, &a);
+    *f.tabs().ack_soon.lock().unwrap() = Some(Duration::from_millis(20));
+    assert!(on_close_requested(f.handle(), &window));
+    f.until("the wait", || destroyed(&window));
+    assert!(f.tabs().popouts().labels_of(&a).is_empty());
+}
+
+/// 알릴 페이지가 없으면 막지 않는다. 사라진 창은 적어 둔 것에서 빠지고 탭은 그대로다.
+#[test]
+fn a_window_without_its_page_closes_at_once() {
     let f = fixture();
     let a = f.open("alpha");
     let window = open(&f, &a);
+    f.tabs().model().entry_mut(&a).unwrap().dead = true;
     assert!(!on_close_requested(f.handle(), &window));
     let os_window = f.handle().get_window(&window).unwrap();
     on_window_event(&os_window, &WindowEvent::Destroyed);

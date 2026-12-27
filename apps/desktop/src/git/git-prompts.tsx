@@ -48,6 +48,7 @@ import { useMachineName } from "../checkout/machine-mark";
 import { ARM_DELAY_MS, useArmed, useJustRevealed } from "../ui/armed";
 import { Button, type ButtonProps } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { LockLabel } from "../ui/lock-label";
 import { listenEverywhere, pressedAt } from "../window/app-windows";
 
 const LOG = "[git]";
@@ -248,9 +249,7 @@ function AnswerButton({
         if (!locked && started) onPress();
       }}
     >
-      {/* 풀리면 사라진다. 누름을 받으면 react-aria 가 사라진 요소의 누름을 살려 내므로 단추가 받게 한다. */}
-      {locked && <Lock size={12} aria-hidden className="pointer-events-none" />}
-      {children}
+      <LockLabel locked={locked}>{children}</LockLabel>
     </Button>
   );
 }

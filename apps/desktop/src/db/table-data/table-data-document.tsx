@@ -25,6 +25,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useKept } from "../../layout/revive";
 import { useStore } from "zustand";
 
 import { useEditorWorkspace } from "../../editor/editor-workspace";
@@ -145,14 +146,17 @@ function TableDataBody({
         : Promise.resolve(false),
   };
 
-  const [store] = useState<TableDataStore>(() =>
+  // 화면을 새로 그려도 연결 · 결과 · 제출하지 않은 고침이 남는다. 이어 쓰는 저장소는 지금 화면의 값을 읽는다.
+  const now = useKept("now", () => ({ latest }));
+  now.latest = latest;
+  const store: TableDataStore = useKept("store", () =>
     createTableDataStore(spec, {
-      client: () => latest.current.client,
+      client: () => now.latest.current.client,
       projectId,
       worktree: activeWorktree,
-      driver: () => latest.current.driver,
-      onSpec: (next) => latest.current.onSpec(next),
-      resolveAccess: (error, connectionId) => latest.current.resolveAccess(error, connectionId),
+      driver: () => now.latest.current.driver,
+      onSpec: (next) => now.latest.current.onSpec(next),
+      resolveAccess: (error, connectionId) => now.latest.current.resolveAccess(error, connectionId),
     }),
   );
   const state = useStore(store);

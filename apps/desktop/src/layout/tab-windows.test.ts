@@ -7,6 +7,7 @@ import { EDITOR_PANEL, editorPanels, openTab } from "../editor/editor-tabs";
 import { fakeTabWindows } from "../test-support/tab-window";
 import { EDITOR_AREA_GROUP, isEditorGroup, isTabWindowGroup } from "./dock-groups";
 import { DOCKS, dockGroupId, restoreLayout, saveLayout, trackDockLayout } from "./project-layout";
+import { forgetRevived, revived } from "./revive";
 import { createTabWindows, type TabWindows } from "./tab-windows";
 
 const BOX = { left: 10, top: 20, width: 700, height: 420 };
@@ -46,6 +47,7 @@ beforeEach(() => {
   tabWindows = createTabWindows(api, { native: opened.native, limitMs: 50 });
 });
 afterEach(() => {
+  forgetRevived();
   tabWindows.dispose();
   docks.dispose();
   api.dispose();
@@ -137,6 +139,43 @@ describe("coming back", () => {
     expect(api.activePanel).toBe(b);
     expect(opened.closed).toEqual(["popout-1"]);
     expect(skeleton()).toBe(true);
+  });
+
+  // 창이 사라지면 브라우저가 그 문서에 든 요소의 사건 듣기를 모두 뗀다. 그 뒤에 옮긴 탭은 눌러도 듣지 않는다.
+  it("moves the tabs while the window is still there", async () => {
+    file("a");
+    const b = file("b");
+    const content = b.view.content.element;
+    await tabWindows.open(b, BOX);
+    const seen: boolean[] = [];
+    const { close } = opened.native;
+    opened.native.close = (label) => {
+      seen.push(content.ownerDocument === document);
+      return close(label);
+    };
+    opened.closeByPerson(0);
+    await vi.waitFor(() => expect(seen).toEqual([true]));
+    expect(revived()).toEqual({});
+  });
+
+  it("moves them when the window leaves without the app telling", async () => {
+    const b = file("b");
+    const content = b.view.content.element;
+    await tabWindows.open(b, BOX);
+    opened.leaves(0, () => expect(content.ownerDocument).toBe(document));
+    expect(centre()).toEqual([["b"]]);
+    await vi.waitFor(() => expect(opened.closed).toEqual(["popout-1"]));
+    expect(revived()).toEqual({});
+  });
+
+  it("draws them again when the window was gone before they moved", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    file("a");
+    const b = file("b");
+    await tabWindows.open(b, BOX);
+    opened.vanishes(0);
+    await vi.waitFor(() => expect(centre()).toEqual([["a", "b"]]), 5000);
+    expect(revived()).toEqual({ [b.id]: 1 });
   });
 
   it("makes a place in the centre when the group it left is gone", async () => {
