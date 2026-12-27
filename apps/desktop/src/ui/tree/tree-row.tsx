@@ -1,7 +1,7 @@
 // 트리의 줄이 함께 쓰는 겉모습: 들여쓰기, 펼침 표시, 고른 줄 · 지금 줄 · 고른 폴더에 든 줄의 바탕(10-ui.md 「트리」).
 
 import { ChevronDown, ChevronRight } from "lucide-react";
-import type { DOMAttributes } from "react";
+import type { CSSProperties, DOMAttributes } from "react";
 
 /** 줄 높이(px). */
 export const TREE_ROW = 22;
@@ -10,6 +10,21 @@ export const TREE_INDENT = 14;
 
 export function treePadding(depth: number, base = 6): number {
   return base + depth * TREE_INDENT;
+}
+
+/** 펼친 폴더에서 내려오는 세로 안내선. 줄의 `style` 에 편다 — 단계마다 하나, 그 단계의 펼침 표시 가운데다. */
+export function treeGuides(depth: number, base = 6): CSSProperties {
+  if (depth === 0) return {};
+  const line = `linear-gradient(var(--app-tree-guide), var(--app-tree-guide))`;
+  return {
+    backgroundImage: Array.from({ length: depth }, () => line).join(", "),
+    backgroundSize: "1px 100%",
+    backgroundRepeat: "no-repeat",
+    backgroundPosition: Array.from(
+      { length: depth },
+      (_, level) => `${base + level * TREE_INDENT + 6}px 0`,
+    ).join(", "),
+  };
 }
 
 /**

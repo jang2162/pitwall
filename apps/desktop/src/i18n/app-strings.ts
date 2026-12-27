@@ -219,7 +219,11 @@ export function appStrings(t: Translate) {
     },
     justNow: t("overview-just-now"),
     /** 이름 쳐서 찾기(ui/tree). */
-    tree: { search: t("tree-search-label"), searchNone: t("tree-search-none") },
+    tree: {
+      search: t("tree-search-label"),
+      searchNone: t("tree-search-none"),
+      oneOnly: t("tree-one-only"),
+    },
     rpcErrors: {
       /** 링크 틀 상한을 넘어 그 요청만 끝났다. `size` · `limit` 은 단위를 붙인 크기(UI 언어의 숫자 꼴). */
       messageTooLarge: (size: string, limit: string) =>

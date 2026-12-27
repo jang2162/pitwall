@@ -4,6 +4,8 @@
 
 import type { DockviewApi, DockviewGroupPanel } from "dockview-react";
 
+import { gapShare } from "./project-layout";
+
 /** 그룹 하나 또는 나눔 하나. `size` 는 같은 나눔 안에서 차지하는 몫(0 ~ 1, 형제의 합이 1)이다. */
 export type EditorSplit =
   | { size: number; group: number }
@@ -80,6 +82,9 @@ export function isEditorSplit(value: unknown): value is EditorSplit {
   return valid(value);
 }
 
+const setLength = (group: DockviewGroupPanel, row: boolean, length: number) =>
+  group.api.setSize(row ? { width: length } : { height: length });
+
 /** `first` 자리를 `split` 대로 나눈다. `group` 번호마다 세운 그룹을 돌려준다(첫 자리는 `first` 다). 새 그룹은 비어 있다. */
 export function buildEditorSplit(
   api: DockviewApi,
@@ -99,15 +104,46 @@ export function buildEditorSplit(
       spots.push(
         api.addGroup({ referenceGroup: spots[i - 1]!, direction: row ? "right" : "below" }),
       );
-    const boxes = node.children.map((child) => ({
-      width: row ? width * child.size : width,
-      height: row ? height : height * child.size,
-    }));
+    const boxes = boxesOf(node, width, height);
     boxes.forEach((box, i) =>
-      spots[i]!.api.setSize(row ? { width: box.width } : { height: box.height }),
+      setLength(spots[i]!, row, (row ? box.width : box.height) + box.share),
     );
     node.children.forEach((child, i) => place(child, spots[i]!, boxes[i]!.width, boxes[i]!.height));
   };
-  place(split, first, first.width, first.height);
+  // 적어 둔 몫(`toJSON`)은 그려진 크기의 것이고, `setSize` 는 틈을 덜기 전의 크기를 받는다(project-layout.ts `gapShare`).
+  const boxesOf = (
+    node: Extract<EditorSplit, { children: unknown }>,
+    width: number,
+    height: number,
+  ) => {
+    const row = node.direction === "row";
+    const count = node.children.length;
+    const length = (row ? width : height) - gapShare(api, count) * count;
+    return node.children.map((child) => ({
+      share: gapShare(api, count),
+      width: row ? length * child.size : width,
+      height: row ? height : length * child.size,
+    }));
+  };
+  // dockview 는 칸을 안에서 다시 나눌 때 그려진 크기를 새 몫으로 삼아 틈만큼 잃는다. 다 세운 뒤 바깥부터 다시 맞춘다. 칸 안의 그룹 중 그
+  // 방향으로 더 나뉘지 않은 것에 주어야 이 나눔의 크기가 바뀐다.
+  const fit = (node: EditorSplit, width: number, height: number) => {
+    if (!("children" in node)) return;
+    const row = node.direction === "row";
+    const boxes = boxesOf(node, width, height);
+    node.children.forEach((child, i) => {
+      const leaf = "children" in child ? child.children.find((c) => "group" in c) : child;
+      if (leaf && "group" in leaf)
+        setLength(
+          groups.get(leaf.group)!,
+          row,
+          (row ? boxes[i]!.width : boxes[i]!.height) + boxes[i]!.share,
+        );
+    });
+    node.children.forEach((child, i) => fit(child, boxes[i]!.width, boxes[i]!.height));
+  };
+  const { width, height } = first;
+  place(split, first, width, height);
+  if (gapShare(api, 2) > 0) fit(split, width, height);
   return groups;
 }

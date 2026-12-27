@@ -108,7 +108,7 @@ describe("parseTheme", () => {
       "color-mix(in srgb, #dfe1e5 94%, #5c606d)",
     );
     expect(theme.variants.light!["ui.innerBorder"]).toBe(
-      "color-mix(in srgb, #dfe1e5 60%, transparent)",
+      "color-mix(in srgb, #dfe1e5 88%, #5c606d)",
     );
     // 적어 둔 값이 틀렸으면 만들지 않고 알린다.
     expect(() =>
@@ -116,17 +116,19 @@ describe("parseTheme", () => {
     ).toThrow("light.ui.innerBorder");
   });
 
-  /** 창 사이의 선은 연하되(주인 결정, 2026-12-27) 창 안의 선보다 또렷하다. 색의 차이가 작아 두께(두 배)와 함께 가른다(ui/split.test.tsx). */
-  it("draws a stronger line between windows than the plain border", () => {
+  /** 카드의 바탕은 에디터의 색이다(styles.css `.pw-cards`). 창 안의 선은 그 위에서 읽히되 글보다 앞서지 않는다. */
+  it("draws the line inside a card well enough to tell the panes apart", () => {
     for (const appearance of ["light", "dark"] as const) {
       const values = defaultTheme.variants[appearance]!;
-      const on = (token: TokenName, ground: TokenName) =>
-        contrast(opaqueOver(values[token], values[ground]), values[ground]);
-      for (const ground of ["ui.panelBackground", "editor.background"] as const) {
-        expect(on("ui.windowBorder", ground)).toBeGreaterThan(on("ui.border", ground) * 1.05);
-        expect(on("ui.windowBorder", ground)).toBeGreaterThan(on("ui.innerBorder", ground) * 1.15);
-        expect(on("ui.windowBorder", ground)).toBeLessThan(1.7);
-      }
+      const on = (token: TokenName) =>
+        contrast(
+          opaqueOver(values[token], values["editor.background"]),
+          values["editor.background"],
+        );
+      expect(on("ui.innerBorder")).toBeGreaterThan(1.5);
+      expect(on("ui.innerBorder")).toBeLessThan(1.9);
+      expect(on("ui.innerBorder")).toBeGreaterThan(on("ui.border") * 1.1);
+      expect(on("ui.windowBorder")).toBeGreaterThan(1.4);
     }
   });
 

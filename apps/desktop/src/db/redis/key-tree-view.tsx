@@ -1,16 +1,20 @@
 // 키 트리의 화면(14-m3-plan M3-18): 모델(key-tree.ts)이 편 줄을 TanStack Virtual 로 보이는 것만 그린다. 그룹은 펼침 · 접기와 아래 키
 // 수, 키는 타입과 마지막 조각(전체 이름은 툴팁). 마우스(10-ui.md 「DB」 의 Redis 행): 클릭 고르기, 더블클릭 값 보기, 우클릭
-// 메뉴(값 보기 · TTL 수정 · 삭제 · 이름 바꾸기 · 이름 복사). 키: ↑ ↓ 고르기, → 펼침, ← 접음(키면 그 그룹으로), Enter 값 보기.
+// 메뉴(값 보기 · TTL 수정 · 삭제 · 이름 바꾸기 · 이름 복사). 키와 여럿 고르기는 ui/tree 다. 여럿이면 이름 복사만 된다.
 //
 // 스캔 중에는 줄을 다시 펴는 것을 `RELAYOUT_MS` 에 한 번으로 묶는다 — 100만 키 그룹을 펼친 채 묶음마다 다시 펴면 스크롤이 끊긴다.
 
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { type KeyEntry, type KeyGroup, type KeyRows, type KeyTree } from "./key-tree";
 import { useDbRedisStrings } from "./strings";
 import { typeName } from "./value-view";
+import { useAppStrings } from "../../i18n/app-strings";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
+import { NOTHING, type Picked } from "../../ui/tree/selection";
+import { TreeArrow, treePadding, treeRowClass } from "../../ui/tree/tree-row";
+import { type TreeLines, useTree } from "../../ui/tree/use-tree";
 import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
 
 export const ROW_HEIGHT = 22;
@@ -22,7 +26,8 @@ export interface KeyMenuActions {
   editTtl(entry: KeyEntry): void;
   remove(entry: KeyEntry): void;
   rename(entry: KeyEntry): void;
-  copyName(entry: KeyEntry): void;
+  /** 여럿이면 줄마다 하나씩. */
+  copyNames(entries: readonly KeyEntry[]): void;
 }
 
 /**
@@ -56,6 +61,35 @@ function useTreeVersion(tree: KeyTree, loading: boolean): number {
   return version;
 }
 
+/** 키 줄의 열쇠는 `k<차례>`, 그룹은 `g<경로>` 다. 키는 뒤에 붙기만 해서 차례가 바뀌지 않는다. */
+const keyOf = (item: number | KeyGroup) =>
+  typeof item === "number" ? `k${item}` : `g${item.path}`;
+
+/** 줄이 100만이 될 수 있어 줄마다 객체를 미리 만들지 않는다. 번호 찾기는 몇 번까지는 훑고, 많이 찾으면(여럿을 골랐다) 표를 만든다. */
+function keyLines(rows: KeyRows, tree: KeyTree, expanded: ReadonlySet<string>): TreeLines {
+  let at: Map<string, number> | undefined;
+  let asked = 0;
+  return {
+    length: rows.items.length,
+    item: (index) => {
+      const item = rows.items[index];
+      if (item === undefined) return undefined;
+      const depth = rows.depths[index] ?? 0;
+      return typeof item === "number"
+        ? { key: keyOf(item), depth, label: tree.leafLabel(item) }
+        : { key: keyOf(item), depth, label: item.name, open: expanded.has(item.path) };
+    },
+    indexOf: (key) => {
+      asked += 1;
+      if (asked > 16) at ??= new Map(rows.items.map((item, index) => [keyOf(item), index]));
+      if (at) return at.get(key) ?? -1;
+      if (key.startsWith("k")) return rows.items.indexOf(Number(key.slice(1)));
+      const path = key.slice(1);
+      return rows.items.findIndex((item) => typeof item !== "number" && item.path === path);
+    },
+  };
+}
+
 export function KeyTreeView({
   tree,
   loading,
@@ -72,6 +106,7 @@ export function KeyTreeView({
   readOnly: boolean;
 }) {
   const T = useDbRedisStrings();
+  const treeStrings = useAppStrings().tree;
   const version = useTreeVersion(tree, loading);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const rows: KeyRows = useMemo(
@@ -79,196 +114,183 @@ export function KeyTreeView({
     // `version` 은 트리 안이 바뀐 것을 알린다.
     [tree, expanded, version],
   );
-  const [cursor, setCursor] = useState(-1);
+  const [picks, setPicked] = useState<Picked>(NOTHING);
   const [menuFor, setMenuFor] = useState<KeyEntry>();
   const { menu, open: openMenu } = useContextMenu();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lines = useMemo(() => keyLines(rows, tree, expanded), [rows, tree, expanded]);
+  // 고른 키 하나는 부르는 쪽이 갖는다. 밖에서 바꾸면(지우거나 다시 읽었다) 그것 하나를 고른 것이 된다.
+  const outside = useMemo(() => {
+    const index = selected ? tree.entries.indexOf(selected) : -1;
+    return index < 0 ? undefined : keyOf(index);
+  }, [selected, tree, version]);
+  const leadIsKey = picks.lead?.startsWith("k");
+  const picked = useMemo(
+    (): Picked =>
+      picks.lead !== undefined && (!leadIsKey || picks.lead === outside)
+        ? picks
+        : outside === undefined
+          ? NOTHING
+          : { selected: [outside], anchor: outside, lead: outside },
+    [picks, leadIsKey, outside],
+  );
+  const entryOf = (key: string | undefined) =>
+    key?.startsWith("k") ? tree.entries[Number(key.slice(1))] : undefined;
+  const ui = useTree({
+    items: lines,
+    picked,
+    onPick: (next) => {
+      setPicked(next);
+      const entry = entryOf(next.lead);
+      if (entry) onSelect(entry);
+    },
+    scroller: scrollRef,
+    rowHeight: ROW_HEIGHT,
+    scrollTo: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+    onToggle: (key, open) =>
+      setExpanded((prev) => {
+        const next = new Set(prev);
+        if (open) next.add(key.slice(1));
+        else next.delete(key.slice(1));
+        return next;
+      }),
+    onActivate: (key) => {
+      const entry = entryOf(key);
+      if (entry) actions.open(entry);
+      else ui.toggle(lines.indexOf(key));
+    },
+    // 그룹에는 메뉴가 없다.
+    onMenu: (e, row) => {
+      const entry = entryOf(ui.picked.lead);
+      if (!entry || !openMenu(e, row)) return false;
+      setMenuFor(entry);
+      return true;
+    },
+  });
   const virtualizer = useVirtualizer({
     count: rows.items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 16,
+    rangeExtractor: ui.keepLead,
     initialRect: { width: 300, height: 600 },
   });
-  // 고른 키의 줄(고른 키가 다시 펴진 줄 어디에 있는지).
-  const selectedRow = useMemo(() => {
-    if (!selected) return -1;
-    const index = tree.entries.indexOf(selected);
-    return index < 0 ? -1 : rows.items.indexOf(index);
-  }, [selected, rows, tree]);
-  const at = cursor >= 0 && cursor < rows.items.length ? cursor : selectedRow;
-  const [scrollTo, setScrollTo] = useState(-1);
-  useLayoutEffect(() => {
-    if (scrollTo >= 0) virtualizer.scrollToIndex(scrollTo, { align: "auto" });
-  }, [scrollTo, virtualizer]);
-
-  const toggle = (group: KeyGroup, open?: boolean) =>
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      const want = open ?? !next.has(group.path);
-      if (want) next.add(group.path);
-      else next.delete(group.path);
-      return next;
-    });
-
-  const pick = (row: number) => {
-    const item = rows.items[row];
-    if (item === undefined) return;
-    setCursor(row);
-    setScrollTo(row);
-    if (typeof item === "number") onSelect(tree.entries[item]);
-  };
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    const item = rows.items[at];
-    if (
-      typeof item === "number" &&
-      openMenu(e, scrollRef.current?.querySelector("[aria-selected=true]"))
-    ) {
-      setMenuFor(tree.entries[item]);
-      return;
-    }
-    switch (e.key) {
-      case "ArrowDown":
-        pick(Math.min(rows.items.length - 1, at + 1));
-        break;
-      case "ArrowUp":
-        pick(Math.max(0, at - 1));
-        break;
-      case "ArrowRight":
-        if (item !== undefined && typeof item !== "number") toggle(item, true);
-        break;
-      case "ArrowLeft":
-        if (item !== undefined && typeof item !== "number" && expanded.has(item.path))
-          toggle(item, false);
-        else {
-          // 그 줄을 담은 그룹(한 층 위)으로.
-          const depth = rows.depths[at] ?? 0;
-          for (let i = at - 1; i >= 0; i--)
-            if ((rows.depths[i] ?? 0) < depth) {
-              pick(i);
-              break;
-            }
-        }
-        break;
-      case "Enter":
-        if (typeof item === "number") actions.open(tree.entries[item]!);
-        else if (item !== undefined) toggle(item);
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-  };
+  const many = ui.picked.selected.length > 1;
+  const single = { disabled: many, disabledReason: many ? treeStrings.oneOnly : undefined };
+  /** 고른 키(보이는 차례). 그룹은 이름이 키가 아니라 뺀다. */
+  const pickedEntries = () =>
+    ui.picked.selected
+      .map((key) => lines.indexOf(key))
+      .sort((a, b) => a - b)
+      .flatMap((index) => entryOf(lines.item(index)?.key) ?? []);
 
   return (
     <>
       {/* 트리 밖에 둔다 — 트리 안의 글은 WebKit 이 트리를 generic 으로 내리게 한다(src/test-support/aria-tree.ts). */}
-      {rows.items.length === 0 && !loading && (
-        <p className="p-2 text-ui-muted-foreground">{T.tree.empty}</p>
-      )}
-      <div
-        ref={scrollRef}
-        role="tree"
-        aria-label={T.tree.label}
-        tabIndex={0}
-        data-testid="redis-key-tree"
-        onKeyDown={onKeyDown}
-        className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
-      >
+      <div className={`relative flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+        {ui.searchBox}
+        {rows.items.length === 0 && !loading && (
+          <p className="p-2 text-ui-muted-foreground">{T.tree.empty}</p>
+        )}
         <div
-          role="presentation"
-          style={{ height: virtualizer.getTotalSize(), position: "relative" }}
+          ref={scrollRef}
+          aria-label={T.tree.label}
+          {...ui.treeProps}
+          data-testid="redis-key-tree"
+          className={`min-h-0 flex-1 overflow-auto ${FOCUS_FRAME_CHILD}`}
         >
-          {virtualizer.getVirtualItems().map((v) => {
-            const item = rows.items[v.index]!;
-            const depth = rows.depths[v.index] ?? 0;
-            const style = {
-              position: "absolute" as const,
-              top: 0,
-              left: 0,
-              right: 0,
-              height: ROW_HEIGHT,
-              transform: `translateY(${v.start}px)`,
-              paddingLeft: 4 + depth * 14,
-            };
-            const current = v.index === at;
-            if (typeof item !== "number") {
-              const open = expanded.has(item.path);
+          <div
+            role="presentation"
+            style={{ height: virtualizer.getTotalSize(), position: "relative" }}
+          >
+            {virtualizer.getVirtualItems().map((v) => {
+              const item = rows.items[v.index]!;
+              const depth = rows.depths[v.index] ?? 0;
+              const style = {
+                position: "absolute" as const,
+                top: 0,
+                left: 0,
+                right: 0,
+                height: ROW_HEIGHT,
+                transform: `translateY(${v.start}px)`,
+                paddingLeft: treePadding(depth, 4),
+              };
+              const look = treeRowClass({
+                picked: ui.isPicked(lines.item(v.index)!.key),
+                lead: v.index === ui.leadIndex,
+              });
+              if (typeof item !== "number") {
+                const open = expanded.has(item.path);
+                return (
+                  <div
+                    key={`g${item.path}`}
+                    {...ui.rowProps(v.index)}
+                    data-group={item.path}
+                    style={style}
+                    // 그룹에는 메뉴가 없다.
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`flex cursor-default items-center gap-1 whitespace-nowrap ${look}`}
+                  >
+                    <TreeArrow open={open} {...ui.toggleProps(v.index)} />
+                    <span className="truncate">{item.name}</span>
+                    <span className="text-ui-sm text-ui-muted-foreground">{item.count}</span>
+                  </div>
+                );
+              }
+              const entry = tree.entries[item]!;
               return (
                 <div
-                  key={`g${item.path}`}
-                  role="treeitem"
-                  aria-expanded={open}
-                  aria-level={depth + 1}
-                  aria-selected={current}
-                  data-group={item.path}
+                  key={`k${item}`}
+                  {...ui.rowProps(v.index)}
+                  data-key={entry.name}
+                  title={entry.name}
                   style={style}
-                  onClick={() => {
-                    setCursor(v.index);
-                    toggle(item);
+                  onContextMenu={(e) => {
+                    ui.pickForMenu(v.index);
+                    setMenuFor(entry);
+                    openMenu(e);
                   }}
-                  // 그룹에는 메뉴가 없다.
-                  onContextMenu={(e) => e.preventDefault()}
-                  className={`flex cursor-default items-center gap-1 whitespace-nowrap ${current ? "bg-ui-active" : "hover:bg-ui-hover"}`}
+                  className={`flex cursor-default items-center gap-2 whitespace-nowrap ${look}`}
                 >
-                  {open ? (
-                    <ChevronDown size={12} aria-hidden />
-                  ) : (
-                    <ChevronRight size={12} aria-hidden />
+                  <TreeArrow open={undefined} />
+                  <span className="w-12 flex-none text-ui-sm text-ui-muted-foreground">
+                    {typeName(entry.info.kind, T.type)}
+                  </span>
+                  <span className={`truncate ${typeof entry.key === "string" ? "" : "font-mono"}`}>
+                    {tree.leafLabel(item)}
+                  </span>
+                  {typeof entry.key !== "string" && (
+                    <span className="text-ui-sm text-ui-muted-foreground">{T.tree.bytesKey}</span>
                   )}
-                  <span className="truncate">{item.name}</span>
-                  <span className="text-ui-sm text-ui-muted-foreground">{item.count}</span>
                 </div>
               );
-            }
-            const entry = tree.entries[item]!;
-            const isSelected = entry === selected;
-            return (
-              <div
-                key={`k${item}`}
-                role="treeitem"
-                aria-level={depth + 1}
-                aria-selected={isSelected}
-                data-key={entry.name}
-                title={entry.name}
-                style={style}
-                onClick={() => pick(v.index)}
-                onDoubleClick={() => actions.open(entry)}
-                onContextMenu={(e) => {
-                  setCursor(v.index);
-                  setMenuFor(entry);
-                  openMenu(e);
-                }}
-                className={`flex cursor-default items-center gap-2 whitespace-nowrap pl-4 ${isSelected ? "bg-ui-active" : current ? "bg-ui-hover" : "hover:bg-ui-hover"}`}
-              >
-                <span className="w-12 flex-none text-ui-sm text-ui-muted-foreground">
-                  {typeName(entry.info.kind, T.type)}
-                </span>
-                <span className={`truncate ${typeof entry.key === "string" ? "" : "font-mono"}`}>
-                  {tree.leafLabel(item)}
-                </span>
-                {typeof entry.key !== "string" && (
-                  <span className="text-ui-sm text-ui-muted-foreground">{T.tree.bytesKey}</span>
-                )}
-              </div>
-            );
-          })}
+            })}
+          </div>
         </div>
       </div>
       <ContextMenu {...menu} label={menuFor?.name ?? T.tree.label} fallbackFocusRef={scrollRef}>
         {menuFor && (
           <>
-            <MenuItem onSelect={() => actions.open(menuFor)}>{T.key.open}</MenuItem>
+            <MenuItem {...single} onSelect={() => actions.open(menuFor)}>
+              {T.key.open}
+            </MenuItem>
             {!readOnly && (
               <>
-                <MenuItem onSelect={() => actions.editTtl(menuFor)}>{T.key.editTtl}</MenuItem>
-                <MenuItem onSelect={() => actions.rename(menuFor)}>{T.key.rename}</MenuItem>
-                <MenuItem onSelect={() => actions.remove(menuFor)}>{T.key.delete}</MenuItem>
+                <MenuItem {...single} onSelect={() => actions.editTtl(menuFor)}>
+                  {T.key.editTtl}
+                </MenuItem>
+                <MenuItem {...single} onSelect={() => actions.rename(menuFor)}>
+                  {T.key.rename}
+                </MenuItem>
+                <MenuItem {...single} onSelect={() => actions.remove(menuFor)}>
+                  {T.key.delete}
+                </MenuItem>
               </>
             )}
             <MenuSeparator />
-            <MenuItem onSelect={() => actions.copyName(menuFor)}>{T.key.copyName}</MenuItem>
+            <MenuItem onSelect={() => actions.copyNames(pickedEntries())}>
+              {T.key.copyName}
+            </MenuItem>
           </>
         )}
       </ContextMenu>

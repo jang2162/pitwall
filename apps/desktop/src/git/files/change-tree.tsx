@@ -127,7 +127,7 @@ export function ChangeTree<F extends TreeFile>({
     onActivate: (key) => {
       const node = byKey.get(key);
       if (node?.kind === "leaf") onOpen?.(node.item);
-      else if (node) ui.toggle(ui.leadIndex);
+      else ui.toggle(items.findIndex((i) => i.key === key));
     },
     onMenu: (e, row) => list.openMenu(e, row),
   });

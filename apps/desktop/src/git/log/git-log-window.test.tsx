@@ -587,12 +587,12 @@ it("colors lanes from the graph.lane tokens and repaints on a theme switch", asy
     Array.from({ length: 8 }, (_, i) => values[`graph.lane.${i + 1}`]!);
   expect(edges().length).toBeGreaterThan(0);
   expect(edges().every((s) => laneColors(light).includes(s.style))).toBe(true);
-  expect(ctx.fills[0]!.style).toBe(light["ui.panelBackground"]);
+  expect(ctx.fills[0]!.style).toBe(light["editor.background"]);
 
   ctx.clear();
   await act(async () => theme!.getState().setPreference("dark"));
   await settle();
-  expect(ctx.fills[0]!.style).toBe(dark["ui.panelBackground"]);
+  expect(ctx.fills[0]!.style).toBe(dark["editor.background"]);
   expect(edges().length).toBeGreaterThan(0);
   expect(edges().every((s) => laneColors(dark).includes(s.style))).toBe(true);
 });

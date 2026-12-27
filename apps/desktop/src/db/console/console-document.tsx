@@ -27,6 +27,10 @@ import { useGitDialogs } from "../../git/dialogs/git-dialogs";
 import { useNotify } from "../../notifications/notifications";
 import { useActiveWorktree, activeWorktree } from "../../open-with/active-worktree";
 import { useHost, useRpcQuery } from "../../rpc/host";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
+import { NOTHING, type Picked } from "../../ui/tree/selection";
+import { TreeArrow, treePadding, treeRowClass } from "../../ui/tree/tree-row";
+import { type TreeItem, useTree } from "../../ui/tree/use-tree";
 import { Button } from "../../ui/button";
 import { Split } from "../../ui/split";
 import { closeWork } from "../../tabs/close-work";
@@ -881,48 +885,76 @@ function ConsoleResults({
 
 function PlanView({ plan, T }: { plan: ExplainPlan; T: DbConsoleStrings }) {
   const nodes = useMemo(() => planTree(plan), [plan]);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [picked, setPicked] = useState<Picked>(NOTHING);
+  const scroller = useRef<HTMLDivElement>(null);
+  const rows = useMemo(() => planRows(nodes, folded), [nodes, folded]);
+  const ui = useTree({
+    items: rows,
+    picked,
+    onPick: setPicked,
+    scroller,
+    rowHeight: 18,
+    scrollTo: (index) => scroller.current?.children[index]?.scrollIntoView({ block: "nearest" }),
+    onToggle: (key, open) =>
+      setFolded((now) => {
+        const next = new Set(now);
+        if (open) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+  });
   if (nodes.length === 0)
     return <p className="p-3 text-ui-sm text-ui-muted-foreground">{T.results.planEmpty}</p>;
   return (
-    <div
-      data-testid="db-console-plan"
-      role="tree"
-      className="min-h-0 flex-1 overflow-auto p-2 font-mono text-ui-sm"
-    >
-      {nodes.map((node, i) => (
-        <PlanRow key={i} node={node} depth={0} T={T} />
-      ))}
+    <div className={`relative flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+      {ui.searchBox}
+      <div
+        ref={scroller}
+        data-testid="db-console-plan"
+        aria-label={T.results.plan}
+        {...ui.treeProps}
+        className={`min-h-0 flex-1 overflow-auto p-2 font-mono text-ui-sm ${FOCUS_FRAME_CHILD}`}
+      >
+        {rows.map(({ key, depth, open, node }, index) => (
+          <div
+            {...ui.rowProps(index)}
+            key={key}
+            className={`flex cursor-default gap-3 whitespace-pre ${treeRowClass({ picked: ui.isPicked(key), lead: index === ui.leadIndex })}`}
+            style={{ paddingLeft: treePadding(depth, 0) }}
+          >
+            <span className="flex">
+              <TreeArrow open={open} {...ui.toggleProps(index)} />
+              <span data-plan-label>{node.label}</span>
+            </span>
+            {node.cost !== undefined && (
+              <span className="text-ui-muted-foreground">
+                {T.results.planCost} {node.cost}
+              </span>
+            )}
+            {node.rows !== undefined && (
+              <span className="text-ui-muted-foreground">
+                {T.results.planRows} {node.rows}
+              </span>
+            )}
+            {node.detail !== undefined && (
+              <span className="text-ui-muted-foreground">{node.detail}</span>
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-function PlanRow({ node, depth, T }: { node: PlanNode; depth: number; T: DbConsoleStrings }) {
-  return (
-    <>
-      <div
-        role="treeitem"
-        aria-level={depth + 1}
-        className="flex gap-3 whitespace-pre"
-        style={{ paddingLeft: depth * 16 }}
-      >
-        <span data-plan-label>{node.label}</span>
-        {node.cost !== undefined && (
-          <span className="text-ui-muted-foreground">
-            {T.results.planCost} {node.cost}
-          </span>
-        )}
-        {node.rows !== undefined && (
-          <span className="text-ui-muted-foreground">
-            {T.results.planRows} {node.rows}
-          </span>
-        )}
-        {node.detail !== undefined && (
-          <span className="text-ui-muted-foreground">{node.detail}</span>
-        )}
-      </div>
-      {node.children.map((child, i) => (
-        <PlanRow key={i} node={child} depth={depth + 1} T={T} />
-      ))}
-    </>
-  );
+/** 펼친 줄. 열쇠는 부모부터의 차례다 — 같은 이름의 단계가 여럿일 수 있다. */
+function planRows(nodes: readonly PlanNode[], folded: ReadonlySet<string>) {
+  const rows: (TreeItem & { node: PlanNode })[] = [];
+  const visit = (node: PlanNode, key: string, depth: number) => {
+    const open = node.children.length > 0 ? !folded.has(key) : undefined;
+    rows.push({ key, depth, open, label: node.label, node });
+    if (open) node.children.forEach((child, i) => visit(child, `${key}.${i}`, depth + 1));
+  };
+  nodes.forEach((node, i) => visit(node, String(i), 0));
+  return rows;
 }

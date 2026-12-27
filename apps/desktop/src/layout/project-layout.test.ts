@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createDockview, type DockviewApi } from "dockview-react";
+import { createDockview, themeLight, type DockviewApi } from "dockview-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EDITOR_PANEL, openTab } from "../editor/editor-tabs";
@@ -45,18 +45,19 @@ const WIDTH = 1280;
 const HEIGHT = 760;
 
 // React 가 아니라 dockview-core 로 같은 api 를 만든다. 패널 내용 · 탭은 빈 요소면 된다.
-function dockview(): DockviewApi {
+function dockview(gap = 0): DockviewApi {
   const element = document.createElement("div");
   document.body.append(element);
   const api = createDockview(element, {
     ...DOCK_DRAG,
     createComponent: () => ({ element: document.createElement("div"), init: () => {} }),
     createTabComponent: () => ({ element: document.createElement("div"), init: () => {} }),
+    theme: { ...themeLight, gap },
   });
   api.layout(WIDTH, HEIGHT);
   // 앱(project-window.tsx 의 ProjectDock)처럼 닫기를 숨김으로 기록하고 칸 크기를 지킨다.
   trackHiddenPanels(api);
-  trackDockLayout(api, element);
+  trackDockLayout(api, element, gap);
   return api;
 }
 
@@ -486,6 +487,30 @@ describe("dock sizes", () => {
     collapseDock(api, "leftBottom");
     expandDock(api, "leftTop");
     expect(area(api, "leftTop").width).toBe(300);
+  });
+
+  it("does not shrink a cell a little each time a divider is let go, with a gap between the cards", async () => {
+    const api = dockview(6);
+    buildDefaultLayout(api);
+    dragSash(api, "leftTop", { x: 40 });
+    dragSash(api, "leftTop", { y: 20 });
+    dragSash(api, "bottom", { y: -60 }, { before: true });
+    const kept = { ...dockSizes(api) };
+    expect(kept).toMatchObject({ left: 300, right: 260, bottom: 260 });
+    const drawn = docksOf(api);
+    for (let i = 0; i < 10; i++) {
+      for (const by of [{ x: 0 }, { y: 0 }]) dragSash(api, "leftTop", by);
+      dragSash(api, "bottom", { y: 0 }, { before: true });
+      // 접었다 펴면 틈의 몫이 달라진다.
+      collapseDock(api, "rightTop");
+      expandDock(api, "rightTop");
+      await settle();
+    }
+    expect(dockSizes(api)).toEqual(kept);
+    expect(docksOf(api)).toEqual(drawn);
+    resizeToolWindow(api, "project", "right");
+    resizeToolWindow(api, "project", "left");
+    expect(dockSizes(api).left).toBe(300);
   });
 
   it("changes only what the dragged divider moves", async () => {

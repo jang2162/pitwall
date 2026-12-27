@@ -12,21 +12,16 @@
 
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { DockviewApi, IDockviewPanelProps } from "dockview-react";
-import { ArrowDownAZ, ChevronDown, ChevronRight, Crosshair } from "lucide-react";
-import {
-  type KeyboardEvent,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { ArrowDownAZ, Crosshair } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
 import { usePanelVisible } from "../notifications/notifications";
+import { NOTHING, type Picked } from "../ui/tree/selection";
+import { TreeArrow, treePadding, treeRowClass } from "../ui/tree/tree-row";
+import { type TreeItem, useTree } from "../ui/tree/use-tree";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import {
   ancestors,
@@ -161,7 +156,7 @@ function StructureTree({
   // 접힘 · 고름은 색인이 아니라 심볼 열쇠(`symbolKeys` — 조상 경로)로 둔다: 편집 뒤 다시 읽은 트리에서 위쪽에 심볼이 생겨 색인이
   // 밀려도 같은 심볼이 접혀 있고 골라져 있다.
   const [collapsedKeys, setCollapsedKeys] = useState<ReadonlySet<number>>(new Set());
-  const [selectedKey, setSelectedKey] = useState<number>();
+  const [picked, setPicked] = useState<Picked>(NOTHING);
   const scrollRef = useRef<HTMLDivElement>(null);
   const keys = symbolKeys(outline);
   const collapsed = useMemo(() => {
@@ -172,13 +167,46 @@ function StructureTree({
       });
     return ids;
   }, [keys, collapsedKeys]);
-  const selectedId = useMemo(
-    () => (selectedKey === undefined ? undefined : keys.indexOf(selectedKey)),
-    [keys, selectedKey],
-  );
   const rows = useMemo(() => visibleRows(outline, sort, collapsed), [outline, sort, collapsed]);
-  const selected =
-    selectedId === undefined || selectedId < 0 ? -1 : rows.findIndex((r) => r.id === selectedId);
+  const items = useMemo(
+    () =>
+      rows.map((r): TreeItem => {
+        const symbol = outline.symbols[r.id]!;
+        return {
+          key: String(keys[r.id]),
+          depth: r.depth,
+          label: symbol.name,
+          open: symbol.children.length > 0 ? !collapsed.has(r.id) : undefined,
+        };
+      }),
+    [rows, outline, keys, collapsed],
+  );
+  const ui = useTree({
+    items,
+    picked,
+    onPick: (next, by) => {
+      setPicked(next);
+      const only = next.selected.length === 1 && next.selected[0] === next.lead;
+      if (by === "click" && only) go(next.lead!);
+    },
+    scroller: scrollRef,
+    rowHeight: ROW_HEIGHT,
+    scrollTo: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+    onToggle: (key, open) =>
+      setCollapsedKeys((prev) => {
+        const next = new Set(prev);
+        if (open) next.delete(Number(key));
+        else next.add(Number(key));
+        return next;
+      }),
+    onActivate: (key) => go(key),
+    idPrefix: "structure-row",
+  });
+  const go = (key: string) => {
+    const symbol = outline.symbols[keys.indexOf(Number(key))];
+    if (symbol) onGo(symbol);
+  };
+  const selected = ui.leadIndex;
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -186,18 +214,12 @@ function StructureTree({
     estimateSize: () => ROW_HEIGHT,
     getItemKey: (index) => rows[index]?.id ?? index,
     overscan: 12,
+    rangeExtractor: ui.keepLead,
   });
   const [scrollPending, setScrollPending] = useState(0);
   useLayoutEffect(() => {
     if (scrollPending > 0 && selected >= 0) virtualizer.scrollToIndex(selected, { align: "auto" });
   }, [scrollPending, selected, virtualizer]);
-
-  const setSelectedId = (id: number) => setSelectedKey(keys[id]);
-  const select = (id: number | undefined) => {
-    if (id === undefined) return;
-    setSelectedId(id);
-    setScrollPending((n) => n + 1);
-  };
 
   // 커서 따라가기: 커서를 담은 가장 안쪽 심볼을 고르고, 접힌 조상은 펼친다.
   useEffect(() => {
@@ -209,67 +231,19 @@ function StructureTree({
     setCollapsedKeys((prev) =>
       up.some((a) => prev.has(a)) ? new Set([...prev].filter((c) => !up.includes(c))) : prev,
     );
-    setSelectedKey(keys[id]);
+    const key = String(keys[id]);
+    setPicked({ selected: [key], anchor: key, lead: key });
     setScrollPending((n) => n + 1);
   }, [follow, cursor, outline]);
 
-  const toggle = (id: number, open?: boolean) =>
-    setCollapsedKeys((prev) => {
-      const key = keys[id]!;
-      const next = new Set(prev);
-      const close = open === undefined ? !next.has(key) : !open;
-      if (close) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    const row = rows[selected];
-    const symbol = row && outline.symbols[row.id];
-    switch (e.key) {
-      case "ArrowDown":
-        select(rows[selected < 0 ? 0 : Math.min(rows.length - 1, selected + 1)]?.id);
-        break;
-      case "ArrowUp":
-        select(rows[Math.max(0, selected - 1)]?.id);
-        break;
-      case "Home":
-        select(rows[0]?.id);
-        break;
-      case "End":
-        select(rows.at(-1)?.id);
-        break;
-      case "ArrowRight":
-        if (symbol && symbol.children.length > 0) {
-          if (collapsed.has(symbol.id)) toggle(symbol.id, true);
-          else select(rows[selected + 1]?.id);
-        }
-        break;
-      case "ArrowLeft":
-        if (symbol && symbol.children.length > 0 && !collapsed.has(symbol.id))
-          toggle(symbol.id, false);
-        else if (symbol?.parent !== undefined) select(symbol.parent);
-        break;
-      case "Enter":
-        if (symbol) onGo(symbol);
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
   return (
-    <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+    <div className={`relative flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+      {ui.searchBox}
       <div
         ref={scrollRef}
-        role="tree"
         aria-label={T.tree}
-        aria-activedescendant={selected >= 0 ? `structure-row-${rows[selected]!.id}` : undefined}
-        tabIndex={0}
+        {...ui.treeProps}
         data-keymap-context="structure"
-        onKeyDown={onKeyDown}
         className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
       >
         <div
@@ -281,47 +255,25 @@ function StructureTree({
             const row = rows[item.index];
             if (!row) return null;
             const symbol = outline.symbols[row.id]!;
-            const open = !collapsed.has(row.id);
-            const isSelected = item.index === selected;
             return (
               <div
+                {...ui.rowProps(item.index)}
                 key={item.key}
-                id={`structure-row-${row.id}`}
-                role="treeitem"
-                aria-level={row.depth + 1}
-                aria-expanded={symbol.children.length > 0 ? open : undefined}
-                aria-selected={isSelected}
                 aria-label={T.row(symbol.name, T.kinds[symbol.kind])}
                 data-structure-row={row.id}
-                onClick={() => {
-                  setSelectedId(row.id);
-                  onGo(symbol);
-                }}
                 style={{
                   transform: `translateY(${item.start}px)`,
                   height: ROW_HEIGHT,
-                  paddingLeft: 4 + row.depth * 12,
+                  paddingLeft: treePadding(row.depth, 4),
                 }}
-                className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${
-                  isSelected ? "bg-ui-active" : "hover:bg-ui-hover"
-                }`}
+                className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${treeRowClass(
+                  {
+                    picked: ui.isPicked(items[item.index]!.key),
+                    lead: item.index === ui.leadIndex,
+                  },
+                )}`}
               >
-                {symbol.children.length > 0 ? (
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-hidden
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggle(row.id);
-                    }}
-                    className="flex h-4 w-3 flex-none items-center justify-center"
-                  >
-                    {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                  </button>
-                ) : (
-                  <span className="w-3 flex-none" />
-                )}
+                <TreeArrow open={items[item.index]!.open} {...ui.toggleProps(item.index)} />
                 <SymbolLabel symbol={symbol} strings={T} />
               </div>
             );

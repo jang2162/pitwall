@@ -404,8 +404,8 @@ export function RedisDocument({ spec, params, panelId }: DbDocumentProps<"redis"
       }
     },
     rename: (entry: KeyEntry) => void rename(entry),
-    copyName: (entry: KeyEntry) =>
-      void writeClipboardText(keyName(entry.key)).then(
+    copyNames: (entries: readonly KeyEntry[]) =>
+      void writeClipboardText(entries.map((entry) => keyName(entry.key)).join("\n")).then(
         () => done(T.key.copied),
         (e: unknown) => fail(e),
       ),

@@ -336,7 +336,11 @@ file-tree-read-failed = Could not read: { $message }
 file-tree-outside = Points outside the root
 file-tree-ignored-hide = Hide Ignored Files
 file-tree-ignored-show = Show Ignored Files
+# A toggle button. When on, `docs/guides` is one row
+file-tree-join-folders = Show single-folder paths on one line
 tree-search-label = Search in tree
+# Why a menu item is off while several rows are picked
+tree-one-only = Select one item
 tree-search-none = No matches
 file-tree-copy-relative-path = Copy Relative Path
 action-file-tree-select-in = Select in Project View
@@ -374,7 +378,9 @@ file-ops-delete-title = Delete
 file-ops-delete-body =
     { $count ->
         [1] Move “{ $name }” to the Trash.
-       *[other] Move { $count } items to the Trash.
+       *[other]
+            Move { $count } items to the Trash:
+            { $name }
     }
 # $files: file names (one per line). Those tabs stay open with the “deleted” banner — saving creates the file again.
 file-ops-delete-unsaved =

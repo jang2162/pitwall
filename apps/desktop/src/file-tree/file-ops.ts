@@ -97,6 +97,12 @@ export function nameProblem(name: string, strings: FileTreeStrings["ops"]): stri
 
 const lines = (paths: readonly string[]) => paths.map(baseName).join("\n");
 
+/** 확인 창에 보이는 이름의 수. */
+const NAMES_MAX = 12;
+/** 지울 것의 이름. 여럿이면 줄마다 하나이고, 넘치면 끝에 `…` 를 둔다(전체 수는 문장에 있다). */
+const names = (paths: readonly string[]) =>
+  lines(paths.slice(0, NAMES_MAX)) + (paths.length > NAMES_MAX ? "\n…" : "");
+
 export function fileOps(deps: FileOpsDeps) {
   const { strings: T } = deps;
 
@@ -209,7 +215,7 @@ export function fileOps(deps: FileOpsDeps) {
       const unsaved = [...new Set(paths.flatMap((p) => deps.workspace.unsavedUnder(p)))];
       const ok = await deps.confirm({
         title: T.delete.title,
-        body: T.delete.body(paths.length, baseName(paths[0]!)),
+        body: T.delete.body(paths.length, names(paths)),
         warning: unsaved.length > 0 ? T.delete.unsaved(lines(unsaved)) : undefined,
         confirm: T.delete.confirm,
       });
@@ -276,10 +282,10 @@ function selectedFolder(model: FileTreeModel): string | undefined {
   return row ? folderOf(row.entry, root) : root;
 }
 
-/** 고른 항목. 루트는 이름을 바꾸거나 지울 수 없어 뺀다. */
+/** 하나만 골랐으면 그 항목. 루트는 이름을 바꿀 수 없어 뺀다. */
 function selectedEntry(model: FileTreeModel): string | undefined {
-  const path = model.selected();
-  return path === undefined || path === model.getRoot() ? undefined : path;
+  const targets = model.targets();
+  return targets.length === 1 ? targets[0] : undefined;
 }
 
 /**
@@ -328,8 +334,8 @@ export function fileOpsActions(deps: {
       id: "fileTree.delete",
       label: T.delete,
       keywords: ["Delete", "Move to Trash", "삭제", "휴지통"],
-      enabled: () => selectedEntry(model) !== undefined,
-      run: onEntry((path) => void ops.remove([path])),
+      enabled: () => model.targets().length > 0,
+      run: () => void ops.remove(model.targets()),
     },
     {
       id: "fileTree.openInTerminal",

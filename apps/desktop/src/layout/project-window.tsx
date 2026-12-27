@@ -555,7 +555,7 @@ function ToolWindowBar({ side, api }: { side: "left" | "right"; api: DockviewApi
     // 낮은 창에서 단추가 넘치면 굴린다. 스크롤바는 폭을 먹어 그리지 않는다.
     <nav
       aria-label={side === "left" ? T.toolWindowBar.left : T.toolWindowBar.right}
-      className={`flex w-[var(--app-size-rail)] flex-none scrollbar-none flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-[var(--app-window-line)] bg-ui-toolbar py-1 ${side === "left" ? "border-r-(length:--app-window-line-width)" : "border-l-(length:--app-window-line-width)"}`}
+      className="flex w-[var(--app-size-rail)] flex-none scrollbar-none flex-col items-center gap-1 overflow-x-hidden overflow-y-auto py-1"
     >
       {cell(top, "")}
       {cell(
@@ -627,6 +627,9 @@ function useProjectStatusItems() {
   useStatusBarItem({ id: "tasks", ...STATUS_SLOTS.tasks, component: TasksStatusItem });
 }
 
+/** 카드 사이의 틈(px). */
+const CARD_GAP = 6;
+
 /** 저장본으로 열고 바뀔 때마다 저장하는 도킹 영역. 열리면 `onApi` 로 api 를 넘긴다(툴 윈도우 바가 쓴다). */
 export function ProjectDock({
   storage,
@@ -658,7 +661,7 @@ export function ProjectDock({
     const persisted = persistLayout(api, storage);
     const hidden = trackHiddenPanels(api);
     // 칸 크기와 뼈대를 지킨다(project-layout.ts 머리 주석).
-    const docks = trackDockLayout(api, root.current!);
+    const docks = trackDockLayout(api, root.current!, CARD_GAP);
     const last = trackLastToolWindow(api);
     // dock 안으로 떨어뜨리는 dockview 끌기를 거절한다(10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」, V1-46).
     const drops = guardDockDrops(api);
@@ -682,6 +685,7 @@ export function ProjectDock({
       <DockView
         ref={root}
         className="min-w-0 flex-1"
+        gap={CARD_GAP}
         draggedTabs={draggedTabs}
         components={COMPONENTS}
         tabComponents={TAB_COMPONENTS}
@@ -1512,7 +1516,7 @@ function ProjectWindowBody({
                       }
                     >
                       {(activeProject) => (
-                        <div className="flex min-h-0 flex-1 flex-col">
+                        <div className="pw-frame flex min-h-0 flex-1 flex-col">
                           {bundleChange && (
                             <BundleChangeBanner change={bundleChange} reopen={reopen} />
                           )}

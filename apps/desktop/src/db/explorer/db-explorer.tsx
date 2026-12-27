@@ -19,8 +19,6 @@ import type { DriverKind, ObjectRef } from "@pitwall/rpc-client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   Boxes,
-  ChevronDown,
-  ChevronRight,
   Columns3,
   Database,
   Eye,
@@ -41,7 +39,6 @@ import {
   Table2,
 } from "lucide-react";
 import {
-  type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -56,6 +53,10 @@ import {
 import type { GitConfirm } from "../../git/dialogs/git-dialogs";
 import type { NotificationInput } from "../../notifications/notifications";
 import { Button } from "../../ui/button";
+import { useAppStrings } from "../../i18n/app-strings";
+import { NOTHING, type Picked } from "../../ui/tree/selection";
+import { TreeArrow, treePadding, treeRowClass } from "../../ui/tree/tree-row";
+import { type TreeItem, useTree } from "../../ui/tree/use-tree";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
 import { isComposingKey } from "../../ui/ime";
 import { useDbConnectionStrings } from "../connection/strings";
@@ -74,7 +75,6 @@ import { countSql, dropText } from "./sql-names";
 import { type DbExplorerStrings, useDbExplorerStrings } from "./strings";
 import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../../ui/context-menu";
 import { SearchInput } from "../../ui/inputs";
-import { pageDocument } from "../../window/app-windows";
 
 export const ROW_HEIGHT = 22;
 
@@ -83,7 +83,6 @@ export function rowHeight(row: ExplorerRow | undefined): number {
   if (row?.kind !== "error" || row.tlsProblem === undefined) return ROW_HEIGHT;
   return ROW_HEIGHT * (row.tlsProblem === "other" ? 5 : 2);
 }
-const INDENT = 14;
 /** 찾기 칸을 친 뒤 서버에 묻기까지 기다리는 시간(ms). */
 export const FILTER_DELAY_MS = 200;
 
@@ -124,8 +123,6 @@ const BADGE_TONE: Record<ConnectionBadge, string> = {
   untrusted: "text-ui-muted-foreground",
   invalid: "text-ui-danger",
 };
-
-const rowDomId = (index: number) => `db-explorer-row-${index}`;
 
 /** 노드의 이름(이름 복사 · 끌어 넣기). 이름이 없는 묶음은 `undefined`. */
 export function nodeName(node: ExplorerNode, model: ExplorerModel): string | undefined {
@@ -306,51 +303,48 @@ interface TlsRowHelp {
   useRequire(connectionId: string, problem: TlsFailure["problem"]): Promise<void>;
 }
 
+/** 이름이 없는 묶음 줄의 글. */
+const groupName = (node: ExplorerNode, T: DbExplorerStrings) =>
+  node.kind === "group"
+    ? T.groups[node.objectKind]
+    : node.kind === "detail"
+      ? T.details[node.detail]
+      : "";
+
 function RowView({
   row,
-  index,
   start,
   height,
-  selected,
+  look,
+  rowProps,
+  toggleProps,
   model,
   T,
   tls,
   onPointerDown,
-  onClick,
-  onDoubleClick,
-  onToggle,
   onContextMenu,
 }: {
   row: ExplorerRow;
-  index: number;
   start: number;
   height: number;
-  selected: boolean;
+  look: string;
+  rowProps: ReturnType<ReturnType<typeof useTree>["rowProps"]>;
+  toggleProps: ReturnType<ReturnType<typeof useTree>["toggleProps"]>;
   model: ExplorerModel;
   T: DbExplorerStrings;
   /** 서버 인증서 검증 실패 행의 글과 단추(그 행에만 쓴다). */
   tls: TlsRowHelp;
   onPointerDown(row: ExplorerRow, e: PointerEvent<HTMLElement>): void;
-  onClick(row: ExplorerRow): void;
-  onDoubleClick(row: ExplorerRow): void;
-  onToggle(row: ExplorerRow): void;
   onContextMenu(row: ExplorerRow, e: MouseEvent<HTMLElement>): void;
 }) {
   const common = {
-    id: rowDomId(index),
-    role: "treeitem" as const,
-    "aria-level": row.depth + 1,
-    "aria-selected": selected,
+    ...rowProps,
     style: {
       height,
       transform: `translateY(${start}px)`,
-      paddingLeft: row.depth * INDENT + 4,
+      paddingLeft: treePadding(row.depth, 4),
     },
-    className: `absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 whitespace-nowrap select-none ${
-      selected ? "bg-ui-active" : "hover:bg-ui-hover"
-    }`,
-    onClick: () => onClick(row),
-    onDoubleClick: () => onDoubleClick(row),
+    className: `absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 whitespace-nowrap select-none ${look}`,
     onContextMenu: (e: MouseEvent<HTMLElement>) => onContextMenu(row, e),
   };
   if (row.kind === "error" && row.tlsProblem !== undefined) {
@@ -358,7 +352,7 @@ function RowView({
     const problem = row.tlsProblem;
     return (
       <div {...common} data-row="error">
-        <span className="w-4 flex-none" />
+        <TreeArrow open={undefined} />
         <span className="min-w-0 text-ui-sm">
           <TlsProblemHelp
             compact
@@ -385,7 +379,7 @@ function RowView({
             : T.none;
     return (
       <div {...common} data-row={row.kind}>
-        <span className="w-4 flex-none" />
+        <TreeArrow open={undefined} />
         {/* 오류도 트리 항목이다 — `alert` 를 행에 달면 WebKit 이 트리를 틀린 트리로 보고 모든 행을 펼칠 수 없는 group 으로 내린다
             (src/test-support/aria-tree.ts). 알림은 행 안의 글이 낸다. */}
         <span
@@ -405,17 +399,10 @@ function RowView({
   }
   const { node, expanded, expandable } = row;
   const Icon = iconOf(node, expanded, model);
-  const name =
-    nodeName(node, model) ??
-    (node.kind === "group"
-      ? T.groups[node.objectKind]
-      : node.kind === "detail"
-        ? T.details[node.detail]
-        : undefined);
+  const name = nodeName(node, model) ?? groupName(node, T);
   return (
     <div
       {...common}
-      aria-expanded={expandable ? expanded : undefined}
       data-row={node.kind}
       data-name={name}
       data-object-kind={node.kind === "group" ? node.objectKind : undefined}
@@ -423,21 +410,7 @@ function RowView({
       data-expandable={expandable ? "" : undefined}
       onPointerDown={(e) => onPointerDown(row, e)}
     >
-      <span
-        className="flex w-4 flex-none items-center justify-center"
-        onClick={(e) => {
-          if (!expandable) return;
-          e.stopPropagation();
-          onToggle(row);
-        }}
-      >
-        {expandable &&
-          (expanded ? (
-            <ChevronDown size={12} aria-hidden />
-          ) : (
-            <ChevronRight size={12} aria-hidden />
-          ))}
-      </span>
+      <TreeArrow open={expandable ? expanded : undefined} {...toggleProps} />
       <Icon
         size={14}
         aria-label={
@@ -476,13 +449,21 @@ export interface DbExplorerViewProps {
 export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExplorerViewProps) {
   const T = useDbExplorerStrings();
   const connT = useDbConnectionStrings();
+  const treeStrings = useAppStrings().tree;
   useModel(model);
   useRegistry(registry);
   const rows = model.rows();
-  const selectedId = model.selected();
-  const selectedIndex = useMemo(
-    () => (selectedId === undefined ? -1 : rows.findIndex((r) => r.id === selectedId)),
-    [rows, selectedId],
+  const current = model.selected();
+  const [picks, setPicked] = useState<Picked>(NOTHING);
+  // 고른 것 하나는 모델이 갖는다(액션과 「객체로 이동」 이 읽고 바꾼다). 밖에서 바꾸면 그것 하나를 고른 것이 된다.
+  const picked = useMemo(
+    (): Picked =>
+      picks.lead === current
+        ? picks
+        : current === undefined
+          ? NOTHING
+          : { selected: [current], anchor: current, lead: current },
+    [picks, current],
   );
   const scrollRef = useRef<HTMLDivElement>(null);
   const [menuRow, setMenuRow] = useState<ExplorerRow>();
@@ -494,13 +475,50 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
   useEffect(() => () => stopDrag.current?.(), []);
   const [scrollPending, setScrollPending] = useState(0);
 
+  const items = useMemo(
+    () =>
+      rows.map((row): TreeItem => ({
+        key: row.id,
+        depth: row.depth,
+        open: row.kind === "node" && row.expandable ? row.expanded : undefined,
+        label: row.kind !== "node" ? "" : (nodeName(row.node, model) ?? groupName(row.node, T)),
+      })),
+    [rows, model, T],
+  );
+  const ui = useTree({
+    items,
+    picked,
+    onPick: (next, by) => {
+      setPicked(next);
+      model.select(next.lead);
+      const row = by === "click" ? rows.find((r) => r.id === next.lead) : undefined;
+      if (row?.kind === "more") void model.loadMore(row.parent);
+    },
+    scroller: scrollRef,
+    rowHeight: ROW_HEIGHT,
+    scrollTo: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+    onToggle: (id, open) => (open ? void model.expand(id) : model.collapse(id)),
+    onActivate: (id) => {
+      const row = rows.find((r) => r.id === id);
+      if (row) activate(row);
+    },
+    onMenu: (e, row) => {
+      if (!openMenu(e, row)) return false;
+      setMenuRow(rows[ui.leadIndex]);
+      return true;
+    },
+    idPrefix: "db-explorer-row",
+  });
+
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => rowHeight(rows[index]),
     getItemKey: (index) => rows[index]?.id ?? index,
     overscan: 12,
+    rangeExtractor: ui.keepLead,
   });
+  const selectedIndex = ui.leadIndex;
 
   const scrolled = useRef(0);
   useLayoutEffect(() => {
@@ -527,13 +545,6 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
   const run = (id: string, args?: unknown) => void registry.run(id, args);
   const list = model.connectionList();
 
-  const selectIndex = (index: number) => {
-    const row = rows[Math.max(0, Math.min(rows.length - 1, index))];
-    if (!row) return;
-    model.select(row.id);
-    setScrollPending((n) => n + 1);
-  };
-
   const driverOf = (connectionId: string) => model.entry(connectionId)?.config?.driver;
 
   /** 더블클릭 · Enter. */
@@ -557,64 +568,6 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
     if (row.expandable) void model.toggle(row.id);
   };
 
-  const onTreeKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== scrollRef.current || isComposingKey(e.nativeEvent)) return;
-    const row = rows[selectedIndex];
-    if (openMenu(e, pageDocument.getElementById(rowDomId(selectedIndex)))) {
-      setMenuRow(row);
-      return;
-    }
-    const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1);
-    let handled = true;
-    switch (e.key) {
-      case "ArrowDown":
-        selectIndex(selectedIndex + 1);
-        break;
-      case "ArrowUp":
-        selectIndex(selectedIndex < 0 ? 0 : selectedIndex - 1);
-        break;
-      case "Home":
-        selectIndex(0);
-        break;
-      case "End":
-        selectIndex(rows.length - 1);
-        break;
-      case "PageDown":
-        selectIndex(selectedIndex + page);
-        break;
-      case "PageUp":
-        selectIndex(selectedIndex - page);
-        break;
-      case "ArrowRight":
-        if (row?.kind !== "node" || !row.expandable) break;
-        if (!row.expanded) void model.expand(row.id);
-        else if (rows[selectedIndex + 1]?.depth === row.depth + 1) selectIndex(selectedIndex + 1);
-        break;
-      case "ArrowLeft": {
-        if (!row) break;
-        if (row.kind === "node" && row.expanded) {
-          model.collapse(row.id);
-          break;
-        }
-        for (let i = selectedIndex - 1; i >= 0; i--)
-          if (rows[i]!.depth < row.depth) {
-            selectIndex(i);
-            break;
-          }
-        break;
-      }
-      case "Enter":
-        if (row) activate(row);
-        break;
-      default:
-        handled = false;
-    }
-    if (handled) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
   /** 테이블 · 뷰 행을 누르면 끌기를 따라가기 시작한다(왼쪽 단추). ⌃클릭은 macOS 의 우클릭이다. */
   const startDrag = (row: ExplorerRow, e: PointerEvent<HTMLElement>) => {
     if (row.kind !== "node" || row.node.kind !== "object" || e.button !== 0 || e.ctrlKey) return;
@@ -633,9 +586,13 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
   const fail = (action: string) => (e: unknown) =>
     ops.notify({ level: "error", title: T.actionFailed(action, errorText(e)) });
 
+  /** 여럿을 골랐으면 이름 있는 것을 줄마다 하나씩(보이는 차례). */
   const copyName = (node: ExplorerNode) => {
-    const name = nodeName(node, model);
-    if (name === undefined) return;
+    const nodes = many
+      ? rows.flatMap((r) => (r.kind === "node" && ui.isPicked(r.id) ? [r.node] : []))
+      : [node];
+    const name = nodes.flatMap((n) => nodeName(n, model) ?? []).join("\n");
+    if (name === "") return;
     ops
       .copy(name)
       .then(() => ops.notify({ level: "info", title: T.copied(name) }), fail(T.menu.copyName));
@@ -699,6 +656,8 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
   };
 
   const target = menuRow?.kind === "node" ? menuRow.node : undefined;
+  const many = menuRow !== undefined && ui.isPicked(menuRow.id) && picked.selected.length > 1;
+  const single = { disabledReason: many ? treeStrings.oneOnly : undefined };
   const menu = target ? menuFor(target) : null;
 
   function menuFor(node: ExplorerNode): ReactNode {
@@ -713,8 +672,9 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
     const isRedis = driverOf(id) === "redis";
     const newConsole = !isRedis && (
       <MenuItem
+        {...single}
         data-menu="newConsole"
-        disabled={!open || !has(EXTERNAL_ACTIONS.console)}
+        disabled={many || !open || !has(EXTERNAL_ACTIONS.console)}
         onSelect={() => run(EXTERNAL_ACTIONS.console, consoleArgs)}
       >
         {T.menu.newConsole}
@@ -732,8 +692,9 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <>
           {isRedis ? (
             <MenuItem
+              {...single}
               data-menu="openRedis"
-              disabled={!open || !has(EXTERNAL_ACTIONS.redis)}
+              disabled={many || !open || !has(EXTERNAL_ACTIONS.redis)}
               onSelect={() => run(EXTERNAL_ACTIONS.redis, { connectionId: id })}
             >
               {T.menu.openRedis}
@@ -743,15 +704,18 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
               {newConsole}
               {connected ? (
                 <MenuItem
+                  {...single}
                   data-menu="disconnect"
+                  disabled={many}
                   onSelect={() => void model.disconnect(id).catch(fail(T.menu.disconnect))}
                 >
                   {T.menu.disconnect}
                 </MenuItem>
               ) : (
                 <MenuItem
+                  {...single}
                   data-menu="connect"
-                  disabled={!model.canBrowse(id)}
+                  disabled={many || !model.canBrowse(id)}
                   onSelect={() => void model.connect(id)}
                 >
                   {T.menu.connect}
@@ -761,13 +725,19 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           )}
           {SEPARATOR}
           <MenuItem
+            {...single}
             data-menu="edit"
-            disabled={!has(EXTERNAL_ACTIONS.editConnection)}
+            disabled={many || !has(EXTERNAL_ACTIONS.editConnection)}
             onSelect={() => run(EXTERNAL_ACTIONS.editConnection, { connectionId: id })}
           >
             {T.menu.edit}
           </MenuItem>
-          <MenuItem data-menu="delete" onSelect={() => void deleteConnection(id)}>
+          <MenuItem
+            {...single}
+            data-menu="delete"
+            disabled={many}
+            onSelect={() => void deleteConnection(id)}
+          >
             {T.menu.delete}
           </MenuItem>
           {SEPARATOR}
@@ -786,16 +756,20 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
         <>
           {newConsole}
           <MenuItem
+            {...single}
             data-menu="ddl"
             shortcut={ops.shortcut?.(EXPLORER_ACTIONS.ddl)}
+            disabled={many}
             onSelect={() => ops.openDdl(id, node.object)}
           >
             {T.menu.ddl}
           </MenuItem>
           <MenuItem
             data-menu="rowCount"
-            disabled={otherDatabase}
-            disabledReason={otherDatabase ? T.menu.rowCountOtherDatabase : undefined}
+            disabled={many || otherDatabase}
+            disabledReason={
+              many ? treeStrings.oneOnly : otherDatabase ? T.menu.rowCountOtherDatabase : undefined
+            }
             onSelect={() => countRows(node)}
           >
             {T.menu.rowCount}
@@ -803,8 +777,9 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           {copy}
           {SEPARATOR}
           <MenuItem
+            {...single}
             data-menu="tableData"
-            disabled={!has(EXTERNAL_ACTIONS.tableData)}
+            disabled={many || !has(EXTERNAL_ACTIONS.tableData)}
             onSelect={() =>
               run(EXTERNAL_ACTIONS.tableData, { connectionId: id, object: node.object })
             }
@@ -869,22 +844,20 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           <RowView
             key={item.key}
             row={row}
-            index={item.index}
             start={item.start}
             height={item.size}
-            selected={item.index === selectedIndex}
+            look={treeRowClass({
+              picked: ui.isPicked(row.id),
+              lead: item.index === ui.leadIndex,
+            })}
+            rowProps={ui.rowProps(item.index)}
+            toggleProps={ui.toggleProps(item.index)}
             model={model}
             T={T}
             tls={tlsHelp}
             onPointerDown={startDrag}
-            onClick={(r) => {
-              model.select(r.id);
-              if (r.kind === "more") void model.loadMore(r.parent);
-            }}
-            onDoubleClick={activate}
-            onToggle={(r) => void model.toggle(r.id)}
             onContextMenu={(r) => {
-              model.select(r.id);
+              ui.pickForMenu(item.index);
               setMenuRow(r);
             }}
           />
@@ -978,17 +951,15 @@ export function DbExplorerView({ model, registry, ops, focusRequest = 0 }: DbExp
           {T.stateProblem(list.stateProblem)}
         </p>
       )}
-      <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+      <div className={`relative flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+        {ui.searchBox}
         {notice}
         <div
           ref={scrollRef}
-          role="tree"
           aria-label={T.label}
-          aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
-          tabIndex={0}
+          {...ui.treeProps}
           data-keymap-context={EXPLORER_CONTEXT}
           data-dragging={dragging ? "" : undefined}
-          onKeyDown={onTreeKey}
           onContextMenu={(e) => {
             if (e.target === scrollRef.current) setMenuRow(undefined);
             openMenu(e);

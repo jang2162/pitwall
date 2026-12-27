@@ -919,8 +919,8 @@ it("saves and deletes a file inside a linked worktree from the main checkout's t
   });
   await mount();
   await mouse(row(`${ROOT}/.worktrees`)!, "dblclick");
-  await mouse(row(x)!, "dblclick");
-  await mouse(row(`${x}/src`)!, "dblclick");
+  // 폴더 하나뿐인 폴더는 이어서 펼쳐진다.
+  await vi.waitFor(() => expect(row(`${x}/src`)!.textContent).toContain(".worktrees/x/src"));
   await openPinned(`${x}/src/b.rs`);
   await typeInEditor("// saved\n");
   await act(async () => editorView().contentDOM.focus());
@@ -931,4 +931,54 @@ it("saves and deletes a file inside a linked worktree from the main checkout's t
   await answerConfirm("휴지통으로 이동");
   await vi.waitFor(() => expect(host.files.has(`${x}/src/c.rs`)).toBe(false));
   expect(fsCalls("fs.write").at(-1)?.params).toMatchObject({ worktree: null, reach: "project" });
+});
+
+/** ⌘ · ⇧ 와 함께 누른다. */
+const clickRow = (path: string, init: MouseEventInit = {}) =>
+  act(async () =>
+    row(path)!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init })),
+  );
+const THREE = {
+  [`${ROOT}/a.txt`]: "a",
+  [`${ROOT}/b.txt`]: "b",
+  [`${ROOT}/c.txt`]: "c",
+  [`${ROOT}/src/x.rs`]: "x",
+  [`${ROOT}/src/y.rs`]: "y",
+};
+
+it("deletes every picked row once, naming them, and nothing that was not picked", async () => {
+  disk(THREE);
+  await mount();
+  await mouse(row(`${ROOT}/src`)!, "dblclick");
+  await clickRow(`${ROOT}/src`);
+  // 폴더와 그 안의 파일을 함께 골라도 폴더로 한 번만 지운다.
+  await clickRow(`${ROOT}/src/x.rs`, { metaKey: true });
+  await clickRow(`${ROOT}/c.txt`, { metaKey: true });
+  await pressInTree({ key: "Backspace", code: "Backspace" });
+  const text = [...document.querySelectorAll("[role=alertdialog], [role=dialog]")]
+    .map((d) => d.textContent!)
+    .find((t) => t.includes("휴지통으로 이동할까요?"))!;
+  for (const name of ["2", "src", "c.txt"]) expect(text).toContain(name);
+  await answerConfirm("휴지통으로 이동");
+  await vi.waitFor(() => expect(fsCalls("fs.trash")).toHaveLength(1));
+  expect(fsCalls("fs.trash")[0]!.params.paths).toEqual([`${ROOT}/src`, `${ROOT}/c.txt`]);
+  expect(host.files.has(`${ROOT}/a.txt`)).toBe(true);
+});
+
+it("does not reach a folder that a ⇧click only crossed, nor the project root after ⌘A", async () => {
+  disk(THREE);
+  await mount();
+  await mouse(row(`${ROOT}/src`)!, "dblclick");
+  await clickRow(ROOT);
+  await clickRow(`${ROOT}/src/x.rs`, { shiftKey: true });
+  await pressInTree({ key: "Backspace", code: "Backspace" });
+  await answerConfirm("휴지통으로 이동");
+  await vi.waitFor(() => expect(fsCalls("fs.trash")).toHaveLength(1));
+  expect(fsCalls("fs.trash")[0]!.params.paths).toEqual([`${ROOT}/src/x.rs`]);
+
+  await pressInTree({ key: "a", code: "KeyA", metaKey: true });
+  await pressInTree({ key: "Backspace", code: "Backspace" });
+  await answerConfirm("휴지통으로 이동");
+  await vi.waitFor(() => expect(fsCalls("fs.trash")).toHaveLength(2));
+  expect(fsCalls("fs.trash")[1]!.params.paths).not.toContain(ROOT);
 });

@@ -323,7 +323,11 @@ file-tree-read-failed = 불러오지 못했습니다: { $message }
 file-tree-outside = 프로젝트 밖을 가리킴
 file-tree-ignored-hide = 무시된 파일 숨기기
 file-tree-ignored-show = 무시된 파일 표시
+# 누르면 켜고 끄는 버튼. 켜면 `docs/guides` 처럼 한 줄이 된다
+file-tree-join-folders = 하위 폴더 하나뿐인 폴더 이어서 표시
 tree-search-label = 트리에서 검색
+# 여럿을 골라 끈 메뉴 항목의 이유
+tree-one-only = 하나만 선택하세요
 tree-search-none = 검색 결과가 없습니다
 file-tree-copy-relative-path = 상대 경로 복사
 action-file-tree-select-in = 프로젝트 뷰에서 선택
@@ -357,11 +361,13 @@ file-ops-name-dots = 사용할 수 없는 이름입니다
 file-ops-ok = 확인
 file-ops-cancel = 취소
 file-ops-delete-title = 휴지통으로 이동할까요?
-# $count: 항목 수, $name: 항목이 하나일 때 그 이름
+# $count: 항목 수, $name: 이름(여럿이면 줄마다 하나)
 file-ops-delete-body =
     { $count ->
         [1] { $name }
-       *[other] 항목 { $count }개
+       *[other]
+            항목 { $count }개:
+            { $name }
     }
 # $files: 파일 이름(줄마다 하나). 그 탭은 닫지 않고 「지워짐」 배너로 남는다 — 저장하면 다시 만든다.
 file-ops-delete-unsaved =

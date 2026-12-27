@@ -432,7 +432,9 @@ it("hides and shows ignored target/ with the toolbar toggle", async () => {
   await mount();
   await vi.waitFor(() => expect(row("/work/demo/target")).not.toBeNull());
   const toggle = () =>
-    document.querySelector<HTMLButtonElement>('[data-tool-window="project"] button[aria-pressed]')!;
+    document.querySelector<HTMLButtonElement>(
+      '[data-tool-window="project"] button[aria-label^="무시된 파일"]',
+    )!;
   expect(toggle().getAttribute("aria-label")).toBe("무시된 파일 숨기기");
   await click(toggle());
   expect(row("/work/demo/target")).toBeNull();

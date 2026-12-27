@@ -36,6 +36,7 @@ import {
   pickAll,
   type Picked,
   pickMode,
+  stepTo,
 } from "./selection";
 
 /** 보이는 줄 하나. */
@@ -49,11 +50,35 @@ export interface TreeItem {
   readonly label: string;
 }
 
+/** 줄이 아주 많은 트리(Redis 키 100만 개)는 배열 대신 이것을 준다 — 그릴 때 줄마다 객체를 만들지 않는다. */
+export interface TreeLines {
+  readonly length: number;
+  item(index: number): TreeItem | undefined;
+  /** 없으면 -1. */
+  indexOf(key: string): number;
+}
+
+function linesOf(items: readonly TreeItem[]): TreeLines {
+  let at: Map<string, number> | undefined;
+  return {
+    length: items.length,
+    item: (index) => items[index],
+    indexOf: (key) => {
+      at ??= new Map(items.map((item, index) => [item.key, index]));
+      return at.get(key) ?? -1;
+    },
+  };
+}
+
+function* each(lines: TreeLines) {
+  for (let i = 0; i < lines.length; i++) yield lines.item(i)!;
+}
+
 /** 무엇으로 골랐는가. */
 export type PickedBy = "key" | "click" | "menu" | "all" | "toggle";
 
 export interface TreeOptions {
-  items: readonly TreeItem[];
+  items: readonly TreeItem[] | TreeLines;
   picked: Picked;
   onPick(next: Picked, by: PickedBy): void;
   scroller: RefObject<HTMLElement | null>;
@@ -77,8 +102,8 @@ export function matchAt(name: string, query: string): number {
 }
 
 /** `next` 에서 고르지 않은 줄에까지 닿는 폴더를 뺀다(머리 주석). `now` 는 바꾸기 앞의 것이다. */
-export function exact(
-  items: readonly TreeItem[],
+function exact(
+  lines: TreeLines,
   now: Picked,
   next: Picked,
   mode: "single" | "toggle" | "range",
@@ -89,16 +114,17 @@ export function exact(
   if (mode === "toggle") {
     const key = next.lead;
     if (key === undefined || chosen.has(key) || !now.selected.includes(key)) return next;
-    let index = items.findIndex((i) => i.key === key);
-    for (let depth = items[index]?.depth ?? 0; index >= 0 && depth > 0; index--)
-      if (items[index]!.depth < depth) {
-        depth = items[index]!.depth;
-        drop.add(items[index]!.key);
-      }
+    let index = lines.indexOf(key);
+    for (let depth = lines.item(index)?.depth ?? 0; index >= 0 && depth > 0; index--) {
+      const item = lines.item(index)!;
+      if (item.depth >= depth) continue;
+      depth = item.depth;
+      drop.add(item.key);
+    }
   } else if (next.selected.length > 1) {
     // 펼친 폴더들의 열린 길. 고르지 않은 줄을 만나면 그 줄을 품은 폴더를 모두 뺀다.
     const path: TreeItem[] = [];
-    for (const item of items) {
+    for (const item of each(lines)) {
       while (path.length > 0 && path.at(-1)!.depth >= item.depth) path.pop();
       if (!chosen.has(item.key)) for (const folder of path) drop.add(folder.key);
       if (item.open) path.push(item);
@@ -115,14 +141,16 @@ export function useTree(options: TreeOptions) {
   const [query, setQuery] = useState<string>();
   const searching = useRef<HTMLInputElement>(null);
   const mac = keymapPlatform(navigator.userAgent) === "mac";
-  const { keys, at } = useMemo(() => {
-    const keys = items.map((i) => i.key);
-    return { keys, at: new Map(keys.map((key, index) => [key, index])) };
-  }, [items]);
+  const lines = useMemo(() => ("item" in items ? items : linesOf(items)), [items]);
+  // 열쇠의 목록은 범위로 고를 때만 만든다.
+  const keysOf = useMemo(() => {
+    let keys: string[] | undefined;
+    return () => (keys ??= Array.from(each(lines), (item) => item.key));
+  }, [lines]);
   // 보이지 않게 된 것은 고른 것이 아니다.
-  const picked = useMemo(() => keep(asked, (key) => at.has(key)), [asked, at]);
+  const picked = useMemo(() => keep(asked, (key) => lines.indexOf(key) >= 0), [asked, lines]);
   const chosen = useMemo(() => new Set(picked.selected), [picked]);
-  const leadIndex = picked.lead === undefined ? -1 : (at.get(picked.lead) ?? -1);
+  const leadIndex = picked.lead === undefined ? -1 : lines.indexOf(picked.lead);
   const rowId = (index: number) => `${prefix}-${index}`;
   const rowElement = (index: number) =>
     scroller.current?.ownerDocument.getElementById(rowId(index)) ?? null;
@@ -130,23 +158,23 @@ export function useTree(options: TreeOptions) {
   const go = (next: Picked | undefined, by: PickedBy) => {
     if (!next) return;
     options.onPick(next, by);
-    const index = next.lead === undefined ? undefined : at.get(next.lead);
-    if (index !== undefined) options.scrollTo(index);
+    const index = next.lead === undefined ? -1 : lines.indexOf(next.lead);
+    if (index >= 0) options.scrollTo(index);
   };
   const goTo = (index: number) => {
-    const key = keys[index];
-    if (key !== undefined) go(pick(keys, picked, key, "single"), "key");
+    const key = lines.item(index)?.key;
+    if (key !== undefined) go(pick([], picked, key, "single"), "key");
   };
 
   const toggle = (index: number, open?: boolean) => {
-    const item = items[index];
+    const item = lines.item(index);
     if (item?.open === undefined) return;
     const next = open ?? !item.open;
     if (next === item.open) return;
     if (!next) {
       const hidden = new Set<string>();
-      for (let i = index + 1; i < items.length && items[i]!.depth > item.depth; i++)
-        hidden.add(items[i]!.key);
+      for (let i = index + 1; (lines.item(i)?.depth ?? 0) > item.depth; i++)
+        hidden.add(lines.item(i)!.key);
       const left = collapseInto(picked, item.key, hidden);
       if (left !== picked) options.onPick(left, "toggle");
     }
@@ -154,22 +182,30 @@ export function useTree(options: TreeOptions) {
   };
 
   const activate = (index: number) => {
-    const item = items[index];
+    const item = lines.item(index);
     if (!item) return;
     if (options.onActivate) options.onActivate(item.key);
     else toggle(index);
   };
 
   const parentOf = (index: number) => {
-    const depth = items[index]?.depth ?? 0;
-    for (let i = index - 1; i >= 0; i--) if (items[i]!.depth < depth) return i;
+    const depth = lines.item(index)?.depth ?? 0;
+    for (let i = index - 1; i >= 0; i--) if (lines.item(i)!.depth < depth) return i;
     return -1;
   };
 
-  const matches = useMemo(() => {
-    if (!query) return [];
-    return items.flatMap((item, index) => (matchAt(item.label, query) >= 0 ? [index] : []));
-  }, [items, query]);
+  const matching = (text: string) => {
+    const out: number[] = [];
+    if (text !== "")
+      for (let i = 0; i < lines.length; i++)
+        if (matchAt(lines.item(i)!.label, text) >= 0) out.push(i);
+    return out;
+  };
+  const matches = useMemo(
+    () => matching(query ?? ""),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `matching` 은 `lines` 만 읽는다.
+    [lines, query],
+  );
   const jump = (from: number, step: 1 | -1, among = matches) => {
     const ordered = step > 0 ? among : [...among].reverse();
     const next = ordered.find((i) => (step > 0 ? i >= from : i <= from)) ?? ordered[0];
@@ -177,12 +213,7 @@ export function useTree(options: TreeOptions) {
   };
   const search = (text: string) => {
     setQuery(text);
-    if (text !== "")
-      jump(
-        Math.max(0, leadIndex),
-        1,
-        items.flatMap((item, index) => (matchAt(item.label, text) >= 0 ? [index] : [])),
-      );
+    jump(Math.max(0, leadIndex), 1, matching(text));
   };
   const closeSearch = (focus: boolean) => {
     setQuery(undefined);
@@ -199,22 +230,25 @@ export function useTree(options: TreeOptions) {
       if (to) {
         const height = scroller.current?.clientHeight ?? 0;
         const page = Math.max(1, Math.floor(height / options.rowHeight) - 1);
-        const next = move(keys, picked, to, e.shiftKey, page);
-        go(next && exact(items, picked, next, e.shiftKey ? "range" : "single"), "key");
+        if (!e.shiftKey) goTo(stepTo(lines.length, leadIndex, to, page));
+        else {
+          const next = move(keysOf(), picked, to, true, page);
+          go(next && exact(lines, picked, next, "range"), "key");
+        }
         return true;
       }
       if (e.altKey) return false;
       if (e.metaKey || e.ctrlKey) {
         const all = (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.shiftKey;
         if (!all || e.key.toLowerCase() !== "a") return false;
-        options.onPick(pickAll(keys, picked), "all");
+        options.onPick(pickAll(keysOf(), picked), "all");
         return true;
       }
-      const item = items[leadIndex];
+      const item = lines.item(leadIndex);
       switch (e.key) {
         case "ArrowRight":
           if (item?.open === false) toggle(leadIndex, true);
-          else if (item?.open && (items[leadIndex + 1]?.depth ?? 0) > item.depth)
+          else if (item?.open && (lines.item(leadIndex + 1)?.depth ?? 0) > item.depth)
             goTo(leadIndex + 1);
           return true;
         case "ArrowLeft":
@@ -266,7 +300,7 @@ export function useTree(options: TreeOptions) {
     } as const,
     /** `role="treeitem"` 줄에 편다. */
     rowProps(index: number) {
-      const item = items[index]!;
+      const item = lines.item(index)!;
       return {
         id: rowId(index),
         role: "treeitem",
@@ -276,8 +310,8 @@ export function useTree(options: TreeOptions) {
         "data-tree-lead": index === leadIndex ? "" : undefined,
         onClick: (e: MouseEvent) => {
           const mode = pickMode(e, mac);
-          const next = pick(keys, picked, item.key, mode);
-          options.onPick(exact(items, picked, next, mode), "click");
+          const next = pick(mode === "range" ? keysOf() : [], picked, item.key, mode);
+          options.onPick(exact(lines, picked, next, mode), "click");
         },
         onDoubleClick: (e: MouseEvent) => {
           if (pickMode(e, mac) === "single") activate(index);
@@ -288,25 +322,25 @@ export function useTree(options: TreeOptions) {
     toggleProps(index: number) {
       return {
         onClick: (e: MouseEvent) => {
-          if (items[index]?.open === undefined) return;
+          if (lines.item(index)?.open === undefined) return;
           e.stopPropagation();
           toggle(index);
         },
         onDoubleClick: (e: MouseEvent) => {
-          if (items[index]?.open !== undefined) e.stopPropagation();
+          if (lines.item(index)?.open !== undefined) e.stopPropagation();
         },
       };
     },
     toggle,
     /** 우클릭한 줄의 메뉴가 닿을 것: 고른 것 위면 고른 것 전부, 밖이면 그 줄만(그리고 그것을 고른다). */
     pickForMenu(index: number): Picked {
-      const key = keys[index]!;
+      const { key } = lines.item(index)!;
       if (chosen.has(key)) return picked;
-      const next = pick(keys, picked, key, "single");
+      const next = pick([], picked, key, "single");
       options.onPick(next, "menu");
       return next;
     },
-    pickEverything: () => options.onPick(pickAll(keys, picked), "all"),
+    pickEverything: () => options.onPick(pickAll(keysOf(), picked), "all"),
     /** 가상 목록이 지금 줄을 늘 그리게 한다(머리 주석). */
     keepLead: useKeepLead(leadIndex),
     /** 찾기 칸. 트리를 감싼 `relative` 요소 안, 트리의 앞에 둔다. */

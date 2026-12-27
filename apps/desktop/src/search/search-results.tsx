@@ -3,23 +3,19 @@
 // 언어 서버의 사용처(위치 팝업의 `⌘↩` — 15-m4-plan M4-08, 결정 M4-D22)도 같은 트리로 받는다 — 줄은 위치로 가기로 열고, 루트 밖
 // 파일의 줄은 읽기 토큰째 외부 소스 탭으로 연다.
 //
-// 키: ↑↓ 이동, → 펼침 · ← 접음(줄 행에서는 그 파일로), Enter · 더블클릭은 줄을 그 위치에서 연다(파일 행은 펼치고 접는다).
+// 키와 여럿 고르기는 ui/tree 다. Enter · 더블클릭은 줄을 그 위치에서 연다(파일 행은 펼치고 접는다).
 
 import type { SearchLine } from "@pitwall/rpc-client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { IDockviewPanelProps } from "dockview-react";
-import { ChevronDown, ChevronRight, File, Square } from "lucide-react";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { File, Square } from "lucide-react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
 import type { UsageFile } from "../lsp/navigation";
+import { NOTHING, type Picked } from "../ui/tree/selection";
+import { TreeArrow, treeRowClass } from "../ui/tree/tree-row";
+import { type TreeItem, useTree } from "../ui/tree/use-tree";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import { openSnapshotRow, useFindWindow } from "./find-in-files";
 import { FindStatusText, useFindSnapshot } from "./find-popup";
@@ -159,12 +155,41 @@ function ResultTree<F extends TreeFile>({
   open(file: F, line: SearchLine): void;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [selectedKey, setSelectedKey] = useState<string>();
+  const [picked, setPicked] = useState<Picked>(NOTHING);
   const scrollRef = useRef<HTMLDivElement>(null);
   // `version` 이 바뀌면 같은 배열이라도 다시 펼친다(찾기 결과는 받는 동안 같은 배열에 쌓인다).
   const rows = useMemo(() => resultRows(files, collapsed), [files, version, collapsed]);
-  const selected =
-    selectedKey === undefined ? -1 : rows.findIndex((r) => rowKey(r) === selectedKey);
+  const items = useMemo(
+    () =>
+      rows.map((row): TreeItem =>
+        row.kind === "file"
+          ? { key: rowKey(row), depth: 0, open: !row.collapsed, label: baseName(row.file.path) }
+          : { key: rowKey(row), depth: 1, label: row.line.preview },
+      ),
+    [rows],
+  );
+  const ui = useTree({
+    items,
+    picked,
+    onPick: setPicked,
+    scroller: scrollRef,
+    rowHeight: ROW_HEIGHT,
+    scrollTo: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+    onToggle: (key, unfold) =>
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        if (unfold) next.delete(key);
+        else next.add(key);
+        return next;
+      }),
+    onActivate: (key) => {
+      const index = rows.findIndex((r) => rowKey(r) === key);
+      const row = rows[index];
+      if (row?.kind === "file") ui.toggle(index);
+      else if (row) open(row.file, row.line);
+    },
+    idPrefix: "search-result",
+  });
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -172,60 +197,8 @@ function ResultTree<F extends TreeFile>({
     estimateSize: () => ROW_HEIGHT,
     getItemKey: (index) => (rows[index] ? rowKey(rows[index]) : index),
     overscan: 12,
+    rangeExtractor: ui.keepLead,
   });
-  const [scrollPending, setScrollPending] = useState(0);
-  useLayoutEffect(() => {
-    if (scrollPending > 0 && selected >= 0) virtualizer.scrollToIndex(selected, { align: "auto" });
-  }, [scrollPending, selected, virtualizer]);
-
-  const select = (index: number) => {
-    const row = rows[index];
-    if (!row) return;
-    setSelectedKey(rowKey(row));
-    setScrollPending((n) => n + 1);
-  };
-  const toggle = (file: F, unfold?: boolean) =>
-    setCollapsed((prev) => {
-      const key = fileKey(file);
-      const next = new Set(prev);
-      const close = unfold === undefined ? !next.has(key) : !unfold;
-      if (close) next.add(key);
-      else next.delete(key);
-      return next;
-    });
-  const activate = (row: ResultRow<F>) => {
-    if (row.kind === "file") toggle(row.file);
-    else open(row.file, row.line);
-  };
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    const row = rows[selected];
-    switch (e.key) {
-      case "ArrowDown":
-        select(selected < 0 ? 0 : Math.min(rows.length - 1, selected + 1));
-        break;
-      case "ArrowUp":
-        select(Math.max(0, selected - 1));
-        break;
-      case "ArrowRight":
-        if (row?.kind === "file" && row.collapsed) toggle(row.file, true);
-        else select(selected + 1);
-        break;
-      case "ArrowLeft":
-        if (row?.kind === "file" && !row.collapsed) toggle(row.file, false);
-        else if (row?.kind === "line")
-          select(rows.findIndex((r) => r.kind === "file" && r.file === row.file));
-        break;
-      case "Enter":
-        if (row) activate(row);
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
   return (
     <>
       <div className="flex h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 text-ui-sm">
@@ -233,15 +206,13 @@ function ResultTree<F extends TreeFile>({
         {status}
         {action}
       </div>
-      <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+      <div className={`relative flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+        {ui.searchBox}
         <div
           ref={scrollRef}
-          role="tree"
           aria-label={label}
-          aria-activedescendant={selected >= 0 ? `search-result-${selected}` : undefined}
-          tabIndex={0}
+          {...ui.treeProps}
           data-keymap-context="searchResults"
-          onKeyDown={onKeyDown}
           className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
         >
           <div
@@ -252,33 +223,22 @@ function ResultTree<F extends TreeFile>({
             {virtualizer.getVirtualItems().map((item) => {
               const row = rows[item.index];
               if (!row) return null;
-              const isSelected = item.index === selected;
               return (
                 <div
+                  {...ui.rowProps(item.index)}
                   key={item.key}
-                  id={`search-result-${item.index}`}
-                  role="treeitem"
-                  aria-level={row.kind === "file" ? 1 : 2}
-                  aria-expanded={row.kind === "file" ? !row.collapsed : undefined}
-                  aria-selected={isSelected}
                   data-search-result={rowKey(row)}
-                  onClick={() => {
-                    setSelectedKey(rowKey(row));
-                    if (row.kind === "file") toggle(row.file);
-                  }}
-                  onDoubleClick={() => row.kind === "line" && activate(row)}
                   style={{ transform: `translateY(${item.start}px)`, height: ROW_HEIGHT }}
-                  className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${
-                    isSelected ? "bg-ui-active" : "hover:bg-ui-hover"
-                  } ${row.kind === "file" ? "pl-1" : "pl-8"}`}
+                  className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${treeRowClass(
+                    {
+                      picked: ui.isPicked(rowKey(row)),
+                      lead: item.index === ui.leadIndex,
+                    },
+                  )} ${row.kind === "file" ? "pl-1" : "pl-8"}`}
                 >
                   {row.kind === "file" ? (
                     <>
-                      {row.collapsed ? (
-                        <ChevronRight size={12} aria-hidden className="flex-none" />
-                      ) : (
-                        <ChevronDown size={12} aria-hidden className="flex-none" />
-                      )}
+                      <TreeArrow open={!row.collapsed} {...ui.toggleProps(item.index)} />
                       <File size={13} aria-hidden className="flex-none" />
                       <span className="flex-none">{baseName(row.file.path)}</span>
                       <span

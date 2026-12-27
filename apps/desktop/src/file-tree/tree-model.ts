@@ -13,6 +13,8 @@
 
 import type { EntryKind, FsList } from "@pitwall/rpc-client";
 
+import { collapseInto, keep, NOTHING, type Picked } from "../ui/tree/selection";
+
 /** `fs.changed` 의 내용(crates/pw-fs/src/watch/mod.rs 의 `FsChanged`). 이벤트 타입이라 RPC 생성물에 없다. */
 export interface FsChanged {
   root: string;
@@ -38,7 +40,12 @@ export interface TreeEntry {
 }
 
 export interface TreeRow {
+  /** 합친 줄이면 맨 안쪽 폴더다 — 동작은 그 폴더에 한다. */
   entry: TreeEntry;
+  /** 보이는 이름. 합친 줄이면 `docs/guides` 처럼 잇는다. */
+  name: string;
+  /** 합친 줄의 바깥 폴더들(바깥부터). 보통은 비었다. */
+  through: readonly string[];
   /** 루트가 0. */
   depth: number;
   expanded: boolean;
@@ -111,10 +118,13 @@ export class FileTreeModel {
   private nextRequest = 1;
   /** 루트를 바꿀 때마다 오른다. 옛 루트의 응답을 버린다. */
   private generation = 0;
-  private selectedPath: string | undefined;
+  /** 고른 것과 지금 줄(경로). 화면이 바꾸고(`pick`), 여기서는 옮기거나 사라진 경로를 따라간다. */
+  private now: Picked = NOTHING;
   /** 되살릴 펼침(`restoreExpanded`). 루트가 `root` 가 되면 편다. */
   private wanted: { root: string; paths: string[] } | undefined;
   private mode: IgnoredMode = "dim";
+  /** 하위 폴더 하나만 든 폴더를 그 폴더와 한 줄로 잇는가. */
+  private joined = false;
   private version = 0;
   private cachedRows: { version: number; rows: TreeRow[] } | undefined;
   private readonly listeners = new Set<() => void>();
@@ -140,8 +150,26 @@ export class FileTreeModel {
     return this.root;
   }
 
+  /** 한 항목에 하는 일의 대상: 지금 줄. 고른 것이 아니면(⌘클릭으로 뺐다) 고른 것의 마지막. */
   selected(): string | undefined {
-    return this.selectedPath;
+    const { selected, lead } = this.now;
+    return lead !== undefined && selected.includes(lead) ? lead : selected.at(-1);
+  }
+
+  picked(): Picked {
+    return this.now;
+  }
+
+  pick(next: Picked) {
+    if (next === this.now) return;
+    this.now = next;
+    this.changed();
+  }
+
+  /** 여러 항목에 하는 일의 대상(루트는 뺀다). 고른 폴더 안의 것은 그 폴더에 든다 — 같은 것을 두 번 지우거나 옮기지 않게. */
+  targets(): string[] {
+    const paths = this.now.selected.filter((p) => p !== this.root);
+    return paths.filter((p) => !paths.some((other) => other !== p && isWithin(p, other, this.sep)));
   }
 
   ignoredMode(): IgnoredMode {
@@ -163,7 +191,7 @@ export class FileTreeModel {
     this.errors.clear();
     this.aliases.clear();
     this.requests.clear();
-    this.selectedPath = undefined;
+    this.now = NOTHING;
     if (root === undefined) {
       this.rootEntry = undefined;
       this.changed();
@@ -225,10 +253,31 @@ export class FileTreeModel {
     this.changed();
   }
 
-  select(path: string | undefined) {
-    if (path === this.selectedPath) return;
-    this.selectedPath = path;
+  joinsFolders(): boolean {
+    return this.joined;
+  }
+
+  setJoinsFolders(joined: boolean) {
+    if (joined === this.joined) return;
+    this.joined = joined;
     this.changed();
+  }
+
+  /** 이 폴더에 보이는 것이 폴더 하나뿐이면 그 폴더. 목록을 읽은 폴더만 안다. */
+  private onlyFolder(path: string): TreeEntry | undefined {
+    if (!this.joined || path === this.root) return undefined;
+    const shown = this.listings
+      .get(path)
+      ?.entries.filter((e) => this.mode !== "hide" || !e.ignored || this.leadsToSelection(e.path));
+    const only = shown?.length === 1 ? shown[0]! : undefined;
+    return only?.dir && !only.symlink ? only : undefined;
+  }
+
+  select(path: string | undefined) {
+    if (path === undefined) return this.pick(NOTHING);
+    const { selected, lead } = this.now;
+    if (selected.length === 1 && selected[0] === path && lead === path) return;
+    this.pick({ selected: [path], anchor: path, lead: path });
   }
 
   private entry(path: string): TreeEntry | undefined {
@@ -245,11 +294,21 @@ export class FileTreeModel {
     if (!entry?.dir || entry.outside) return Promise.resolve();
     if (!this.expanded.has(path)) {
       this.expanded.add(path);
+      // 한 줄로 이은 폴더는 바깥 폴더가 접힌 채일 수 있다(목록을 읽고 접었다).
+      for (let p = parentOf(path, this.sep); p && this.onlyFolder(p); p = parentOf(p, this.sep))
+        this.expanded.add(p);
       this.changed();
     }
     const listing = this.listings.get(path);
-    if (listing && !listing.stale) return this.loadStaleBelow(listing);
-    return this.loading.get(path) ?? this.load(path);
+    const read =
+      listing && !listing.stale
+        ? this.loadStaleBelow(listing)
+        : (this.loading.get(path) ?? this.load(path));
+    if (!this.joined) return read;
+    return read.then(() => {
+      const only = this.expanded.has(path) ? this.onlyFolder(path) : undefined;
+      return only && !this.expanded.has(only.path) ? this.expand(only.path) : undefined;
+    });
   }
 
   /**
@@ -270,13 +329,14 @@ export class FileTreeModel {
 
   collapse(path: string) {
     if (!this.expanded.delete(path)) return;
-    // 접은 폴더 안에 선택이 있으면 그 폴더로 올린다(IntelliJ 와 같다).
-    if (
-      this.selectedPath &&
-      this.selectedPath !== path &&
-      isWithin(this.selectedPath, path, this.sep)
-    )
-      this.selectedPath = path;
+    // 가려지는 것은 고른 것에서 뺀다. 하나만 골랐던 것이면 폴더로 올린다(IntelliJ 와 같다). 여럿이면 올리지 않는다 — 고르지 않은 파일까지
+    // 지우기가 닿는다(ui/tree/selection.ts `collapseInto`).
+    const inside = (p: string) => p !== path && isWithin(p, path, this.sep);
+    const { selected, lead } = this.now;
+    if (selected.length === 1 && inside(selected[0]!))
+      this.now = { selected: [path], anchor: path, lead: path };
+    else if (selected.some(inside) || (lead !== undefined && inside(lead)))
+      this.now = collapseInto(this.now, path, new Set([...selected, lead ?? ""].filter(inside)));
     this.changed();
   }
 
@@ -342,15 +402,17 @@ export class FileTreeModel {
     const kept = new Set(entries.filter((e) => e.dir).map((e) => e.path));
     for (const gone of old.entries.filter((e) => e.dir && !kept.has(e.path)))
       this.forgetBelow(gone.path);
+    // 고른 것 중 사라진 것을 뺀다. 남은 것이 없으면 그 폴더를 고른다.
     const names = new Set(entries.map((e) => e.path));
-    if (
-      this.selectedPath &&
-      isWithin(this.selectedPath, path, this.sep) &&
-      this.selectedPath !== path
-    ) {
-      const child = old.entries.find((e) => isWithin(this.selectedPath!, e.path, this.sep));
-      if (child && !names.has(child.path)) this.selectedPath = path;
-    }
+    const gone = old.entries.filter((e) => !names.has(e.path));
+    if (gone.length === 0) return;
+    const left = (p: string) => !gone.some((e) => isWithin(p, e.path, this.sep));
+    const next = keep(this.now, left);
+    if (next === this.now) return;
+    this.now =
+      next.selected.length > 0 || this.now.selected.length === 0
+        ? next
+        : { selected: [path], anchor: path, lead: path };
   }
 
   // Map · Set 은 돌면서 지금 항목을 지워도 된다(남은 항목은 그대로 돈다).
@@ -459,8 +521,13 @@ export class FileTreeModel {
         this.expanded.delete(path);
         this.expanded.add(rebase(path));
       }
-    if (this.selectedPath && isWithin(this.selectedPath, from, this.sep))
-      this.selectedPath = rebase(this.selectedPath);
+    const follow = (p: string) => (isWithin(p, from, this.sep) ? rebase(p) : p);
+    const { selected, anchor, lead } = this.now;
+    this.now = {
+      selected: selected.map(follow),
+      anchor: anchor === undefined ? undefined : follow(anchor),
+      lead: lead === undefined ? undefined : follow(lead),
+    };
     return this.touched([from, to], ["removed", "created"]);
   }
 
@@ -522,7 +589,7 @@ export class FileTreeModel {
   }
 
   private leadsToSelection(path: string): boolean {
-    return this.selectedPath !== undefined && isWithin(this.selectedPath, path, this.sep);
+    return this.now.selected.some((p) => isWithin(p, path, this.sep));
   }
 
   /**
@@ -533,11 +600,23 @@ export class FileTreeModel {
     if (this.cachedRows?.version === this.version) return this.cachedRows.rows;
     const rows: TreeRow[] = [];
     const hide = this.mode === "hide";
-    const visit = (entry: TreeEntry, depth: number) => {
-      const expanded = entry.dir && this.expanded.has(entry.path);
+    const visit = (head: TreeEntry, depth: number) => {
+      let entry = head;
+      let name = head.name;
+      let open = true;
+      const through: string[] = [];
+      for (let only = this.onlyFolder(entry.path); only; only = this.onlyFolder(entry.path)) {
+        open &&= this.expanded.has(entry.path);
+        through.push(entry.path);
+        name += `/${only.name}`;
+        entry = only;
+      }
+      const expanded = open && entry.dir && this.expanded.has(entry.path);
       const listing = expanded ? this.listings.get(entry.path) : undefined;
       rows.push({
         entry,
+        name,
+        through,
         depth,
         expanded,
         loading: expanded && !listing && !this.errors.has(entry.path),

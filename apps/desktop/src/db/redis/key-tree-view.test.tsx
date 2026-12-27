@@ -19,7 +19,7 @@ declare global {
 vi.mock("../../keymap/keymap-provider", () => ({ useKeymapPopup: () => {} }));
 
 const noop = () => {};
-const ACTIONS = { open: noop, editTtl: noop, remove: noop, rename: noop, copyName: noop };
+const ACTIONS = { open: noop, editTtl: noop, remove: noop, rename: noop, copyNames: noop };
 const info = (key: string): KvKeyInfo => ({ key, kind: "string", ttlMs: null, size: 1 });
 
 let root: Root | undefined;

@@ -17,8 +17,8 @@ import type { Action } from "@pitwall/keymap";
 import type { LspDiagnostic, LspDiagnosticsCounts } from "@pitwall/rpc-client";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { DockviewApi, IDockviewPanelProps } from "dockview-react";
-import { ChevronDown, ChevronRight, CircleX, File, TriangleAlert } from "lucide-react";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CircleX, File, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { targetView } from "../editor/editor-ops";
@@ -28,6 +28,9 @@ import { type ProjectStrings, useProjectStrings } from "../layout/strings";
 import { useActiveWorktree } from "../open-with/active-worktree";
 import { useHost } from "../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
+import { NOTHING, type Picked } from "../ui/tree/selection";
+import { TreeArrow, treeRowClass } from "../ui/tree/tree-row";
+import { type TreeItem, useTree } from "../ui/tree/use-tree";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
 import {
   callSafely,
@@ -385,7 +388,7 @@ function ProblemsView({
   const [scope, setScope] = useState<"file" | "project">("project");
   const [shown, setShown] = useState<ReadonlySet<LspSeverity>>(new Set(SEVERITIES));
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const [selectedKey, setSelectedKey] = useState<string>();
+  const [picked, setPicked] = useState<Picked>(NOTHING);
   const scrollRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () => problemRows(data, active, scope, shown, collapsed),
@@ -402,8 +405,37 @@ function ProblemsView({
     scope === "project"
       ? data.truncated
       : active !== undefined && (data.files.get(active)?.truncated ?? false);
-  const selected =
-    selectedKey === undefined ? -1 : rows.findIndex((r) => rowKey(r) === selectedKey);
+  const items = useMemo(
+    () =>
+      rows.map((row): TreeItem =>
+        row.kind === "file"
+          ? { key: rowKey(row), depth: 0, open: !row.collapsed, label: baseName(row.path) }
+          : { key: rowKey(row), depth: 1, label: row.diagnostic.message },
+      ),
+    [rows],
+  );
+  const ui = useTree({
+    items,
+    picked,
+    onPick: setPicked,
+    scroller: scrollRef,
+    rowHeight: ROW_HEIGHT,
+    scrollTo: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+    onToggle: (path, open) =>
+      setCollapsed((prev) => {
+        const next = new Set(prev);
+        if (open) next.delete(path);
+        else next.add(path);
+        return next;
+      }),
+    onActivate: (key) => {
+      const index = rows.findIndex((r) => rowKey(r) === key);
+      const row = rows[index];
+      if (row?.kind === "file") ui.toggle(index);
+      else if (row) goTo(row.path, row.diagnostic);
+    },
+    idPrefix: "problem",
+  });
 
   const virtualizer = useVirtualizer({
     count: rows.length,
@@ -411,35 +443,13 @@ function ProblemsView({
     estimateSize: () => ROW_HEIGHT,
     getItemKey: (index) => (rows[index] ? rowKey(rows[index]) : index),
     overscan: 12,
+    rangeExtractor: ui.keepLead,
   });
-  const [scrollPending, setScrollPending] = useState(0);
-  useLayoutEffect(() => {
-    if (scrollPending > 0 && selected >= 0) virtualizer.scrollToIndex(selected, { align: "auto" });
-  }, [scrollPending, selected, virtualizer]);
-
-  const select = (index: number) => {
-    const row = rows[index];
-    if (!row) return;
-    setSelectedKey(rowKey(row));
-    setScrollPending((n) => n + 1);
-  };
-  const toggle = (path: string, open?: boolean) =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      const close = open === undefined ? !next.has(path) : !open;
-      if (close) next.add(path);
-      else next.delete(path);
-      return next;
-    });
-  const activate = (row: ProblemRow) => {
-    if (row.kind === "file") {
-      toggle(row.path);
-      return;
-    }
-    const { start } = row.diagnostic.range;
+  const goTo = (path: string, diagnostic: LspDiagnostic) => {
+    const { start } = diagnostic.range;
     void workspace.navigateTo(
       {
-        path: row.path,
+        path,
         // 진단은 창의 이 머신 연결의 언어 서버 것이다(M7-11).
         machine: LOCAL_MACHINE,
         ...(connection.worktree !== undefined && { worktree: connection.worktree }),
@@ -448,33 +458,6 @@ function ProblemsView({
       },
       { record: true },
     );
-  };
-  const onKeyDown = (e: KeyboardEvent) => {
-    const row = rows[selected];
-    switch (e.key) {
-      case "ArrowDown":
-        select(selected < 0 ? 0 : Math.min(rows.length - 1, selected + 1));
-        break;
-      case "ArrowUp":
-        select(Math.max(0, selected - 1));
-        break;
-      case "ArrowRight":
-        if (row?.kind === "file" && row.collapsed) toggle(row.path, true);
-        else select(selected + 1);
-        break;
-      case "ArrowLeft":
-        if (row?.kind === "file" && !row.collapsed) toggle(row.path, false);
-        else if (row?.kind === "diagnostic")
-          select(rows.findIndex((r) => r.kind === "file" && r.path === row.path));
-        break;
-      case "Enter":
-        if (row) activate(row);
-        break;
-      default:
-        return;
-    }
-    e.preventDefault();
-    e.stopPropagation();
   };
   const toggleSeverity = (severity: LspSeverity) =>
     setShown((prev) => {
@@ -529,15 +512,13 @@ function ProblemsView({
           {data.loading ? T.loading : scope === "file" && active === undefined ? T.noFile : T.empty}
         </p>
       ) : (
-        <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+        <div className={`relative flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
+          {ui.searchBox}
           <div
             ref={scrollRef}
-            role="tree"
             aria-label={T.title}
-            aria-activedescendant={selected >= 0 ? `problem-${selected}` : undefined}
-            tabIndex={0}
+            {...ui.treeProps}
             data-keymap-context="problems"
-            onKeyDown={onKeyDown}
             className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
           >
             <div
@@ -552,15 +533,14 @@ function ProblemsView({
                   <ProblemRowView
                     key={item.key}
                     row={row}
-                    index={item.index}
                     start={item.start}
-                    selected={item.index === selected}
+                    look={treeRowClass({
+                      picked: ui.isPicked(rowKey(row)),
+                      lead: item.index === ui.leadIndex,
+                    })}
                     strings={T}
-                    onSelect={() => {
-                      setSelectedKey(rowKey(row));
-                      if (row.kind === "file") toggle(row.path);
-                    }}
-                    onActivate={() => row.kind === "diagnostic" && activate(row)}
+                    rowProps={ui.rowProps(item.index)}
+                    toggleProps={ui.toggleProps(item.index)}
                   />
                 );
               })}
@@ -574,41 +554,29 @@ function ProblemsView({
 
 function ProblemRowView({
   row,
-  index,
   start,
-  selected,
+  look,
   strings: T,
-  onSelect,
-  onActivate,
+  rowProps,
+  toggleProps,
 }: {
   row: ProblemRow;
-  index: number;
   start: number;
-  selected: boolean;
+  look: string;
   strings: DiagnosticStringsUi;
-  onSelect: () => void;
-  onActivate: () => void;
+  rowProps: ReturnType<ReturnType<typeof useTree>["rowProps"]>;
+  toggleProps: ReturnType<ReturnType<typeof useTree>["toggleProps"]>;
 }) {
   const common = {
-    id: `problem-${index}`,
-    role: "treeitem",
-    "aria-selected": selected,
+    ...rowProps,
     "data-problem-row": rowKey(row),
-    onClick: onSelect,
-    onDoubleClick: onActivate,
     style: { transform: `translateY(${start}px)`, height: ROW_HEIGHT },
   } as const;
-  const base = `absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${
-    selected ? "bg-ui-active" : "hover:bg-ui-hover"
-  }`;
+  const base = `absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 ${look}`;
   if (row.kind === "file")
     return (
-      <div {...common} aria-level={1} aria-expanded={!row.collapsed} className={`${base} pl-1`}>
-        {row.collapsed ? (
-          <ChevronRight size={12} aria-hidden className="flex-none" />
-        ) : (
-          <ChevronDown size={12} aria-hidden className="flex-none" />
-        )}
+      <div {...common} className={`${base} pl-1`}>
+        <TreeArrow open={!row.collapsed} {...toggleProps} />
         <File size={13} aria-hidden className="flex-none" />
         <span className="flex-none">{baseName(row.path)}</span>
         <span className="min-w-0 truncate text-ui-muted-foreground" title={row.path}>
@@ -625,7 +593,6 @@ function ProblemRowView({
   return (
     <div
       {...common}
-      aria-level={2}
       aria-label={`${T.severity[d.severity]} ${where} ${d.message}`}
       data-severity={d.severity}
       className={`${base} pl-8`}

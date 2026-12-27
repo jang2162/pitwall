@@ -150,7 +150,7 @@ function Items({ items }: { items: readonly StatusBarItem[] }) {
 }
 
 const BAR =
-  "flex h-[var(--app-size-status-bar)] items-center gap-3 border-t-(length:--app-window-line-width) border-[var(--app-window-line)] bg-ui-statusbar px-2 text-ui-sm text-ui-statusbar-foreground";
+  "flex h-[var(--app-size-status-bar)] items-center gap-3 border-t-(length:--app-frame-line-width) border-[var(--app-window-line)] bg-ui-statusbar px-2 text-ui-sm text-ui-statusbar-foreground";
 
 /** 새 창의 상태바에 두는 항목: 파일에 딸린 것과 브랜치. 작업 · 연결 상태는 프로젝트 창에만 있다. */
 const IN_TAB_WINDOW: ReadonlySet<string> = new Set([

@@ -56,6 +56,9 @@ async function draw(
 }
 
 const row = (name: string) => document.querySelector<HTMLElement>(`[data-variable="${name}"]`)!;
+/** 펼침 표시를 누른다. */
+const toggle = (name: string) =>
+  act(async () => (row(name).firstElementChild as HTMLElement).click());
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 5)));
 
 describe("the variables tree", () => {
@@ -79,7 +82,7 @@ describe("the variables tree", () => {
     expect(asked).toEqual([]);
     expect(row("Locals").closest("[role=treeitem]")!.getAttribute("aria-expanded")).toBe("false");
 
-    await act(async () => row("Locals").click());
+    await toggle("Locals");
     await settle();
     expect(asked).toEqual([[1, 0, PAGE]]);
     expect(row("i").textContent).toContain("3");
@@ -87,7 +90,7 @@ describe("the variables tree", () => {
     expect(row("user")).not.toBeNull();
     expect(asked).toHaveLength(1);
 
-    await act(async () => row("user").click());
+    await toggle("user");
     await settle();
     expect(asked).toEqual([
       [1, 0, PAGE],
@@ -95,8 +98,8 @@ describe("the variables tree", () => {
     ]);
     expect(row("name").textContent).toContain('"kim"');
     // 접었다 다시 펼쳐도 다시 읽지 않는다.
-    await act(async () => row("user").click());
-    await act(async () => row("user").click());
+    await toggle("user");
+    await toggle("user");
     expect(asked).toHaveLength(2);
   });
 
@@ -111,7 +114,7 @@ describe("the variables tree", () => {
       start: 0,
       count: PAGE,
     }));
-    await act(async () => row("s").click());
+    await toggle("s");
     await settle();
     expect(row("esc").textContent).toContain("\\x1b[31mred\\x1b[0m");
     expect(row("rtl").textContent).toContain("a\\u{202e}b");
@@ -136,9 +139,9 @@ describe("the variables tree", () => {
       },
       "en",
     );
-    await act(async () => row("list").click());
+    await toggle("list");
     await settle();
-    const more = document.querySelector<HTMLButtonElement>("[data-variables-more]")!;
+    const more = document.querySelector<HTMLElement>("[data-variables-more]")!;
     expect(more.textContent).toBe(`${PAGE} more…`);
     await act(async () => more.click());
     await settle();
@@ -155,12 +158,12 @@ describe("a self-referencing value", () => {
       asked += 1;
       return { variables: [variable(`next${asked}`, "Node", 1)], start, count };
     });
-    await act(async () => row("node").click());
+    await toggle("node");
     await settle();
     for (let i = 1; i < MAX_DEPTH; i++) {
       const next = row(`next${i}`);
       if (!next) break;
-      await act(async () => next.click());
+      await toggle(`next${i}`);
       await settle();
     }
     // 깊이 상한까지만 읽고 그 아래는 「너무 깊다」.

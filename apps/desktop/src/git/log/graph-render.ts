@@ -76,7 +76,7 @@ export function paletteOf(values: TokenValues): Palette {
     lanes: Array.from({ length: GRAPH_LANES }, (_, i) => values[graphLaneToken(i)]),
     folded: values["graph.lane.folded"],
     node: values["graph.node"],
-    background: values["ui.panelBackground"],
+    background: values["editor.background"],
     foreground: values["ui.foreground"],
     muted: values["ui.mutedForeground"],
     selected: values["ui.activeBackground"],

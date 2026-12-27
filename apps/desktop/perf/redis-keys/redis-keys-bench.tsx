@@ -124,7 +124,7 @@ const store = createThemeStore({
 const l10n = bundledLocalization("ko");
 const root = createRoot(document.getElementById("root")!);
 const noop = () => {};
-const ACTIONS = { open: noop, editTtl: noop, remove: noop, rename: noop, copyName: noop };
+const ACTIONS = { open: noop, editTtl: noop, remove: noop, rename: noop, copyNames: noop };
 
 let swap: ((b: { tree: KeyTree; scan: KeyScan }) => void) | undefined;
 

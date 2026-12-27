@@ -178,7 +178,7 @@ export const TOKENS = [
   "ui.foreground",
   "ui.mutedForeground",
   "ui.border",
-  // 창과 창 사이의 선(툴 윈도우 · 에디터 · 레일 · 상태바의 경계)과, 한 창 안을 나누는 옅은 선. 테마에 없으면 만든다(`DERIVED`).
+  // 카드(창)의 테두리와 나란한 두 문서 사이의 선, 그리고 한 창 안을 나누는 선. 테마에 없으면 만든다(`DERIVED`).
   "ui.windowBorder",
   "ui.innerBorder",
   "ui.panelBackground",
@@ -264,7 +264,8 @@ const APPEARANCES = ["light", "dark"] as const;
 const DERIVED: Partial<Record<TokenName, (value: (token: TokenName) => string) => string>> = {
   "ui.windowBorder": (value) =>
     `color-mix(in srgb, ${value("ui.border")} 94%, ${value("ui.mutedForeground")})`,
-  "ui.innerBorder": (value) => `color-mix(in srgb, ${value("ui.border")} 60%, transparent)`,
+  "ui.innerBorder": (value) =>
+    `color-mix(in srgb, ${value("ui.border")} 88%, ${value("ui.mutedForeground")})`,
 };
 
 // 마디는 영숫자만 받는다. `-` 를 허용하면 `a.b-c` 와 `a.b.c` 가 같은 변수(`--pw-a-b-c`)가 된다.

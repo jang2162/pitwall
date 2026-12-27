@@ -261,16 +261,39 @@ function canMeasure(api: DockviewApi): boolean {
   return api.width > 0 && api.height > 0 && !api.hasMaximizedGroup();
 }
 
+/** 칸 사이의 틈(px). 없으면 0. */
+const gapByApi = new WeakMap<DockviewApi, number>();
+
+/**
+ * 한 줄로 나란한 보이는 칸이 `count` 개일 때 dockview 가 틈으로 칸마다 덜어 내는 크기. `setSize` 는 덜기 전의 크기를 받고 그룹의 `width` ·
+ * `height` 는 던 뒤의 것이다 — 여기서는 모두 덜기 전의 크기로 셈한다. 섞으면 손잡이를 놓을 때마다 칸이 몇 px 씩 준다.
+ */
+export function gapShare(api: DockviewApi, count: number): number {
+  return count > 1 ? ((gapByApi.get(api) ?? 0) * (count - 1)) / count : 0;
+}
+
+/** 좌 · 우 쪽의 폭과 두 칸 중 위의 높이, 하단의 높이(덜기 전). */
+const sideWidth = (api: DockviewApi, group: DockviewGroupPanel) =>
+  Math.round(
+    group.width +
+      gapShare(
+        api,
+        1 + (["left", "right"] as const).filter((s) => shownCells(api, s).length > 0).length,
+      ),
+  );
+const halfHeight = (api: DockviewApi, group: DockviewGroupPanel) =>
+  Math.round(group.height + gapShare(api, 2));
+
 /** 보이는 칸이 지금 그려진 크기. 접힌 칸은 빠진다. */
 function measure(api: DockviewApi): Partial<DockSizes> {
   const out: Partial<DockSizes> = {};
   for (const side of ["left", "right"] as const) {
     const [top, low] = shownCells(api, side);
-    if (top) out[side] = top.width;
-    if (top && low) out[`${side}Top`] = top.height;
+    if (top) out[side] = sideWidth(api, top);
+    if (top && low) out[`${side}Top`] = halfHeight(api, top);
   }
   const bottom = dockGroup(api, "bottom");
-  if (bottom?.api.isVisible) out.bottom = bottom.height;
+  if (bottom?.api.isVisible) out.bottom = halfHeight(api, bottom);
   return out;
 }
 
@@ -290,7 +313,7 @@ export function fitDocks(api: DockviewApi, keep: "left" | "right" = "right") {
   if (!canMeasure(api)) return;
   const sizes = sizesOf(api);
   const bottom = dockGroup(api, "bottom");
-  if (bottom && isDockOpen(api, "bottom") && bottom.height !== sizes.bottom)
+  if (bottom && isDockOpen(api, "bottom") && halfHeight(api, bottom) !== sizes.bottom)
     bottom.api.setSize({ height: sizes.bottom });
   const shown = { left: shownCells(api, "left"), right: shownCells(api, "right") };
   const wanted =
@@ -301,10 +324,11 @@ export function fitDocks(api: DockviewApi, keep: "left" | "right" = "right") {
     : (["right", "left"] as const)) {
     const [top, low] = shown[side];
     const width = Math.floor(sizes[side] * scale);
-    if (top && top.width !== width) top.api.setSize({ width });
+    if (top && sideWidth(api, top) !== width) top.api.setSize({ width });
     if (!top || !low) continue;
-    const height = sizes[`${side}Top`] ?? Math.floor((top.height + low.height) / 2);
-    if (top.height !== height) top.api.setSize({ height });
+    const height =
+      sizes[`${side}Top`] ?? Math.floor((halfHeight(api, top) + halfHeight(api, low)) / 2);
+    if (halfHeight(api, top) !== height) top.api.setSize({ height });
   }
 }
 
@@ -360,7 +384,8 @@ function settle(api: DockviewApi) {
  * 뼈대를 지킨다(머리 주석). `root` 는 dockview 를 담은 요소다. 프로젝트 창이 dockview 를 열 때 한 번 건다. 해제 함수가 든 객체를
  * 돌려준다.
  */
-export function trackDockLayout(api: DockviewApi, root: HTMLElement) {
+export function trackDockLayout(api: DockviewApi, root: HTMLElement, gap = 0) {
+  gapByApi.set(api, gap);
   let drag: SashDrag | undefined;
   let queued = false;
   const flush = () => {

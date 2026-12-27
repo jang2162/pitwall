@@ -123,11 +123,12 @@ export function BranchPanel({ refs, chosen, onChoose, onCheckout, strings }: Bra
     rowHeight: TREE_ROW,
     scrollTo: (index) => virtual.scrollToIndex(index),
     onToggle: (key, open) => setFolded(open ? folded.filter((k) => k !== key) : [...folded, key]),
-    onActivate: () => {
-      const node = rows[ui.leadIndex]?.node;
+    onActivate: (key) => {
+      const index = rows.findIndex((r) => r.key === key);
+      const node = rows[index]?.node;
       if (node?.kind === "ref" && node.ref.kind !== "tag")
         onCheckout(node.ref.kind, node.ref.branch.name);
-      else if (rows[ui.leadIndex]?.open !== undefined) ui.toggle(ui.leadIndex);
+      else if (rows[index]?.open !== undefined) ui.toggle(index);
     },
     onMenu: (e, row) => openMenu(e, row),
   });

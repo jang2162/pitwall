@@ -15,9 +15,8 @@ export function fileTreeStrings(t: Translate) {
     failed: (message: string) => t("file-tree-read-failed", { message }),
     outside: t("file-tree-outside"),
     hideIgnored: t("file-tree-ignored-hide"),
+    joinFolders: t("file-tree-join-folders"),
     showIgnored: t("file-tree-ignored-show"),
-    search: t("tree-search-label"),
-    searchNone: t("tree-search-none"),
     copyRelativePath: t("file-tree-copy-relative-path"),
     actions: {
       selectIn: t("action-file-tree-select-in"),

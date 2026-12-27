@@ -431,3 +431,54 @@ describe("FileTreeModel", () => {
     expect(model.expandedPaths()).toEqual(["/w2/c"]);
   });
 });
+
+describe("folders that hold one folder", () => {
+  const shown = (model: FileTreeModel) =>
+    model.rows().map((r) => `${"  ".repeat(r.depth)}${r.name}${r.expanded ? "/" : ""}`);
+  const joined = async (tree: Node) => {
+    const disk = fakeDisk({ r: tree });
+    const model = new FileTreeModel({ list: disk.list });
+    model.setJoinsFolders(true);
+    await model.setRoot("/r");
+    return { disk, model };
+  };
+
+  it("become one row when opened, and act on the innermost folder", async () => {
+    const { model, disk } = await joined({ a: { b: { c: { "x.rs": "", "y.rs": "" } } }, z: {} });
+    // 펼치기 전에는 안을 읽지 않는다.
+    expect(shown(model)).toEqual(["r/", "  a", "  z"]);
+    expect(disk.calls).toEqual(["/r"]);
+    await model.expand("/r/a");
+    expect(shown(model)).toEqual(["r/", "  a/b/c/", "    x.rs", "    y.rs", "  z"]);
+    const row = model.rows()[1]!;
+    expect([row.entry.path, row.through]).toEqual(["/r/a/b/c", ["/r/a", "/r/a/b"]]);
+    model.collapse(row.entry.path);
+    expect(shown(model)).toEqual(["r/", "  a/b/c", "  z"]);
+    await model.expand(row.entry.path);
+    expect(shown(model)).toContain("    x.rs");
+  });
+
+  it("come apart when a second entry appears, and when joining is off", async () => {
+    const { model, disk } = await joined({ a: { b: { "x.rs": "" } } });
+    await model.expand("/r/a");
+    expect(shown(model)).toEqual(["r/", "  a/b/", "    x.rs"]);
+    model.setJoinsFolders(false);
+    expect(shown(model)).toEqual(["r/", "  a/", "    b/", "      x.rs"]);
+    model.setJoinsFolders(true);
+    (disk.tree as { r: { a: Record<string, unknown> } }).r.a["new.txt"] = "";
+    await model.applyChange(change([["/r/a/new.txt", "created"]]));
+    expect(shown(model)).toEqual(["r/", "  a/", "    b/", "      x.rs", "    new.txt"]);
+  });
+
+  it("follow a picked path that is gone or moved, one by one", async () => {
+    const { model, disk } = await joined({ a: { "1": "", "2": "" }, c: "" });
+    await model.expand("/r/a");
+    model.pick({ selected: ["/r/a/1", "/r/a/2", "/r/c"], anchor: "/r/a/1", lead: "/r/c" });
+    delete (disk.tree as { r: { a: Record<string, unknown> } }).r.a["1"];
+    await model.applyChange(change([["/r/a/1", "removed"]]));
+    expect(model.picked().selected).toEqual(["/r/a/2", "/r/c"]);
+    // 여럿일 때 접으면 가려진 것만 빠지고 폴더는 고르지 않는다.
+    model.collapse("/r/a");
+    expect(model.targets()).toEqual(["/r/c"]);
+  });
+});

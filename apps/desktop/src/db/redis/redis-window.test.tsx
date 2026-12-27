@@ -551,7 +551,7 @@ describe("the Redis key document", () => {
     host.keys = [info("session:1", "string", { ttlMs: 60_000 })];
     host.pages.set("session:1@", { value: { string: { text: "v" } }, total: 1, nextCursor: null });
     await openConnected();
-    await click($("[data-group='session:']"));
+    await click($("[data-group='session:'] > :first-child"));
     await openKey("session:1");
     await click($("[data-testid=redis-value] [data-action=edit-ttl]"));
     const input = $<HTMLInputElement>("[data-testid=redis-key-prompt-input]");

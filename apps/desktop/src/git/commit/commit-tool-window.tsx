@@ -591,10 +591,11 @@ function CommitList({
     rowHeight: ROW,
     scrollTo: (index) => virtual.scrollToIndex(index),
     onToggle: onCollapse,
-    onActivate: () => {
-      const row = rows[ui.leadIndex];
+    onActivate: (key) => {
+      const index = items.findIndex((i) => i.key === key);
+      const row = rows[index];
       if (row?.kind === "file") onOpen(row.item);
-      else ui.toggle(ui.leadIndex);
+      else ui.toggle(index);
     },
     onMenu: (e, row) => openMenuOf(e, ui.picked, row),
     onKey: (e) => {
@@ -614,13 +615,10 @@ function CommitList({
     // 시험 환경(크기를 재지 못함)에서도 앞 행들이 그려지게 처음 높이를 준다.
     initialRect: { width: 320, height: 600 },
   });
-  const pickedFolders = useMemo(
-    () =>
-      ui.picked.selected.filter(
-        (k) => !k.startsWith("stash") && items.some((i) => i.key === k && i.open !== undefined),
-      ),
-    [ui.picked, items],
-  );
+  const pickedFolders = useMemo(() => {
+    const folders = new Set(items.flatMap((i) => (i.open === undefined ? [] : [i.key])));
+    return ui.picked.selected.filter((k) => !k.startsWith("stash") && folders.has(k));
+  }, [ui.picked, items]);
   /** 고른 그룹 · 폴더에 든 줄인가. */
   const within = (row: CommitRow) => {
     if (row.kind !== "file" && row.kind !== "folder") return false;

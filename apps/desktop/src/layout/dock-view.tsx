@@ -16,9 +16,11 @@ type Props = Omit<IDockviewReactProps, "theme" | "dndStrategy" | "groupDragGhost
   ref?: Ref<HTMLDivElement>;
   /** 탭 줄 빈자리를 끌 때 포인터를 따라다니는 글(그룹의 탭 수). */
   draggedTabs(count: number): string;
+  /** 칸 사이의 틈(px). 주면 그룹마다 둥근 카드로 그린다(styles.css `.pw-cards`). 없으면 칸을 붙이고 선을 긋는다. */
+  gap?: number;
 };
 
-export function DockView({ ref, onReady, draggedTabs, ...props }: Props) {
+export function DockView({ ref, onReady, draggedTabs, gap = 0, className, ...props }: Props) {
   const root = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => root.current!, []);
   const [api, setApi] = useState<DockviewApi>();
@@ -38,12 +40,14 @@ export function DockView({ ref, onReady, draggedTabs, ...props }: Props) {
       },
     [draggedTabs],
   );
+  const theme = useMemo(() => ({ ...themeLight, gap }), [gap]);
   return (
     <DockviewReact
       {...props}
+      className={`${className ?? ""} ${gap > 0 ? "pw-cards" : ""}`}
       {...DOCK_DRAG}
       ref={root}
-      theme={themeLight}
+      theme={theme}
       groupDragGhostComponent={ghost}
       onReady={(event) => {
         setApi(event.api);

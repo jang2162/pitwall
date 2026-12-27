@@ -18,8 +18,6 @@ import type { Platform } from "@pitwall/keymap";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { IDockviewPanelProps } from "dockview-react";
 import {
-  ChevronDown,
-  ChevronRight,
   Eye,
   EyeOff,
   File,
@@ -27,10 +25,10 @@ import {
   Folder,
   FolderOpen,
   FolderSymlink,
+  FoldHorizontal,
   LocateFixed,
 } from "lucide-react";
 import {
-  type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
   useCallback,
@@ -75,7 +73,10 @@ import {
   MenuSeparator,
 } from "../ui/context-menu";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../ui/focus-ring";
-import { isComposingKey } from "../ui/ime";
+import type { Picked } from "../ui/tree/selection";
+import { useViewState } from "../ui/view-state";
+import { TreeArrow, treeGuides, treePadding, treeRowClass } from "../ui/tree/tree-row";
+import { matchAt, type TreeItem, useTree } from "../ui/tree/use-tree";
 import { useFileDialogs } from "./file-dialogs";
 import { type FileOps, fileOps, fileOpsActions } from "./file-ops";
 import { revealRequests, treeScope, windowFileTree } from "./project-view";
@@ -89,26 +90,16 @@ import {
   type TreeEntry,
   type TreeRow,
 } from "./tree-model";
-import { pageDocument, pageWindow } from "../window/app-windows";
+import { pageWindow } from "../window/app-windows";
 
 /** 행 높이(px). 가상화가 이 값으로 위치를 셈한다 — 행의 CSS 높이와 같아야 한다. */
 export const ROW_HEIGHT = 22;
-const INDENT = 12;
 
 function useModelVersion(model: FileTreeModel): number {
   return useSyncExternalStore(
     useCallback((listener) => model.subscribe(listener), [model]),
     () => model.getVersion(),
   );
-}
-
-/** 이름 안에 `query` 가 든 곳(대소문자 무시). 없으면 -1. */
-function matchAt(name: string, query: string): number {
-  return name.toLowerCase().indexOf(query.toLowerCase());
-}
-
-function rowDomId(index: number) {
-  return `file-tree-row-${index}`;
 }
 
 function relativePath(path: string, root: string | undefined): string {
@@ -137,22 +128,21 @@ export interface FileTreeHandlers {
 
 function TreeRowView({
   row,
-  index,
-  selected,
+  look,
+  rowProps,
+  toggleProps,
   query,
   strings,
   gitStrings,
   start,
   dropTarget,
   onPointerDown,
-  onClick,
-  onDoubleClick,
-  onToggle,
   onContextMenu,
 }: {
   row: TreeRow;
-  index: number;
-  selected: boolean;
+  look: string;
+  rowProps: ReturnType<ReturnType<typeof useTree>["rowProps"]>;
+  toggleProps: ReturnType<ReturnType<typeof useTree>["toggleProps"]>;
   query: string | undefined;
   strings: FileTreeStrings;
   gitStrings: GitStatusStrings;
@@ -160,9 +150,6 @@ function TreeRowView({
   /** 끄는 항목을 놓으면 이 폴더로 들어간다. */
   dropTarget: boolean;
   onPointerDown(row: TreeRow, e: PointerEvent<HTMLElement>): void;
-  onClick(row: TreeRow): void;
-  onDoubleClick(row: TreeRow): void;
-  onToggle(row: TreeRow): void;
   onContextMenu(row: TreeRow): void;
 }) {
   const { entry, depth, expanded } = row;
@@ -179,17 +166,17 @@ function TreeRowView({
       : entry.symlink
         ? FileSymlink
         : File;
-  const at = query ? matchAt(entry.name, query) : -1;
+  const at = query ? matchAt(row.name, query) : -1;
   const name: ReactNode =
     at < 0 ? (
-      entry.name
+      row.name
     ) : (
       <>
-        {entry.name.slice(0, at)}
+        {row.name.slice(0, at)}
         <mark className="bg-ui-match text-ui-accent-foreground">
-          {entry.name.slice(at, at + query!.length)}
+          {row.name.slice(at, at + query!.length)}
         </mark>
-        {entry.name.slice(at + query!.length)}
+        {row.name.slice(at + query!.length)}
       </>
     );
   const git = useGitDecoration(entry.path);
@@ -203,11 +190,7 @@ function TreeRowView({
         : "";
   return (
     <div
-      id={rowDomId(index)}
-      role="treeitem"
-      aria-level={depth + 1}
-      aria-expanded={entry.dir ? expanded : undefined}
-      aria-selected={selected}
+      {...rowProps}
       data-path={entry.path}
       data-ignored={entry.ignored ? "" : undefined}
       data-dim={entry.dim ? "" : undefined}
@@ -216,33 +199,16 @@ function TreeRowView({
       data-git={git?.tone}
       title={entry.outside ? strings.outside : git ? gitStatusTitle(git, gitStrings) : undefined}
       onPointerDown={(e) => onPointerDown(row, e)}
-      onClick={() => onClick(row)}
-      onDoubleClick={() => onDoubleClick(row)}
       onContextMenu={() => onContextMenu(row)}
       style={{
         height: ROW_HEIGHT,
         transform: `translateY(${start}px)`,
-        paddingLeft: depth * INDENT + 4,
+        paddingLeft: treePadding(depth, 4),
+        ...treeGuides(depth, 4),
       }}
-      className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 whitespace-nowrap select-none ${
-        selected ? "bg-ui-active" : "hover:bg-ui-hover"
-      } ${tone} ${dropTarget ? "outline outline-1 -outline-offset-1 outline-ui-accent" : ""}`}
+      className={`absolute top-0 left-0 flex w-full cursor-default items-center gap-1 pr-2 whitespace-nowrap select-none ${look} ${tone} ${dropTarget ? "outline outline-1 -outline-offset-1 outline-ui-accent" : ""}`}
     >
-      <span
-        className="flex w-4 flex-none items-center justify-center"
-        onClick={(e) => {
-          if (!entry.dir) return;
-          e.stopPropagation();
-          onToggle(row);
-        }}
-      >
-        {entry.dir &&
-          (expanded ? (
-            <ChevronDown size={12} aria-hidden />
-          ) : (
-            <ChevronRight size={12} aria-hidden />
-          ))}
-      </span>
+      <TreeArrow open={entry.dir ? expanded : undefined} {...toggleProps} />
       <Icon size={14} aria-hidden className="flex-none" />
       <span className={`min-w-0 truncate ${entry.ignored ? "italic" : ""}`}>{name}</span>
       {entry.outside && <span className="truncate text-ui-sm">{strings.outside}</span>}
@@ -277,6 +243,7 @@ export function FileTree({
   className?: string;
 }) {
   const strings = useFileTreeStrings();
+  const treeStrings = useAppStrings().tree;
   const projectStrings = useProjectStrings();
   const project = projectStrings.editor;
   const gitStrings = projectStrings.git.status;
@@ -285,14 +252,19 @@ export function FileTree({
   const historyStrings = useGitHistoryStrings();
   useModelVersion(model);
   const rows = model.rows();
-  const selected = model.selected();
-  const selectedIndex = useMemo(
-    () => (selected === undefined ? -1 : rows.findIndex((r) => r.entry.path === selected)),
-    [rows, selected],
-  );
+  const now = model.picked();
+  // 합친 줄의 바깥 폴더를 골랐으면(「프로젝트 뷰에서 선택」) 그 줄이다.
+  const picked = useMemo((): Picked => {
+    const row = new Map(rows.flatMap((r) => r.through.map((p) => [p, r.entry.path])));
+    if (row.size === 0) return now;
+    const at = (p: string | undefined) => (p === undefined ? undefined : (row.get(p) ?? p));
+    return {
+      selected: [...new Set(now.selected.map((p) => at(p)!))],
+      anchor: at(now.anchor),
+      lead: at(now.lead),
+    };
+  }, [now, rows]);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState<string>();
   const [menuRow, setMenuRow] = useState<TreeRow>();
   const [menuAt, setMenuAt] = useState<ContextMenuPoint | null>(null);
   /** 끄는 중이면 놓을 폴더(그 행을 테두리로 보인다)와 복사 여부. */
@@ -302,13 +274,57 @@ export function FileTree({
   /** 고른 행을 다음 그림 뒤에 화면 안으로 굴린다. */
   const [scrollPending, setScrollPending] = useState(0);
 
+  const items = useMemo(
+    () =>
+      rows.map(({ entry, name, depth, expanded }): TreeItem => ({
+        key: entry.path,
+        depth,
+        label: name,
+        open: entry.dir ? expanded : undefined,
+      })),
+    [rows],
+  );
+  const ui = useTree({
+    items,
+    picked,
+    onPick: (next, by) => {
+      // 접어서 가려지는 것은 모델이 정한다(`collapse`).
+      if (by === "toggle") return;
+      model.pick(next);
+      const only = next.selected.length === 1 && next.selected[0] === next.lead;
+      const row = by === "click" && only ? rowOf(next.lead!) : undefined;
+      if (row && !row.entry.dir && !row.entry.outside) handlers.open(row.entry.path, true);
+    },
+    scroller: scrollRef,
+    rowHeight: ROW_HEIGHT,
+    scrollTo: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+    onToggle: (path, open) => (open ? void model.expand(path) : model.collapse(path)),
+    onActivate: (path) => {
+      const row = rowOf(path);
+      if (!row || row.entry.outside) return;
+      if (row.entry.dir) void model.toggle(path);
+      else handlers.open(path, false);
+    },
+    onMenu: (e, row) => {
+      const at = menuPoint(e, { mac: platform === "mac", row });
+      if (!at) return false;
+      setMenuRow(rowOf(model.selected()) ?? rows[0]);
+      setMenuAt(at);
+      return true;
+    },
+    idPrefix: "file-tree-row",
+  });
+  const rowOf = (path: string | undefined) => rows.find((r) => r.entry.path === path);
+
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     getItemKey: (index) => rows[index]?.entry.path ?? index,
     overscan: 12,
+    rangeExtractor: ui.keepLead,
   });
+  const selectedIndex = ui.leadIndex;
 
   // 요청 하나에 한 번만 굴린다 — 위에서 폴더가 펼쳐져 고른 행의 번호가 바뀌어도 사람이 굴린 자리를 빼앗지 않게.
   const scrolled = useRef(0);
@@ -324,162 +340,25 @@ export function FileTree({
     scrollRef.current?.focus({ preventScroll: true });
   }, [focusRequest]);
 
-  const selectIndex = (index: number) => {
-    const row = rows[Math.max(0, Math.min(rows.length - 1, index))];
-    if (!row) return;
-    model.select(row.entry.path);
-    setScrollPending((n) => n + 1);
-  };
-
-  /** 행을 연다: 폴더는 펼치고 접고, 파일은 탭으로. 루트 밖 링크는 아무것도 하지 않는다. */
-  const activate = (row: TreeRow, preview: boolean) => {
-    const { entry } = row;
-    if (entry.outside) return;
-    if (entry.dir) void model.toggle(entry.path);
-    else handlers.open(entry.path, preview);
-  };
-
-  const matches = useMemo(() => {
-    if (!query) return [];
-    const out: number[] = [];
-    rows.forEach((r, i) => {
-      if (matchAt(r.entry.name, query) >= 0) out.push(i);
-    });
-    return out;
-  }, [rows, query]);
-
-  /** 지금 행에서(포함) `step` 방향으로 가장 가까운 일치로 간다. */
-  const jumpToMatch = (from: number, step: 1 | -1, list = matches) => {
-    if (list.length === 0) return;
-    const ordered = step > 0 ? list : [...list].reverse();
-    const next = ordered.find((i) => (step > 0 ? i >= from : i <= from)) ?? ordered[0]!;
-    selectIndex(next);
-  };
-
-  const updateQuery = (next: string) => {
-    setQuery(next);
-    const list: number[] = [];
-    rows.forEach((r, i) => {
-      if (matchAt(r.entry.name, next) >= 0) list.push(i);
-    });
-    jumpToMatch(Math.max(0, selectedIndex), 1, list);
-  };
-
-  const closeSearch = (focusTree: boolean) => {
-    setQuery(undefined);
-    if (focusTree) scrollRef.current?.focus({ preventScroll: true });
-  };
-
-  const searching = query !== undefined;
-  useEffect(() => {
-    if (searching) searchRef.current?.focus();
-  }, [searching]);
-
-  const onTreeKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== scrollRef.current || isComposingKey(e.nativeEvent)) return;
-    const row = rows[selectedIndex];
-    const page = Math.max(1, Math.floor((scrollRef.current?.clientHeight ?? 0) / ROW_HEIGHT) - 1);
-    let handled = true;
-    switch (e.key) {
-      case "ArrowDown":
-        selectIndex(selectedIndex + 1);
-        break;
-      case "ArrowUp":
-        selectIndex(selectedIndex < 0 ? 0 : selectedIndex - 1);
-        break;
-      case "Home":
-        selectIndex(0);
-        break;
-      case "End":
-        selectIndex(rows.length - 1);
-        break;
-      case "PageDown":
-        selectIndex(selectedIndex + page);
-        break;
-      case "PageUp":
-        selectIndex(selectedIndex - page);
-        break;
-      case "ArrowRight":
-        if (!row?.entry.dir) break;
-        if (!row.expanded) void model.expand(row.entry.path);
-        else if (rows[selectedIndex + 1]?.depth === row.depth + 1) selectIndex(selectedIndex + 1);
-        break;
-      case "ArrowLeft": {
-        if (!row) break;
-        if (row.entry.dir && row.expanded) {
-          model.collapse(row.entry.path);
-          break;
-        }
-        for (let i = selectedIndex - 1; i >= 0; i--)
-          if (rows[i]!.depth < row.depth) {
-            selectIndex(i);
-            break;
-          }
-        break;
-      }
-      case "Enter":
-        if (row) activate(row, false);
-        break;
-      default:
-        handled = false;
-        if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey) {
-          handled = true;
-          updateQuery(e.key);
-        }
-    }
-    if (handled) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
-  const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (isComposingKey(e.nativeEvent)) return;
-    let handled = true;
-    switch (e.key) {
-      case "ArrowDown":
-        jumpToMatch(selectedIndex + 1, 1);
-        break;
-      case "ArrowUp":
-        jumpToMatch(selectedIndex - 1, -1);
-        break;
-      case "Enter": {
-        const row = rows[selectedIndex];
-        closeSearch(true);
-        if (row) activate(row, false);
-        break;
-      }
-      case "Escape":
-        closeSearch(true);
-        break;
-      case "Backspace":
-        if (query === "" || query?.length === 1) {
-          closeSearch(true);
-          break;
-        }
-        handled = false;
-        break;
-      default:
-        handled = false;
-    }
-    if (handled) {
-      e.preventDefault();
-      e.stopPropagation();
-    }
-  };
-
   const root = model.getRoot();
   const target = menuRow?.entry;
+  /** 메뉴가 닿는 것. 고른 것 밖의 자리(빈자리 · 루트)면 그 줄 하나다. */
+  const targets = target && picked.selected.includes(target.path) ? model.targets() : [];
+  const many = targets.length > 1;
+  const single = { disabledReason: many ? treeStrings.oneOnly : undefined };
 
   /** 행을 누르면 끌기를 따라가기 시작한다(왼쪽 단추, 루트 행은 끌지 않는다). ⌃클릭은 macOS 의 우클릭이다. */
   const startDrag = (row: TreeRow, e: PointerEvent<HTMLElement>) => {
     const tree = scrollRef.current;
     if (handlers.ops === undefined || row.depth === 0 || e.button !== 0 || e.ctrlKey || !tree)
       return;
+    // 고른 것 위에서 끌면 고른 것 모두, 밖이면 그 줄만.
+    const { path } = row.entry;
+    const paths = picked.selected.includes(path) ? model.targets() : [path];
     stopDrag.current?.();
     stopDrag.current = trackTreeDrag({
       tree,
-      paths: [row.entry.path],
+      paths,
       start: { x: e.clientX, y: e.clientY },
       pointerId: e.pointerId,
       // 끄는 동안 트리가 바뀌어도(감시) 지금의 행으로 판정한다.
@@ -494,49 +373,26 @@ export function FileTree({
       onDrop: (paths, dir, copy) => void handlers.ops?.move(paths, dir, copy),
     });
   };
+  /** 복사할 경로: 여럿이면 고른 것 모두(폴더와 그 안의 것을 함께 골랐으면 둘 다). */
+  const copied = () =>
+    many
+      ? rows.map((r) => r.entry.path).filter((p) => picked.selected.includes(p))
+      : [target!.path];
   const menuFolder = (entry: TreeEntry | undefined) =>
     entry && root !== undefined ? folderOf(entry, root) : root;
 
   return (
     <>
       <div className={`relative flex min-h-0 flex-1 flex-col ${className}`}>
-        {query !== undefined && (
-          <div className="absolute top-0 right-2 left-2 z-10 flex items-center gap-1 rounded-sm border border-ui-border bg-ui-panel px-1 shadow has-[>input:focus]:border-ui-accent">
-            <input
-              ref={searchRef}
-              aria-label={strings.search}
-              value={query}
-              onChange={(e) => updateQuery(e.target.value)}
-              onKeyDown={onSearchKey}
-              onBlur={() => closeSearch(false)}
-              className={`min-w-0 flex-1 bg-transparent text-ui-sm outline-none ${
-                query && matches.length === 0 ? "text-ui-danger" : ""
-              }`}
-            />
-            {query && matches.length === 0 && (
-              <span className="text-ui-sm text-ui-muted-foreground">{strings.searchNone}</span>
-            )}
-          </div>
-        )}
+        {ui.searchBox}
         <div className={`flex min-h-0 flex-1 flex-col ${FOCUS_FRAME}`}>
           {/* 트리 밖에 둔다 — 트리 안의 글은 WebKit 이 트리를 generic 으로 내리게 한다(src/test-support/aria-tree.ts). */}
           {root === undefined && <p className="p-2 text-ui-muted-foreground">{strings.noRoot}</p>}
           <div
             ref={scrollRef}
-            role="tree"
             aria-label={strings.label}
-            aria-activedescendant={selectedIndex >= 0 ? rowDomId(selectedIndex) : undefined}
-            tabIndex={0}
+            {...ui.treeProps}
             data-keymap-context="fileTree"
-            onKeyDown={(e) => {
-              const at = menuPoint(e, {
-                mac: platform === "mac",
-                row: pageDocument.getElementById(rowDomId(selectedIndex)),
-              });
-              if (!at) return onTreeKey(e);
-              setMenuRow(rows[selectedIndex] ?? rows[0]);
-              setMenuAt(at);
-            }}
             onContextMenu={(e) => {
               // 빈 자리를 누르면 루트가 대상이다. 행은 제 처리기가 먼저 정했다.
               if (e.target === scrollRef.current || e.target === e.currentTarget.firstChild)
@@ -559,22 +415,20 @@ export function FileTree({
                     <TreeRowView
                       key={item.key}
                       row={row}
-                      index={item.index}
-                      selected={item.index === selectedIndex}
-                      query={query}
+                      look={treeRowClass({
+                        picked: ui.isPicked(row.entry.path),
+                        lead: item.index === ui.leadIndex,
+                      })}
+                      rowProps={ui.rowProps(item.index)}
+                      toggleProps={ui.toggleProps(item.index)}
+                      query={ui.query}
                       strings={strings}
                       gitStrings={gitStrings}
                       start={item.start}
                       dropTarget={drag !== undefined && row.entry.path === drag.dir}
                       onPointerDown={startDrag}
-                      onClick={(r) => {
-                        model.select(r.entry.path);
-                        if (!r.entry.dir && !r.entry.outside) handlers.open(r.entry.path, true);
-                      }}
-                      onDoubleClick={(r) => activate(r, false)}
-                      onToggle={(r) => void model.toggle(r.entry.path)}
                       onContextMenu={(r) => {
-                        model.select(r.entry.path);
+                        ui.pickForMenu(item.index);
                         setMenuRow(r);
                       }}
                     />
@@ -588,13 +442,14 @@ export function FileTree({
       <ContextMenu
         at={menuAt}
         onClose={() => setMenuAt(null)}
-        label={target ? target.path.split("/").at(-1)! : strings.label}
+        label={many || !target ? strings.label : target.path.split("/").at(-1)!}
         fallbackFocusRef={scrollRef}
       >
         {handlers.ops && (
           <>
             <MenuItem
-              disabled={menuFolder(target) === undefined}
+              {...single}
+              disabled={many || menuFolder(target) === undefined}
               onSelect={() => {
                 const dir = menuFolder(target);
                 if (dir !== undefined) void handlers.ops?.create(dir, "file");
@@ -603,7 +458,8 @@ export function FileTree({
               {strings.ops.menu.newFile}
             </MenuItem>
             <MenuItem
-              disabled={menuFolder(target) === undefined}
+              {...single}
+              disabled={many || menuFolder(target) === undefined}
               onSelect={() => {
                 const dir = menuFolder(target);
                 if (dir !== undefined) void handlers.ops?.create(dir, "dir");
@@ -612,32 +468,41 @@ export function FileTree({
               {strings.ops.menu.newFolder}
             </MenuItem>
             <MenuItem
-              disabled={!target || target.path === root}
+              {...single}
+              disabled={many || !target || target.path === root}
               onSelect={() => target && void handlers.ops?.rename(target.path)}
             >
               {strings.ops.menu.rename}
             </MenuItem>
             <MenuItem
-              disabled={!target || target.path === root}
-              onSelect={() => target && void handlers.ops?.remove([target.path])}
+              disabled={targets.length === 0}
+              onSelect={() => void handlers.ops?.remove(targets)}
             >
               {strings.ops.menu.delete}
             </MenuItem>
             <MenuSeparator />
           </>
         )}
-        <MenuItem disabled={!target} onSelect={() => target && handlers.copy(target.path)}>
+        <MenuItem disabled={!target} onSelect={() => target && handlers.copy(copied().join("\n"))}>
           {project.actions.copyPath}
         </MenuItem>
         <MenuItem
           disabled={!target}
-          onSelect={() => target && handlers.copy(relativePath(target.path, root))}
+          onSelect={() =>
+            target &&
+            handlers.copy(
+              copied()
+                .map((path) => relativePath(path, root))
+                .join("\n"),
+            )
+          }
         >
           {strings.copyRelativePath}
         </MenuItem>
         {handlers.reveal && (
           <MenuItem
-            disabled={!target || target.outside}
+            {...single}
+            disabled={many || !target || target.outside}
             onSelect={() => target && handlers.reveal?.(target.path)}
           >
             {project.actions.reveal(platform)}
@@ -645,7 +510,8 @@ export function FileTree({
         )}
         {handlers.openInTerminal && (
           <MenuItem
-            disabled={!target || target.outside || menuFolder(target) === undefined}
+            {...single}
+            disabled={many || !target || target.outside || menuFolder(target) === undefined}
             onSelect={() => {
               const dir = menuFolder(target);
               if (dir !== undefined) handlers.openInTerminal?.(dir);
@@ -656,7 +522,8 @@ export function FileTree({
         )}
         {handlers.openWith && (
           <MenuItem
-            disabled={!target || target.outside}
+            {...single}
+            disabled={many || !target || target.outside}
             onSelect={() => target && handlers.openWith?.(target.path)}
           >
             {openWith.action}
@@ -664,7 +531,8 @@ export function FileTree({
         )}
         {handlers.findInFolder && (
           <MenuItem
-            disabled={!target || target.outside}
+            {...single}
+            disabled={many || !target || target.outside}
             onSelect={() => target && handlers.findInFolder?.(target)}
           >
             {findStrings.inFolder}
@@ -673,7 +541,9 @@ export function FileTree({
         {handlers.history && (
           <MenuItem
             // 서브모듈 · 중첩 저장소 안의 파일은 이 저장소의 이력에 없다.
+            {...single}
             disabled={
+              many ||
               !target ||
               target.dir ||
               target.outside ||
@@ -691,6 +561,8 @@ export function FileTree({
 
 /** 툴 윈도우 머리의 버튼(「열린 파일 선택」 · 무시된 파일 숨기기/보이기). */
 function TreeToolbar({ model }: { model: FileTreeModel }) {
+  const [joined, setJoined] = useViewState("fileTree.joinFolders", true);
+  useLayoutEffect(() => model.setJoinsFolders(joined), [model, joined]);
   const strings = useFileTreeStrings();
   const { registry } = useKeymap();
   useRegistryVersion(registry);
@@ -708,6 +580,16 @@ function TreeToolbar({ model }: { model: FileTreeModel }) {
         onClick={() => registry.run("fileTree.selectIn")}
       >
         <LocateFixed size={14} aria-hidden />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        muted
+        aria-label={strings.joinFolders}
+        aria-pressed={joined}
+        onClick={() => setJoined(!joined)}
+      >
+        <FoldHorizontal size={14} aria-hidden />
       </Button>
       <Button
         variant="ghost"

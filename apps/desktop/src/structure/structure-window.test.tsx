@@ -1034,7 +1034,8 @@ it("keeps a folded symbol folded when a re-read puts a new symbol above it", asy
   await open(MAIN, 1, 1);
   await serverReady(true);
   await openStructure();
-  const chevron = structure().querySelector<HTMLButtonElement>('[data-structure-row="0"] button')!;
+  const chevron = structure().querySelector<HTMLElement>('[data-structure-row="0"]')!
+    .firstElementChild as HTMLElement;
   await act(async () => chevron.click());
   expect(rows().map((r) => r[0])).toEqual(["Point", "main", "tail"]);
   above = true;

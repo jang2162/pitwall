@@ -76,6 +76,7 @@
   --app-size-tool-header: 32px;
   --app-size-status-bar: 26px;
   --app-size-chrome-text: var(--text-ui-base);
+  --app-card-radius: 8px;
 }
 :root[data-density="compact"] {
   --app-size-tab-strip: 28px;
@@ -237,6 +238,10 @@ body {
   /* 창 사이의 선의 두께. ui/split.tsx 의 `WINDOW_LINE` 과 같다. 창 안의 선은 1px 이다. */
   --app-window-line-width: 2px;
   --app-inner-line: var(--pw-ui-innerBorder);
+  /* 트리의 세로 안내선. */
+  --app-tree-guide: var(--app-inner-line);
+  /* 상태바 위의 선. 카드로 나누는 프로젝트 창에는 없다. */
+  --app-frame-line-width: var(--app-window-line-width);
 }
 @media (prefers-contrast: more) {
   :root {
@@ -284,6 +289,55 @@ body {
   > .dv-view-container
   > .dv-view:not(:first-child)::before {
   height: var(--app-window-line-width);
+}
+
+/* 카드형 창(docs/design/10-ui.md 「카드」): 프로젝트 창의 칸마다 둥근 카드 하나다. 바깥 바탕은 툴바의 색이고, 카드의 바탕은 에디터의 색이다 — 툴
+   윈도우의 색(`ui.panelBackground`)을 그대로 쓰면 바깥과 같은 테마가 많다. 카드의 틈은 dockview 가 비운다(layout/dock-view.tsx `gap`). */
+.pw-frame {
+  --app-frame-line-width: 0px;
+  background: var(--pw-ui-toolbarBackground);
+}
+.pw-cards {
+  --pw-ui-panelBackground: var(--pw-editor-background);
+  --color-ui-panel: var(--pw-editor-background);
+}
+:root .pw-cards {
+  --dv-separator-border: transparent;
+}
+/* 틈으로 바깥 바탕이 보인다. */
+.pw-cards :is(.dv-dockview, .dv-grid-view, .dv-gridview, .dv-shell),
+.pw-cards.dv-dockview {
+  background: transparent;
+}
+.pw-cards .dv-groupview {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--app-card-radius);
+}
+/* 테두리는 자리를 먹지 않게 위에 그린다 — dockview 는 테두리를 모르고 내용의 크기를 준다. */
+.pw-cards .dv-groupview::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border: 1px solid var(--app-window-line);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* 손잡이는 틈 가운데에 있고 틈보다 넓게 잡힌다. 칠하는 폭은 dockview 의 4px 그대로다. */
+.pw-cards .dv-sash {
+  background-clip: content-box;
+}
+.pw-cards .dv-horizontal > .dv-sash-container > .dv-sash {
+  width: 10px;
+  margin-left: -3px;
+  padding: 0 3px;
+}
+.pw-cards .dv-vertical > .dv-sash-container > .dv-sash {
+  height: 10px;
+  margin-top: -3px;
+  padding: 3px 0;
 }
 
 /* 나란히 보기의 옛 쪽 폭(git/diff/diff-view.tsx · editor/disk-banner.tsx 의 손잡이가 바꾼다). 새 쪽은 나머지다. */
