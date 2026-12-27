@@ -1,4 +1,4 @@
-<!-- source: README.md @ v0.4.0-preview.1 -->
+<!-- source: README.md @ v0.4.0 -->
 <p align="center"><a href="README.md">English</a> | <b>한국어</b></p>
 
 <p align="center">
@@ -34,6 +34,7 @@ macOS 에서 Claude Code, Codex, Cursor 같은 에이전트와 함께 일하는 
 - PostgreSQL, MySQL, SQLite, Redis 를 조회하고, 파괴적인 문장은 실행하기 전에 확인합니다.
 - `package.json` 스크립트와 mise 태스크처럼 프로젝트에서 감지한 태스크를 실행하고 디버그하며, 지난 실행의 로그를 다시 봅니다.
 - 모든 프로젝트의 승인 요청, 실행, Git 상태를 한 탭에서 봅니다.
+- 쿼리와 명령을 흐름으로 이어 차례로 실행하고, 단계마다 결과를 그래프 옆에서 봅니다.
 - Rust, TypeScript, JavaScript, Python, Java, Kotlin 언어 서버로 코드를 이동합니다.
 - `.http` 파일에서 요청을 보내고 코드 옆에서 응답을 읽습니다.
 - SSH 로 연결한 Linux 나 macOS 원격 머신에서 같은 프로젝트 탭으로 작업하거나, 서버에 명령 하나를 보냅니다.
