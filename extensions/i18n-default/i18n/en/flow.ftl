@@ -79,6 +79,7 @@ flow-kind =
     { $kind ->
         [query] Query
         [command] Command
+        [unknown] Unknown step
        *[confirm] Confirm
     }
 flow-step-name = Name

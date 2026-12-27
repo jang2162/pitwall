@@ -3,6 +3,7 @@
 import {
   CircleCheck,
   CircleDashed,
+  CircleHelp,
   CircleX,
   Database,
   Hand,
@@ -14,7 +15,12 @@ import {
 
 import { type ShownState, useFlowStrings } from "./strings";
 
-export const TYPE_ICON = { query: Database, command: SquareTerminal, confirm: Hand } as const;
+export const TYPE_ICON = {
+  query: Database,
+  command: SquareTerminal,
+  confirm: Hand,
+  unknown: CircleHelp,
+} as const;
 
 const STATE_ICON = {
   waiting: CircleDashed,

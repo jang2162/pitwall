@@ -584,6 +584,140 @@ async fn a_changed_or_newer_file_is_not_rewritten() {
     agent.close().await;
 }
 
+/// 뒤 판의 단계 종류나 칸이 든 흐름: 그것만 쓸 수 없고, 어느 길로도 고쳐 쓰거나 돌리지 않는다. 기록의 모르는 값도 목록을 막지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn flows_and_records_of_a_later_version_are_kept_and_do_not_run() {
+    const LATER: [(&str, &str); 6] = [
+        (
+            "ssh",
+            "[[steps]]\nid = \"up\"\ntype = \"ssh\"\nhost = \"staging\"\nscript = \"uptime\"\nargs = [\"a\"]\n",
+        ),
+        // 칸은 모두 아는 것이고 종류만 모른다.
+        (
+            "kind",
+            "[[steps]]\nid = \"up\"\ntype = \"ssh\"\nargs = [\"a\"]\n",
+        ),
+        (
+            "inner",
+            "[[steps]]\nid = \"in\"\ntype = \"flow\"\nflow = \"read\"\ninputs = { month = \"1\" }\n",
+        ),
+        (
+            "second",
+            "[[steps]]\nid = \"touch\"\ntype = \"command\"\nprogram = \"touch\"\nargs = [\"ran\"]\n[[steps]]\nid = \"in\"\ntype = \"flow\"\nneeds = [\"touch\"]\nflow = \"read\"\n",
+        ),
+        (
+            "field",
+            "[[steps]]\nid = \"touch\"\ntype = \"command\"\nprogram = \"touch\"\nargs = [\"ran\"]\nresume = \"ask\"\n",
+        ),
+        (
+            "top",
+            "[resume]\nkeep = true\n[[steps]]\nid = \"touch\"\ntype = \"command\"\nprogram = \"touch\"\nargs = [\"ran\"]\n",
+        ),
+    ];
+    let e = Env::new(ON).await;
+    let mut window = listen(&e.host, &e.id);
+    let agent = e.agent().await;
+    e.write("read", READ);
+    for (id, steps) in LATER {
+        e.write(id, steps);
+    }
+    let lists = [
+        ok(&agent.call("flow_list", json!({ "projectId": e.id })).await).into(),
+        e.window("flow.list", json!({ "projectId": e.id }))
+            .await
+            .unwrap(),
+    ];
+    for list in lists {
+        let flows = list["flows"].as_array().unwrap();
+        assert_eq!(flows.len(), LATER.len() + 1);
+        for f in flows {
+            let code = if f["id"] == "read" {
+                Value::Null
+            } else {
+                json!("unknownPart")
+            };
+            assert_eq!(f["problemCode"], code, "{f}");
+        }
+    }
+    for (id, _) in LATER {
+        let text = std::fs::read_to_string(e.file(id)).unwrap();
+        // 지금 내용을 읽었다고 해도 덮지 않는다.
+        let save =
+            json!({ "projectId": e.id, "id": id, "text": flow(READ), "before": sha256(&text) });
+        let answer = agent.call("flow_upsert", save.clone());
+        let answer = tokio::time::timeout(Duration::from_secs(20), answer).await;
+        refused(
+            &answer.expect("asked the person instead of refusing"),
+            "not rewritten",
+        );
+        assert!(e.window("flow.save", save).await.is_err(), "{id}");
+        let rename =
+            json!([{ "op": "set", "step": null, "path": ["description"], "value": "mine" }]);
+        let edit = json!({ "projectId": e.id, "text": text, "edits": rename });
+        assert!(e.window("flow.edit", edit).await.is_err(), "{id}");
+        let look = json!({ "projectId": e.id, "text": text });
+        assert_eq!(
+            e.window("flow.edit", look).await.unwrap()["editable"],
+            false
+        );
+
+        refused(&agent.call("flow_run", e.run(id)).await, "");
+        let preview = json!({ "projectId": e.id, "id": id, "runReads": true });
+        refused(&agent.call("flow_preview", preview).await, "");
+        let p = json!({ "projectId": e.id, "id": id, "inputs": {} });
+        for method in ["flow.plan", "flow.run"] {
+            let why = e.window(method, p.clone()).await.unwrap_err();
+            assert_ne!(why["code"], 7201, "{id} {method} asked: {why}");
+        }
+        assert_eq!(std::fs::read_to_string(e.file(id)).unwrap(), text, "{id}");
+    }
+    not_asked(&mut window).await;
+    assert!(!e.ran("ran"));
+
+    // 다른 흐름은 그대로 돈다.
+    let (_, run) = e.window_runs("read", json!({})).await;
+    assert_eq!(e.ended(&run).await["state"], "done");
+    // 실행 기록과 요청 이력에 뒤 판의 값이 있어도 열린다.
+    let history = e.host.paths.state.join("runs/history.db");
+    let logs = json!({ "projectId": e.id });
+    let recorded = async || e.window("run.history.list", logs.clone()).await.unwrap();
+    for _ in 0..500 {
+        if recorded().await["entries"][0]["outcome"] == "exited" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let db = rusqlite::Connection::open(history).unwrap();
+    let changed = db
+        .execute(
+            "update runs set kind = 'later', config_type = 'later', outcome = 'later', log = 'later', exit_remote = '{\"later\":1}'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let list = recorded().await;
+    assert_eq!(list["entries"][0]["kind"], "later", "{list}");
+    assert_eq!(list["entries"][0]["outcome"], "unknown", "{list}");
+    assert_ne!(
+        agent.call("run_history", logs.clone()).await.is_error,
+        Some(true)
+    );
+    let audit = rusqlite::Connection::open(e.host.services.audit.file()).unwrap();
+    let changed = audit
+        .execute(
+            "update calls set tool = 'flow_later', request = 'later', reason = 'later' where id = (select min(id) from calls)",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let all = json!({ "projectId": e.id, "limit": 200, "auto": true });
+    for method in ["mcp.audit.list", "mcp.requests.list"] {
+        let list = e.window(method, all.clone()).await.unwrap();
+        assert!(list.to_string().contains("flow_later"), "{method}: {list}");
+    }
+    agent.close().await;
+}
+
 /// 자리만 바꾸면 흐름 파일도 허락도 그대로다.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

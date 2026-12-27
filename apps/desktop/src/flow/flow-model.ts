@@ -4,11 +4,13 @@
 import type { FlowEdit, JsonValue } from "@pitwall/rpc-client";
 
 export type StepKind = "query" | "command" | "confirm";
+/** `unknown`: 뒤 판이 더한 종류. 그런 파일은 고치지도 돌리지도 못한다. */
+export type ShownKind = StepKind | "unknown";
 export const STEP_KINDS: readonly StepKind[] = ["query", "command", "confirm"];
 
 export interface StepModel {
   id: string;
-  kind: StepKind;
+  kind: ShownKind;
   /** 사람이 보는 이름(없으면 id). */
   title: string;
   needs: string[];
@@ -44,7 +46,7 @@ export function readFlow(model: JsonValue | null): FlowModel | undefined {
   if (!isTable(model)) return undefined;
   const steps = (Array.isArray(model.steps) ? model.steps : []).filter(isTable).map((raw) => {
     const id = textOf(raw.id);
-    const kind = STEP_KINDS.find((k) => k === raw.type) ?? "confirm";
+    const kind: ShownKind = STEP_KINDS.find((k) => k === raw.type) ?? "unknown";
     return {
       id,
       kind,

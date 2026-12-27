@@ -6,7 +6,7 @@ import type { Problem, ProblemCode, StepReason, StepReport } from "@pitwall/rpc-
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../i18n/localization";
-import type { StepKind, ValueSay } from "./flow-model";
+import type { ShownKind, ValueSay } from "./flow-model";
 
 export type ShownState =
   | "waiting"
@@ -59,7 +59,7 @@ export function flowStrings(t: Translate) {
     none: t("flow-none"),
     choose: t("flow-choose"),
     writes: t("flow-writes"),
-    kind: (kind: StepKind) => t("flow-kind", { kind }),
+    kind: (kind: ShownKind) => t("flow-kind", { kind }),
     list: {
       create: t("flow-new"),
       queries: t("flow-queries"),

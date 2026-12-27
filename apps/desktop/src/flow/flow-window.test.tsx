@@ -561,3 +561,26 @@ it("shows results as plain text and keeps them out of storage and logs", async (
   expect(output.textContent).toContain('<a href="https://x.example">고객 김</a>⟨U+200B⟩⟨U+202E⟩');
   expect(output.querySelector("a")).toBeNull();
 });
+
+it("shows a step of a later version as one it does not know, and changes nothing", async () => {
+  const later = structuredClone(REISSUE) as { steps: Record<string, unknown>[] };
+  later.steps.push(
+    { id: "up", type: "ssh", name: "서버 확인", host: "staging", script: "uptime" },
+    { id: "in", type: "flow", name: "안쪽", flow: "other", needs: ["up"] },
+  );
+  const text = JSON.stringify(later);
+  host.files.set("reissue", text);
+  host.editable = false;
+  await mount();
+  expect(document.body.textContent).toContain("이 버전이 모르는 항목");
+  expect(seen.graph!.steps.map((s) => s.id)).toEqual(["failed", "render", "mark", "up", "in"]);
+  expect(seen.graph!.still).toBe(true);
+  // 모르는 단계를 「확인」 으로 그리면 사람이 묻는 단계로 읽는다.
+  for (const name of ["up", "in"])
+    expect(seen.graph!.steps.find((s) => s.id === name)!.kind).toBe("unknown");
+  await act(async () => seen.graph!.onSelect!("up"));
+  expect(id("flow-form")!.querySelector("h2")!.textContent).toBe("알 수 없는 단계");
+  expect(id("flow-save")).toHaveProperty("disabled", true);
+  expect(host.files.get("reissue")).toBe(text);
+  expect(host.of("flow.save")).toEqual([]);
+});

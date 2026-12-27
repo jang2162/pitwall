@@ -52,6 +52,7 @@ const plain = (field: string) => field.replace(/\[\d+\]$/, "");
 /** 지금 양식에 그 칸이 보이는가. 보이지 않는 칸의 문제는 맨 위에서 말한다. */
 function hasField({ kind, raw, writes }: StepModel, field: string): boolean {
   if (["when", "when.value", "needs"].includes(field)) return true;
+  if (kind === "unknown") return false;
   if (kind === "confirm") return ["message", "show"].includes(field);
   if (field === "timeout") return true;
   if (kind === "command")
@@ -134,9 +135,9 @@ export function StepForm({
       <QueryFields {...{ step, flow, catalog, disabled, set, swap, text, wrong, value }} />
     ) : step.kind === "command" ? (
       <CommandFields {...{ step, flow, catalog, disabled, set, swap, text, wrong, value }} />
-    ) : (
+    ) : step.kind === "confirm" ? (
       <ConfirmFields {...{ step, flow, catalog, disabled, set, swap, text, wrong, value }} />
-    );
+    ) : null;
   const when = tableOf(raw.when);
   const afterSteps = flow.steps.filter(
     (s) => s.id !== step.id && !upstream(flow.steps, s.id).has(step.id),

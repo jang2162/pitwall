@@ -71,6 +71,7 @@ flow-kind =
     { $kind ->
         [query] 쿼리
         [command] 명령
+        [unknown] 알 수 없는 단계
        *[confirm] 확인
     }
 flow-step-name = 이름
