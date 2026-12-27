@@ -110,6 +110,7 @@ async fn refs_reach_branch_commands_as_revisions() {
                 format!("b{i}-{go}"),
                 Some(name.to_owned()),
                 go,
+                vec![],
             )
             .await
             .unwrap();

@@ -41,6 +41,10 @@ declare global {
 
 const MAIN = "abc1234567890abc1234567890abc1234567890a";
 const FEATURE = "fea7000000000000000000000000000000000000";
+const UPSTREAM = [
+  { key: "remote", value: "origin" },
+  { key: "merge", value: "refs/heads/feature" },
+];
 
 const host = vi.hoisted(() => ({
   refs: undefined as unknown as GitRefs,
@@ -230,6 +234,7 @@ vi.mock("../tauri-transport", async () => {
             return reply({
               workTree: "/work/demo",
               deleted: { refName: "refs/heads/feature", previous: FEATURE, current: null },
+              settings: UPSTREAM,
             });
           case "git.branch.create":
             return reply({
@@ -237,6 +242,7 @@ vi.mock("../tauri-transport", async () => {
               refName: `refs/heads/${params.name as string}`,
               commit: (params.start as string | undefined) ?? MAIN,
               head: null,
+              missingSettings: [],
             });
           case "git.resetPreview":
             return reply({
@@ -600,6 +606,7 @@ it("offers [Undo] after deleting a branch and restores it at the commit it point
     name: "feature",
     start: FEATURE,
     checkout: false,
+    settings: UPSTREAM,
   });
 });
 

@@ -202,7 +202,13 @@ function opsWith(over: Partial<BranchOpsDeps> = {}) {
     call: vi.fn(async (method: string, params: unknown) => {
       calls.push({ method, params });
       if (method === "git.branch.create")
-        return { workTree: "/repo", refName: "refs/heads/x", commit: null, head: null };
+        return {
+          workTree: "/repo",
+          refName: "refs/heads/x",
+          commit: null,
+          head: null,
+          missingSettings: [],
+        };
       return { workTree: "/repo", head: { kind: "branch", name: "x", commit: "a" } };
     }),
   } as unknown as RpcClient;
@@ -217,8 +223,14 @@ function opsWith(over: Partial<BranchOpsDeps> = {}) {
     confirm: async () => true,
     notify,
     offerUndo: (_move, _kind, title) => notify({ level: "info", title }),
-    offerRestore: (moves, title) =>
-      notify({ level: "info", title, body: moves.map((m) => m.refName).join() }),
+    offerRestore: (branches, title) =>
+      notify({
+        level: "info",
+        title,
+        body: branches
+          .map((b) => [b.move.refName, ...b.settings.map((s) => s.value)].join("="))
+          .join(),
+      }),
     strings: () => T,
     dialogStrings: () => gitDialogStrings((id) => id),
     registry: new ActionRegistry(),
@@ -299,6 +311,7 @@ describe("branch operations", () => {
           return {
             workTree: "/wt",
             deleted: { refName: `refs/heads/${name}`, previous: `${name}-tip`, current: null },
+            settings: [{ key: "remote", value: `up-${name}` }],
           };
         },
       } as unknown as RpcClient;
@@ -333,7 +346,7 @@ describe("branch operations", () => {
         { ...at, name: "b", force: true, expect: "b-tip" },
       ]);
       expect(t.notify.mock.calls).toEqual([
-        [expect.objectContaining({ level: "info", body: "refs/heads/a,refs/heads/b" })],
+        [expect.objectContaining({ level: "info", body: "refs/heads/a=up-a,refs/heads/b=up-b" })],
       ]);
     });
 
@@ -345,7 +358,7 @@ describe("branch operations", () => {
       await t.run();
       expect(t.deletes().map((d) => d.name)).toEqual(["a", "b", "c"]);
       expect(t.notify.mock.calls).toEqual([
-        [expect.objectContaining({ level: "info", body: "refs/heads/a,refs/heads/c" })],
+        [expect.objectContaining({ level: "info", body: "refs/heads/a=up-a,refs/heads/c=up-c" })],
         [
           expect.objectContaining({
             level: "error",

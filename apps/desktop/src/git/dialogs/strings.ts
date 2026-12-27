@@ -91,6 +91,8 @@ export function gitDialogStrings(t: Translate) {
       restoredMany: (count: number) => t("git-undo-restored-many", { count }),
       removed: (name: string) => t("git-undo-removed", { name }),
       failed: t("git-undo-failed"),
+      settingsMissing: t("git-undo-settings-missing"),
+      upstream: t("git-undo-upstream"),
       movedSince: (name: string, commit: string) => t("git-undo-moved-since", { name, commit }),
     },
     reset: {

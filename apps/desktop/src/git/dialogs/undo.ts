@@ -7,7 +7,8 @@
 //   목록으로 묻고 그 지문을 실어 부른다. 지문이 `null` 이면 「확인할 수 없음」 으로 하지 않는다. 그사이 작업 트리가 바뀌어 지문이
 //   다르면 Host 가 conflict 로 새 목록을 주고, 한 번 더 묻는다. 그사이 HEAD 커밋 · HEAD 의 ref 가 바뀌었으면 Host 의 거절(conflict)을
 //   그대로 오류 알림으로 보인다 — 아무것도 하지 않는다.
-// - 지운 브랜치(`current: null`): `previous` 에 같은 이름으로 다시 만든다(체크아웃하지 않는다).
+// - 지운 브랜치(`current: null`): `previous` 에 같은 이름으로 다시 만들고(체크아웃하지 않는다), git 이 함께 지운 설정(업스트림 등)을 다시
+//   쓴다. 설정만 되살리지 못했으면 실패가 아니라 빠진 것을 알린다.
 // - 만든 브랜치(`previous: null`): 그 브랜치를 지운다 — 그사이 움직였으면(지금 끝이 `current` 가 아니면) 그 사실을 알리고 지우지
 //   않는다. 병합 안 됐다고 git 이 거절하면(2101) 원문과 지금 끝을 보이고 「강제 삭제」 를 물은 뒤에만.
 //
@@ -15,6 +16,7 @@
 
 import {
   ERROR_CODE,
+  type GitBranchSetting,
   type GitLostChanges,
   type GitRefMove,
   RpcCallError,
@@ -35,8 +37,14 @@ export type UndoMode = "soft" | "mixed" | "keep";
 /** 무엇을 되돌리는가. */
 export type UndoKind =
   | { kind: "head"; mode: UndoMode }
-  | { kind: "branchDeleted" }
+  | { kind: "branchDeleted"; settings: readonly GitBranchSetting[] }
   | { kind: "branchCreated" };
+
+/** 지운 브랜치(`git.branch.delete` 의 결과). */
+export interface DeletedBranch {
+  move: GitRefMove;
+  settings: readonly GitBranchSetting[];
+}
 
 export interface UndoDeps {
   client: RpcClient;
@@ -102,13 +110,9 @@ export async function undoMove(deps: UndoDeps, move: GitRefMove, kind: UndoKind)
   const name = branchOf(move.refName);
   try {
     if (kind.kind === "branchDeleted") {
-      await deps.client.call("git.branch.create", {
-        ...base,
-        name,
-        start: move.previous,
-        checkout: false,
-      });
+      const missing = await recreate(deps, { move, settings: kind.settings });
       deps.notify({ level: "info", title: T.undo.restored(name) });
+      tellMissing(deps, missing);
       return true;
     }
     if (kind.kind === "branchCreated") {
@@ -220,24 +224,54 @@ export function offerUndo(deps: UndoDeps, move: GitRefMove, kind: UndoKind, titl
   });
 }
 
+/** 지운 브랜치 하나를 다시 만든다. 되살리지 못한 설정이 있으면 `이름: upstream, branch.<이름>.rebase` 꼴의 한 줄을 돌려준다. */
+async function recreate(
+  deps: UndoDeps,
+  { move, settings }: DeletedBranch,
+): Promise<string | undefined> {
+  const name = branchOf(move.refName);
+  const { missingSettings } = await deps.client.call("git.branch.create", {
+    projectId: deps.projectId,
+    worktree: deps.worktree ?? null,
+    name,
+    start: move.previous,
+    checkout: false,
+    settings: [...settings],
+  });
+  if (missingSettings.length === 0) return undefined;
+  // 값은 보이지 않는다 — 원격이 자격 증명이 든 URL 일 수 있다.
+  const what = missingSettings.map((key) =>
+    key === "remote" || key === "merge" ? deps.strings.undo.upstream : `branch.${name}.${key}`,
+  );
+  return `${name}: ${[...new Set(what)].join(", ")}`;
+}
+
+function tellMissing(deps: UndoDeps, ...lines: (string | undefined)[]): void {
+  const missing = lines.filter((line) => line !== undefined);
+  if (missing.length > 0)
+    deps.notify({
+      level: "warning",
+      title: deps.strings.undo.settingsMissing,
+      body: missing.join("\n"),
+    });
+}
+
 /** 지운 브랜치들을 이전 해시에 다시 만들고 결과를 한 번에 알린다. */
-export async function restoreBranches(deps: UndoDeps, moves: readonly GitRefMove[]): Promise<void> {
+export async function restoreBranches(
+  deps: UndoDeps,
+  branches: readonly DeletedBranch[],
+): Promise<void> {
   const T = deps.strings.undo;
   const failures: string[] = [];
-  for (const move of moves)
+  const missing: (string | undefined)[] = [];
+  for (const branch of branches)
     try {
-      await deps.client.call("git.branch.create", {
-        projectId: deps.projectId,
-        worktree: deps.worktree ?? null,
-        name: branchOf(move.refName),
-        start: move.previous,
-        checkout: false,
-      });
+      missing.push(await recreate(deps, branch));
     } catch (e) {
-      failures.push(`${branchOf(move.refName)}: ${errorText(e)}`);
+      failures.push(`${branchOf(branch.move.refName)}: ${errorText(e)}`);
     }
-  const restored = moves.length - failures.length;
-  if (restored > 0) deps.notify({ level: "info", title: T.restoredMany(restored) });
+  if (missing.length > 0) deps.notify({ level: "info", title: T.restoredMany(missing.length) });
+  tellMissing(deps, ...missing);
   if (failures.length > 0)
     deps.notify({ level: "error", title: T.failed, body: failures.join("\n") });
 }

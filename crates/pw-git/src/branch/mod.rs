@@ -8,7 +8,8 @@
 //!   [`pw_rpc::code::CONFLICT`] 로 끝낸다.
 //! - 브랜치 생성 · 이름 바꾸기 · 삭제(`git branch`). 삭제는 병합 안 된 브랜치를 `force` 없이 지우지 않는다 — `git branch -d` 가
 //!   거절했고 그 까닭이 git 의 「병합 안 됨」 판정([`merged`])이며 어느 워크트리도 그 브랜치를 쓰지 않으면([`checked_out`] — 쓰면
-//!   `-D` 도 거절된다) [`code::NOT_MERGED`] 로 알린다(git 의 원문을 실어서). 창은 확인한 뒤 `force` 로 다시 부른다(결정 M2-D6 ①). 지운 결과는 이전 해시다([`GitRefMove`] — 창의 [되돌리기], 결정 M2-D6 ③).
+//!   `-D` 도 거절된다) [`code::NOT_MERGED`] 로 알린다(git 의 원문을 실어서). 창은 확인한 뒤 `force` 로 다시 부른다(결정 M2-D6 ①). 지운 결과는 이전 해시([`GitRefMove`])와
+//!   함께 지워진 설정([`GitBranchSetting`])이다 — 창의 [되돌리기](결정 M2-D6 ③)가 둘 다 되살린다.
 //! - 태그 생성(`git tag`, 메시지가 있으면 주석 태그).
 //!
 //! 사람이 준 이름 · 리비전은 `--end-of-options` 뒤에 둔다 — `-` 로 시작하는 값이 옵션으로 읽히지 않게. 옵션의 값으로 넘기는
@@ -454,15 +455,132 @@ async fn branch_tip(ctx: &WriteCtx, name: &str) -> Result<Option<String>, WriteE
     .await
 }
 
+/// 저장소 설정의 `branch.<이름>.<key>` 값 하나. `git branch --delete` 가 그 절을 통째로 지우므로, 지운 결과에 실어 두었다가 [되돌리기] 가
+/// 그대로 다시 쓴다. 업스트림(`remote` · `merge`)만 되살리면 `rebase` · `pushRemote` 가 말없이 바뀌어 다음 풀 · 푸시가 달라진다.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitBranchSetting {
+    /// `remote` · `merge` · `rebase` 등(소문자). 값이 여럿이면 같은 `key` 가 그 차례로 여러 번 온다.
+    pub key: String,
+    /// UTF-8 이 아니면 `null` — 되살리지 못한다.
+    pub value: Option<String>,
+}
+
+/// 저장소 설정 파일(`git branch --delete` 가 고치는 그 파일)의 `branch.<name>` 절. include 한 파일의 것은 git 이 지우지 않으므로 뺀다.
+async fn branch_settings(ctx: &WriteCtx, name: &str) -> Result<Vec<GitBranchSetting>, WriteError> {
+    // 파일이 없으면 git 이 실패한다.
+    if !ctx.common_dir().join("config").exists() {
+        return Ok(Vec::new());
+    }
+    let output = ctx
+        .run(
+            ctx.git()
+                .args(["config", "--local", "--no-includes", "--null", "--list"]),
+        )
+        .await?;
+    Ok(parse_settings(&output.stdout, name))
+}
+
+/// `git config --null --list` 의 출력에서 `branch.<name>` 절만. 항목은 `키\n값\0` 이고, 값 없는 항목(`rebase` 한 줄)은 `키\0` — 참이다.
+fn parse_settings(list: &[u8], name: &str) -> Vec<GitBranchSetting> {
+    let section = format!("branch.{name}.");
+    list.split(|b| *b == 0)
+        .filter_map(|entry| {
+            let (key, value) = match entry.find_byte(b'\n') {
+                Some(at) => (&entry[..at], &entry[at + 1..]),
+                None => (entry, &b"true"[..]),
+            };
+            let key = key.strip_prefix(section.as_bytes())?;
+            // 점이 더 있으면 이름이 더 긴 브랜치(`a` 를 찾는데 `a.b`)의 것이다.
+            let key = std::str::from_utf8(key).ok().filter(|k| setting_key(k))?;
+            Some(GitBranchSetting {
+                key: key.to_owned(),
+                value: std::str::from_utf8(value).ok().map(str::to_owned),
+            })
+        })
+        .collect()
+}
+
+/// git 의 설정 변수 이름: 영문자로 시작하는 영숫자와 `-`.
+fn setting_key(key: &str) -> bool {
+    key.starts_with(|c: char| c.is_ascii_alphabetic())
+        && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// 방금 만든 브랜치에 `settings` 를 쓰고 쓰지 못한 키를 돌려준다. 브랜치는 이미 있으므로 무엇이 실패해도 오류로 끝내지 않는다. 그사이 다른
+/// 값이 생긴 키는 덮지 않는다.
+async fn restore_settings(
+    ctx: &WriteCtx,
+    name: &str,
+    settings: Vec<GitBranchSetting>,
+) -> Vec<String> {
+    let mut wanted: Vec<(String, Vec<Option<String>>)> = Vec::new();
+    for s in settings {
+        match wanted.iter_mut().find(|(key, _)| *key == s.key) {
+            Some((_, values)) => values.push(s.value),
+            None => wanted.push((s.key, vec![s.value])),
+        }
+    }
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let Ok(now) = branch_settings(ctx, name).await else {
+        return wanted.into_iter().map(|(key, _)| key).collect();
+    };
+    let mut missing = Vec::new();
+    for (key, values) in wanted {
+        let mut there = Vec::new();
+        for s in &now {
+            if s.key.eq_ignore_ascii_case(&key) {
+                there.push(s.value.clone());
+            }
+        }
+        let restored = if there.is_empty() {
+            add_setting(ctx, format!("branch.{name}.{key}"), values).await
+        } else {
+            there == values
+        };
+        if !restored {
+            missing.push(key);
+        }
+    }
+    missing
+}
+
+async fn add_setting(ctx: &WriteCtx, key: String, values: Vec<Option<String>>) -> bool {
+    // 하나라도 되살릴 수 없으면 반만 쓰지 않는다.
+    let Some(values) = values.into_iter().collect::<Option<Vec<String>>>() else {
+        return false;
+    };
+    for value in values {
+        // 값은 `-` 로 시작할 수 있다(git 은 원격 이름을 가리지 않는다).
+        let command = ctx
+            .git()
+            .args(["config", "--local", "--add", "--end-of-options"])
+            .arg(&key)
+            .arg(&value);
+        if ctx.run(command).await.is_err() {
+            return false;
+        }
+    }
+    true
+}
+
 /// 브랜치 하나(만들거나 이름을 바꾼 결과).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Branch {
     pub work_tree: String,
     pub ref_name: String,
     pub commit: Option<String>,
+    /// 되살리지 못한 설정의 키([`create`] 의 `settings`).
+    pub missing_settings: Vec<String>,
 }
 
-/// `git.branch.create`: `start`(없으면 HEAD)에서 브랜치를 만든다. `checkout` 이면 그리로 간다(`git switch --create`).
+/// `git.branch.create`: `start`(없으면 HEAD)에서 브랜치를 만든다. `checkout` 이면 그리로 간다(`git switch --create`). `settings` 는 지운
+/// 브랜치를 되살릴 때 함께 쓸 설정이다 — `checkout` 과 같이 주지 못한다.
+#[expect(clippy::too_many_arguments, reason = "the fields of git.branch.create")]
 pub async fn create(
     write: &Arc<GitWrite>,
     caller: ConnectionScope,
@@ -471,8 +589,14 @@ pub async fn create(
     name: String,
     start: Option<String>,
     checkout: bool,
+    settings: Vec<GitBranchSetting>,
 ) -> Result<(Branch, Option<RepoHead>), WriteError> {
     branch_name("branch", &name)?;
+    if (checkout && !settings.is_empty()) || !settings.iter().all(|s| setting_key(&s.key)) {
+        return Err(WriteError::Rpc(RpcError::invalid_params(
+            "settings must be plain `branch.<name>` keys and cannot be combined with checkout",
+        )));
+    }
     if let Some(start) = &start {
         plain("start point", start)?;
     }
@@ -502,6 +626,7 @@ pub async fn create(
                 work_tree,
                 ref_name,
                 commit,
+                missing_settings: Vec::new(),
             },
             Some(head),
         ));
@@ -523,6 +648,7 @@ pub async fn create(
                 work_tree: work_tree(&ctx),
                 ref_name,
                 commit: branch_tip(&ctx, &name).await?,
+                missing_settings: restore_settings(&ctx, &name, settings).await,
             })
         })
         .await?;
@@ -559,6 +685,7 @@ pub async fn rename(
                 work_tree: work_tree(&ctx),
                 ref_name: format!("refs/heads/{new_name}"),
                 commit: branch_tip(&ctx, &new_name).await?,
+                missing_settings: Vec::new(),
             })
         })
         .await
@@ -570,6 +697,8 @@ pub enum Deleted {
     Deleted {
         work_tree: String,
         moved: GitRefMove,
+        /// 함께 지워진 `branch.<이름>` 설정.
+        settings: Vec<GitBranchSetting>,
     },
     /// 병합 안 된 브랜치라 git 이 `-d` 를 거절했다.
     NotMerged {
@@ -626,6 +755,8 @@ pub async fn delete(
             if expect.is_some() && expect != previous {
                 return Err(branch_moved(&name, previous.as_deref()));
             }
+            // 지우고 나면 읽을 수 없다. 읽지 못하면 지우지 않는다 — 되돌려도 전과 같지 않다.
+            let settings = branch_settings(&ctx, &name).await?;
             let mut command = ctx.git().args(["branch", "--delete"]);
             if force {
                 command = command.arg("--force");
@@ -641,6 +772,7 @@ pub async fn delete(
                         previous,
                         current: None,
                     },
+                    settings,
                 });
             }
             // git 의 거절이 「병합 안 됨」 인지는 git 과 같은 판정으로 가린다(사람용 출력을 해석하지 않는다). 어느 워크트리가 쓰는
@@ -700,6 +832,7 @@ pub async fn tag(
                 work_tree: work_tree(&ctx),
                 ref_name: full,
                 commit,
+                missing_settings: Vec::new(),
             })
         })
         .await

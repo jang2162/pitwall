@@ -122,7 +122,7 @@ export function GitBranchFeature({ projectId, state }: { projectId: string; stat
             title,
           );
         },
-        offerRestore: (moves, title) => {
+        offerRestore: (branches, title) => {
           const { client, D, gitDialogs, notify } = live.current;
           const worktree = activeWorktree();
           notify({
@@ -141,7 +141,7 @@ export function GitBranchFeature({ projectId, state }: { projectId: string; stat
                       notify,
                       strings: D,
                     },
-                    moves,
+                    branches,
                   ),
               },
             }),

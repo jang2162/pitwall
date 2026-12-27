@@ -6,7 +6,7 @@ use std::sync::Arc;
 use pw_rpc::{Router, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
-use super::{Deleted, GitBranchToDelete, GitCheckoutTarget, GitRefMove};
+use super::{Deleted, GitBranchSetting, GitBranchToDelete, GitCheckoutTarget, GitRefMove};
 use crate::methods::RepoHead;
 use crate::write::GitWrite;
 
@@ -49,6 +49,9 @@ pub struct GitBranchCreateParams {
     /// 만든 뒤 그 브랜치로 간다(`git switch --create`).
     #[serde(default)]
     pub checkout: bool,
+    /// 지운 브랜치를 되살릴 때 함께 쓸 설정(`git.branch.delete` 의 `settings`). `checkout` 과 같이 주지 못한다.
+    #[serde(default)]
+    pub settings: Vec<GitBranchSetting>,
 }
 
 #[derive(
@@ -63,6 +66,8 @@ pub struct GitBranchResult {
     pub commit: Option<String>,
     /// `checkout` 으로 옮겨 간 뒤의 HEAD. 옮기지 않았으면 `null`.
     pub head: Option<RepoHead>,
+    /// 브랜치는 만들었지만 되살리지 못한 설정의 키(`settings`).
+    pub missing_settings: Vec<String>,
 }
 
 #[derive(
@@ -125,6 +130,8 @@ pub struct GitBranchDeleteResult {
     pub work_tree: String,
     /// 지운 브랜치와 그 이전 해시(`current: null`).
     pub deleted: GitRefMove,
+    /// git 이 함께 지운 `branch.<이름>` 설정(업스트림 등). 되살릴 때 `git.branch.create` 에 돌려준다.
+    pub settings: Vec<GitBranchSetting>,
 }
 
 #[derive(
@@ -200,7 +207,7 @@ rpc_method! {
 
 rpc_method! {
     /// 브랜치를 지운다(`git branch --delete`). 병합 안 된 브랜치는 `force` 없이 지우지 않는다 — `2101`(git 의 원문을 실어서).
-    /// 결과의 이전 해시로 창이 [되돌리기] 를 단다.
+    /// 결과의 이전 해시와 설정으로 창이 [되돌리기] 를 단다.
     pub GitBranchDeleteMethod: "git.branch.delete" {
         params: GitBranchDeleteParams,
         result: GitBranchDeleteResult,
@@ -244,6 +251,7 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
                     p.name,
                     p.start,
                     p.checkout,
+                    p.settings,
                 )
                 .await?;
                 Ok(GitBranchResult {
@@ -251,6 +259,7 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
                     ref_name: branch.ref_name,
                     commit: branch.commit,
                     head,
+                    missing_settings: branch.missing_settings,
                 })
             }
         },
@@ -268,6 +277,7 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
                     ref_name: branch.ref_name,
                     commit: branch.commit,
                     head: None,
+                    missing_settings: branch.missing_settings,
                 })
             }
         },
@@ -289,9 +299,14 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
                 )
                 .await?
                 {
-                    Deleted::Deleted { work_tree, moved } => Ok(GitBranchDeleteResult {
+                    Deleted::Deleted {
+                        work_tree,
+                        moved,
+                        settings,
+                    } => Ok(GitBranchDeleteResult {
                         work_tree,
                         deleted: moved,
+                        settings,
                     }),
                     Deleted::NotMerged { stderr, commit } => {
                         Err::<_, RpcError>(Deleted::not_merged(stderr, commit))

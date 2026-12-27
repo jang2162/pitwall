@@ -701,7 +701,7 @@ export type UnaryMethods = {
 	"git.branch.create": { params: GitBranchCreateParams; result: GitBranchResult };
 	/**
 	 * 브랜치를 지운다(`git branch --delete`). 병합 안 된 브랜치는 `force` 없이 지우지 않는다 — `2101`(git 의 원문을 실어서).
-	 * 결과의 이전 해시로 창이 [되돌리기] 를 단다.
+	 * 결과의 이전 해시와 설정으로 창이 [되돌리기] 를 단다.
 	 */
 	"git.branch.delete": { params: GitBranchDeleteParams; result: GitBranchDeleteResult };
 	/**
@@ -2267,7 +2267,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"git.blame": {"name":"git.blame","kind":"stream","tier":"read","roles":["owner"],"params":"GitBlameParams","output":"BlameChunk","doc":" 파일의 줄마다 마지막으로 바꾼 커밋(F4-7 · F5-17). 범위마다 커밋 · 그 커밋에서의 경로(이름 바뀜 추적) · 「이 커밋\n 이전으로」 의 부모와 경로, 커밋마다 작성자 · 시각 · 제목(처음 나올 때 한 번). 첫 청크에 그 리비전의 해시 · 줄 수 · 엔진.\n 작업 트리 · 저장하지 않은 편집은 blame 하지 않는다. 저장소가 없거나 HEAD 가 태어나지 않았거나 그 리비전에 파일이 없으면\n 청크 없이 끝난다. 없는 프로젝트 · 워크트리, 잘못된 경로 · 리비전, 폴더 · 서브모듈 · 50 MiB 넘는 파일은 invalid params(엔진 `gix` 는 이력의 버전이 50 MiB 를 넘어도). 범위의 경로가\n UTF-8 이 아니면 그때까지의 청크를 보낸 뒤 invalid params 로 끝난다(경로를 U+FFFD 로 바꿔 싣지 않는다).\n","mcp":null,"fileScope":false},
 	"git.blob": {"name":"git.blob","kind":"unary","tier":"read","roles":["owner"],"params":"GitBlobParams","output":"GitBlob","doc":" 리비전(또는 index)의 파일 내용 — 전체 또는 범위. 50 MiB 를 넘는 blob 은 풀지 않고 크기만 준다(`tooLarge`).\n","mcp":null,"fileScope":false},
 	"git.branch.create": {"name":"git.branch.create","kind":"unary","tier":"write","roles":["owner"],"params":"GitBranchCreateParams","output":"GitBranchResult","doc":" 브랜치를 만든다(`git branch`, `checkout` 이면 `git switch --create`).\n","mcp":null,"fileScope":false},
-	"git.branch.delete": {"name":"git.branch.delete","kind":"unary","tier":"write","roles":["owner"],"params":"GitBranchDeleteParams","output":"GitBranchDeleteResult","doc":" 브랜치를 지운다(`git branch --delete`). 병합 안 된 브랜치는 `force` 없이 지우지 않는다 — `2101`(git 의 원문을 실어서).\n 결과의 이전 해시로 창이 [되돌리기] 를 단다.\n","mcp":null,"fileScope":false},
+	"git.branch.delete": {"name":"git.branch.delete","kind":"unary","tier":"write","roles":["owner"],"params":"GitBranchDeleteParams","output":"GitBranchDeleteResult","doc":" 브랜치를 지운다(`git branch --delete`). 병합 안 된 브랜치는 `force` 없이 지우지 않는다 — `2101`(git 의 원문을 실어서).\n 결과의 이전 해시와 설정으로 창이 [되돌리기] 를 단다.\n","mcp":null,"fileScope":false},
 	"git.branch.deletePlan": {"name":"git.branch.deletePlan","kind":"unary","tier":"read","roles":["owner"],"params":"GitBranchDeletePlanParams","output":"GitBranchDeletePlan","doc":" 여러 브랜치를 지우기 전에 확인 창에 보일 것: 끝 커밋, 병합됐는가, 푸시하지 않은 커밋 수, 쓰고 있는 작업 트리.\n","mcp":null,"fileScope":false},
 	"git.branch.rename": {"name":"git.branch.rename","kind":"unary","tier":"write","roles":["owner"],"params":"GitBranchRenameParams","output":"GitBranchResult","doc":" 브랜치 이름을 바꾼다(`git branch --move`). 새 이름이 이미 있으면 git 의 원문으로 실패한다.\n","mcp":null,"fileScope":false},
 	"git.checkout": {"name":"git.checkout","kind":"unary","tier":"write","roles":["owner"],"params":"GitCheckoutParams","output":"GitCheckoutResult","doc":" 체크아웃: 로컬 브랜치, 원격 브랜치(추적 브랜치를 만든다), 커밋(분리된 HEAD). 바뀔 경로가 미저장 문서와 겹치면 창이 먼저\n 확인한다. 로컬 변경 때문에 못 하는 등 git 이 거절하면 그 원문으로 실패한다(`2004`). 잠금을 기다리는 사이 HEAD · 대상이\n 움직였으면 아무것도 하지 않고 conflict.\n","mcp":null,"fileScope":false},
@@ -6943,6 +6943,8 @@ export type GitBranchCreateParams = {
 	start?: string | null,
 	/**  만든 뒤 그 브랜치로 간다(`git switch --create`). */
 	checkout?: boolean,
+	/**  지운 브랜치를 되살릴 때 함께 쓸 설정(`git.branch.delete` 의 `settings`). `checkout` 과 같이 주지 못한다. */
+	settings?: GitBranchSetting[],
 };
 
 export type GitBranchDeleteParams = {
@@ -6973,6 +6975,8 @@ export type GitBranchDeleteResult = {
 	workTree: string,
 	/**  지운 브랜치와 그 이전 해시(`current: null`). */
 	deleted: GitRefMove,
+	/**  git 이 함께 지운 `branch.<이름>` 설정(업스트림 등). 되살릴 때 `git.branch.create` 에 돌려준다. */
+	settings: GitBranchSetting[],
 };
 
 export type GitBranchListToolParams = {
@@ -7017,6 +7021,19 @@ export type GitBranchResult = {
 	commit: string | null,
 	/**  `checkout` 으로 옮겨 간 뒤의 HEAD. 옮기지 않았으면 `null`. */
 	head: RepoHead | null,
+	/**  브랜치는 만들었지만 되살리지 못한 설정의 키(`settings`). */
+	missingSettings: string[],
+};
+
+/**
+ *  저장소 설정의 `branch.<이름>.<key>` 값 하나. `git branch --delete` 가 그 절을 통째로 지우므로, 지운 결과에 실어 두었다가 [되돌리기] 가
+ *  그대로 다시 쓴다. 업스트림(`remote` · `merge`)만 되살리면 `rebase` · `pushRemote` 가 말없이 바뀌어 다음 풀 · 푸시가 달라진다.
+ */
+export type GitBranchSetting = {
+	/**  `remote` · `merge` · `rebase` 등(소문자). 값이 여럿이면 같은 `key` 가 그 차례로 여러 번 온다. */
+	key: string,
+	/**  UTF-8 이 아니면 `null` — 되살리지 못한다. */
+	value: string | null,
 };
 
 /**  삭제하려는 브랜치 하나([`Git::branch_delete_plan`]). */

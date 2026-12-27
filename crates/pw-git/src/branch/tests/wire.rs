@@ -49,9 +49,14 @@ fn a_deletion_reports_the_previous_hash() {
             previous: Some("0123".into()),
             current: None,
         },
+        settings: vec![GitBranchSetting {
+            key: "remote".into(),
+            value: Some("origin".into()),
+        }],
     };
     assert_eq!(
         serde_json::to_value(result).unwrap(),
-        json!({"workTree": "/w", "deleted": {"refName": "refs/heads/x", "previous": "0123", "current": null}})
+        json!({"workTree": "/w", "deleted": {"refName": "refs/heads/x", "previous": "0123", "current": null},
+            "settings": [{"key": "remote", "value": "origin"}]})
     );
 }

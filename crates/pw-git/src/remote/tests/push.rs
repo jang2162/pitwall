@@ -242,6 +242,7 @@ async fn a_branch_made_from_origin_main_is_not_pushed_to_main() {
         "feat".into(),
         Some("origin/main".into()),
         true,
+        vec![],
     )
     .await
     .unwrap();

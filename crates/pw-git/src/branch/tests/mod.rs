@@ -3,6 +3,7 @@
 
 mod branch;
 mod checkout;
+mod settings;
 mod untrusted;
 mod wire;
 

@@ -36,6 +36,7 @@ async fn create_makes_a_branch_and_checks_it_out_only_when_asked() {
         "plain".into(),
         None,
         false,
+        vec![],
     )
     .await
     .unwrap();
@@ -57,6 +58,7 @@ async fn create_makes_a_branch_and_checks_it_out_only_when_asked() {
         "from-first".into(),
         Some(first.clone()),
         true,
+        vec![],
     )
     .await
     .unwrap();
@@ -79,6 +81,7 @@ async fn create_makes_a_branch_and_checks_it_out_only_when_asked() {
         "plain".into(),
         None,
         false,
+        vec![],
     )
     .await
     .unwrap_err();
@@ -158,7 +161,10 @@ async fn an_unmerged_branch_is_not_deleted_without_force() {
     )
     .await
     .unwrap();
-    let Deleted::Deleted { work_tree, moved } = deleted else {
+    let Deleted::Deleted {
+        work_tree, moved, ..
+    } = deleted
+    else {
         panic!("expected a deletion, got {deleted:?}");
     };
     assert_eq!(work_tree, f.repo.root().display().to_string());
@@ -181,6 +187,7 @@ async fn an_unmerged_branch_is_not_deleted_without_force() {
         "wip".into(),
         moved.previous,
         false,
+        vec![],
     )
     .await
     .unwrap();
@@ -422,6 +429,7 @@ async fn names_that_look_like_options_are_refused_before_git_runs() {
             "-D".into(),
             None,
             true,
+            vec![],
         )
         .await
         .unwrap_err(),
@@ -433,6 +441,7 @@ async fn names_that_look_like_options_are_refused_before_git_runs() {
             "x".into(),
             Some("--orphan".into()),
             false,
+            vec![],
         )
         .await
         .unwrap_err(),

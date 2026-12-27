@@ -48,12 +48,17 @@ const moved: GitRefMove = {
   current: "c".repeat(40),
 };
 
-it("restores a deleted branch at the commit it pointed at, without checking it out", async () => {
-  const { deps, calls, notes } = depsWith(() => ({}));
+const UPSTREAM = [
+  { key: "remote", value: "origin" },
+  { key: "merge", value: "refs/heads/feat/x" },
+];
+
+it("restores a deleted branch at the commit it pointed at with its settings, without checking it out", async () => {
+  const { deps, calls, notes } = depsWith(() => ({ missingSettings: [] }));
   const done = await undoMove(
     deps,
     { refName: "refs/heads/feat/x", previous: "f".repeat(40), current: null },
-    { kind: "branchDeleted" },
+    { kind: "branchDeleted", settings: UPSTREAM },
   );
   expect(done).toBe(true);
   expect(calls).toEqual([
@@ -65,10 +70,29 @@ it("restores a deleted branch at the commit it pointed at, without checking it o
         name: "feat/x",
         start: "f".repeat(40),
         checkout: false,
+        settings: UPSTREAM,
       },
     },
   ]);
-  expect(notes[0]!.title).toBe(T.undo.restored("feat/x"));
+  expect(notes).toEqual([{ level: "info", title: T.undo.restored("feat/x") }]);
+});
+
+it("says which settings a restored branch lacks, and does not call it a failure", async () => {
+  const { deps, notes } = depsWith(() => ({ missingSettings: ["remote", "merge", "rebase"] }));
+  const done = await undoMove(
+    deps,
+    { refName: "refs/heads/feat/x", previous: "f".repeat(40), current: null },
+    { kind: "branchDeleted", settings: UPSTREAM },
+  );
+  expect(done).toBe(true);
+  expect(notes).toEqual([
+    { level: "info", title: T.undo.restored("feat/x") },
+    {
+      level: "warning",
+      title: T.undo.settingsMissing,
+      body: "feat/x: upstream, branch.feat/x.rebase",
+    },
+  ]);
 });
 
 const X = "c".repeat(40);
@@ -181,25 +205,34 @@ it("checks git.undo.offer's arguments and puts the button only where an undo is 
   expect(notes[1]!.action).toBeUndefined();
 });
 
-it("restores several branches each at its own commit, and tells which one it could not", async () => {
+it("restores several branches each at its own commit with its own settings, and tells what is missing", async () => {
   const { deps, calls, notes } = depsWith((_method, params) => {
-    if ((params as { name: string }).name === "b") throw new Error("b already exists");
-    return {};
+    const { name } = params as { name: string };
+    if (name === "b") throw new Error("b already exists");
+    return { missingSettings: name === "c" ? ["merge"] : [] };
   });
+  const settings = (name: string) => [{ key: "remote", value: `remote-${name}` }];
   const gone = (name: string) => ({
-    refName: `refs/heads/${name}`,
-    previous: name.repeat(40),
-    current: null,
+    move: { refName: `refs/heads/${name}`, previous: name.repeat(40), current: null },
+    settings: settings(name),
   });
   await restoreBranches(deps, [gone("a"), gone("b"), gone("c")]);
   expect(calls.map((c) => [c.method, c.params])).toEqual(
     ["a", "b", "c"].map((name) => [
       "git.branch.create",
-      { projectId: "p1", worktree: "/wt", name, start: name.repeat(40), checkout: false },
+      {
+        projectId: "p1",
+        worktree: "/wt",
+        name,
+        start: name.repeat(40),
+        checkout: false,
+        settings: settings(name),
+      },
     ]),
   );
   expect(notes.map((n) => [n.level, n.title, n.body])).toEqual([
-    ["info", deps.strings.undo.restoredMany(2), undefined],
-    ["error", deps.strings.undo.failed, "b: b already exists"],
+    ["info", T.undo.restoredMany(2), undefined],
+    ["warning", T.undo.settingsMissing, "c: upstream"],
+    ["error", T.undo.failed, "b: b already exists"],
   ]);
 });

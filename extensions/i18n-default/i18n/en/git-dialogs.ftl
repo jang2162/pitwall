@@ -102,6 +102,9 @@ git-undo-restored = Restored { $name }
 # $name: branch
 git-undo-removed = Removed { $name }
 git-undo-failed = Undo failed
+# The body has one line per branch: “branch: settings that were not restored”. git-undo-upstream is one of them.
+git-undo-settings-missing = Restored the branch, but not all of its settings
+git-undo-upstream = upstream
 # $name: branch, $commit: short hash it is at now (∅ when gone)
 git-undo-moved-since = { $name } has moved to { $commit }, so it was not undone
 

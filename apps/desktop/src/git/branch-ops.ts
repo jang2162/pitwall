@@ -41,6 +41,7 @@ import type { BranchNameAnswer, BranchNameQuestion, GitConfirm } from "./dialogs
 import type { GitDialogStrings } from "./dialogs/strings";
 import { BranchDeleteList, keptReason, sortPlan } from "./dialogs/branch-delete";
 import {
+  type DeletedBranch,
   GIT_FAILED,
   NOT_MERGED,
   type UndoKind,
@@ -124,7 +125,7 @@ export interface BranchOpsDeps {
   /** ref 를 옮긴 결과를 알리고 [되돌리기] 를 단다(dialogs/undo.ts 의 `offerUndo`). */
   offerUndo(move: GitRefMove, kind: UndoKind, title: string): void;
   /** 지운 브랜치들을 알리고 한꺼번에 되살리는 [되돌리기] 를 단다. */
-  offerRestore(moves: readonly GitRefMove[], title: string): void;
+  offerRestore(branches: readonly DeletedBranch[], title: string): void;
   strings(): BranchStrings;
   dialogStrings(): GitDialogStrings;
   registry: ActionRegistry;
@@ -318,7 +319,7 @@ export function createBranchOps(deps: BranchOpsDeps) {
       const previous = result.deleted.previous;
       deps.offerUndo(
         result.deleted,
-        { kind: "branchDeleted" },
+        { kind: "branchDeleted", settings: result.settings },
         T.results.deleted(branch.name, previous ? previous.slice(0, SHORT_HASH) : ""),
       );
     } catch (e) {
@@ -358,7 +359,7 @@ export function createBranchOps(deps: BranchOpsDeps) {
         danger: true,
       });
       if (!ok) return;
-      const deleted: GitRefMove[] = [];
+      const deleted: DeletedBranch[] = [];
       const failures: string[] = [];
       for (const b of going)
         try {
@@ -368,7 +369,7 @@ export function createBranchOps(deps: BranchOpsDeps) {
             force: !b.merged,
             expect: b.commit,
           });
-          deleted.push(result.deleted);
+          deleted.push({ move: result.deleted, settings: result.settings });
         } catch (e) {
           const moved = e instanceof RpcCallError && e.code === ERROR_CODE.CONFLICT;
           failures.push(`${b.name}: ${moved ? D.moved : gitErrorText(e)}`);

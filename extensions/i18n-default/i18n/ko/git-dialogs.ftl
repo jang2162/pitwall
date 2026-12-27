@@ -83,6 +83,9 @@ git-undo-restored = { $name } 브랜치를 복원했습니다
 # $name: 브랜치
 git-undo-removed = { $name } 브랜치를 삭제했습니다
 git-undo-failed = 되돌리지 못했습니다
+# 본문은 줄마다 「브랜치: 복원하지 못한 설정」. git-undo-upstream 이 그 설정의 하나다.
+git-undo-settings-missing = 브랜치는 복원했지만 일부 설정은 복원하지 못했습니다
+git-undo-upstream = upstream
 # $name: 브랜치, $commit: 지금 가리키는 짧은 해시(없으면 ∅)
 git-undo-moved-since = { $name } 브랜치가 { $commit } 커밋으로 이동해 되돌리지 않았습니다
 
