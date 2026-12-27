@@ -22,6 +22,15 @@ ignore = [
   # spake2 가 상대의 Edwards 점에 스칼라 곱을 하는 경로를 쓰지만 취약한 백엔드를 타지 않는다. 약점: 이 ID 는 dalek 5 쪽(ed25519-dalek
   # · snow)에 다시 생겨도 덮는다 — 그쪽은 지금 고친 판 5.1.0 이라 해당 없다. spake2 가 dalek 5 로 정식판을 내면 올리고 걷는다.
   { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 via spake2 0.4 (pw-link pairing); AVX-512 backend only on nightly, we pin stable 1.99.0; remove when spake2 ships a stable release on dalek 5" },
+  # zbus 가 모르는 헤더 필드가 든 메시지 하나로 D-Bus 연결을 끊는다(서비스 거부, 6.9.0 에서 고침). 남은 것은 5.19.0 이고 5.x 에는
+  # 고친 판이 없다. Linux 에서만 들어간다: 데스크톱과 Relay 의 keyring 4 → secret-service 5, 데스크톱의 tauri-plugin-notification ·
+  # opener · single-instance. 넷 다 정식판이 아직 zbus 5 다(2026-12-27. keyring 은 5.0.0-alpha.2 부터 6). 메시지를 보낼 수 있는 것은
+  # 같은 사용자의 세션 버스에 붙은 프로그램이다. 끊기면: ① keyring 은 저장소 연결 하나를 프로세스가 끝날 때까지 쓰므로 그 뒤의
+  # 비밀 읽기 · 쓰기는 앱을 다시 켤 때까지 오류다. 오류를 「없음」 으로 읽지 않아(pw-db secret.rs · pw-link device.rs) 비밀을 지우거나
+  # 기기 키를 새로 만들지 않는다. ② single-instance 는 이름을 쥔 채 답하지 않아, 첫 앱을 끌 때까지 두 번째로 켠 앱이 창 없이 답을 기다린다(시한이 없다).
+  # 다시 볼 때: keyring 5 정식판이 나올 때와 세 플러그인이 zbus 6 으로 옮길 때. 이 ID 는 zbus 6 의 같은 공지도 덮으므로 고치기 전의
+  # 6.x 는 아래 [bans] deny 가 막는다. 걷을 때 그 줄도 함께 걷는다.
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5 via keyring 4 and tauri-plugin-notification/opener/single-instance on Linux, no patched 5.x; remove when they move to zbus 6.9 or later" },
 ]
 # 업스트림이 고쳐 ignore 가 낡으면 경고로 드러낸다.
 unused-ignored-advisory = "warn"
@@ -121,6 +130,10 @@ ignore = false
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+deny = [
+  # 위 [advisories] 의 RUSTSEC-2026-0724 예외는 ID 로만 걸려 zbus 6 까지 가린다. 고치기 전의 6.x 로 돌아가면 여기서 실패한다.
+  { crate = "zbus:>=6.0.0, <6.9.0", reason = "RUSTSEC-2026-0724 is fixed in 6.9.0; the advisory is ignored only for zbus 5" },
+]
 # 워크스페이스 내부 path 의존성은 버전이 없어도 와일드카드로 보지 않는다.
 allow-wildcard-paths = true
 
