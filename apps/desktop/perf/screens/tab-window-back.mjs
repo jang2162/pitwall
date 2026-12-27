@@ -1,4 +1,4 @@
-// 새 창으로 옮겼던 에디터 탭이 본 창으로 돌아온 뒤에도 눌리는지 본다(src/layout/tab-windows.ts). 창이 사라지면 브라우저가 그 문서에 든 요소의 사건 듣기를
+// 새 창으로 옮겼던 에디터 탭이 그 안에서, 또 본 창으로 돌아온 뒤에도 눌리는지 본다(src/layout/tab-windows.ts). 창이 사라지면 브라우저가 그 문서에 든 요소의 사건 듣기를
 // 모두 떼므로, 글쓰기만 보면 놓친다 — 탭의 종류마다 단추 하나와 우클릭 메뉴를 실제로 누른다. 창이 사라지는 세 길을 저마다 세 번 되풀이한다.
 //
 //   node apps/desktop/perf/screens/tab-window-back.mjs <지은 앱 폴더> [--engine webkit|chromium] [--only <종류>]
@@ -170,7 +170,8 @@ const KINDS = {
     title: "App.kt",
     ready: "[data-testid=lsp-banner]",
     async use(page, _turn, expect) {
-      const asked = () => page.evaluate(() => window.__calls.length);
+      // 새 창에는 제 스크립트가 없다 — 앱에 부른 것은 연 페이지에 적힌다.
+      const asked = () => page.evaluate(() => (window.opener ?? window).__calls.length);
       const before = await asked();
       await press(page, "[data-testid=lsp-banner] button[data-action=settings]");
       await page.waitForTimeout(200);
@@ -186,14 +187,15 @@ const KINDS = {
     },
     ready: "[data-keymap-context=gitDocument]",
     async use(page, _turn, expect) {
-      const root = "[data-keymap-context=gitDocument]";
-      const seen = () => page.locator(root).first().innerHTML();
-      const before = await seen();
-      await press(page, `${root} button:not([disabled])`);
+      // 보기를 바꾼다. 고른 단추를 다시 누르면 눌렸는지 알 수 없다.
+      const radio = (checked) =>
+        `[data-keymap-context=gitDocument] [role=radio][aria-checked=${checked}]`;
+      const other = page.locator(radio(false)).first();
+      const name = await other.innerText();
+      await other.click();
       await page.waitForTimeout(250);
-      const menus = await count(page, "[role=menu], [role=listbox], [role=dialog]");
-      expect("its first button", menus > 0 || (await seen()) !== before, true);
-      if (menus) await page.keyboard.press("Escape");
+      const chosen = await page.locator(radio(true)).allInnerTexts();
+      expect("the other view", chosen.includes(name), true);
     },
   },
   console: {
@@ -324,7 +326,7 @@ const KINDS = {
     },
     title: FLOW.name,
     ready: ".react-flow__node",
-    async use(page, _turn, expect) {
+    async use(page, turn, expect) {
       const step = page.locator(".react-flow__node", { hasText: "PDF 만들기" });
       await step.click();
       await page.waitForTimeout(200);
@@ -337,12 +339,14 @@ const KINDS = {
       const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
       await page.mouse.move(x, y);
       await page.mouse.down();
-      await page.mouse.move(x + 20, y + 15, { steps: 4 });
-      await page.mouse.move(x + 60, y + 40, { steps: 6 });
+      // 갔다 왔다 한다. 한쪽으로만 끌면 창 밖으로 나간다.
+      const by = turn % 2 ? 1 : -1;
+      await page.mouse.move(x + 20 * by, y + 15 * by, { steps: 4 });
+      await page.mouse.move(x + 60 * by, y + 40 * by, { steps: 6 });
       await page.mouse.up();
       await page.waitForTimeout(300);
       const to = await step.boundingBox();
-      expect("a step is dragged", Math.abs(to.x - at.x - 60) < 12, true);
+      expect("a step is dragged", Math.abs(to.x - at.x - 60 * by) < 12, true);
     },
   },
 };
@@ -408,10 +412,12 @@ async function run(name, kind, way) {
       const win = await toOwnWindow(page, tab());
       await win.locator(kind.ready).first().waitFor();
       await win.waitForTimeout(300);
+      // 새 창 안에서도 눌린다. 고친 것은 창이 사라진 뒤에도 이어진다.
+      await kind.use(win, turn * 2, says(`${label}, turn ${turn}, in the window`));
       await WAYS[way](page, win, turn);
       await page.locator(kind.ready).first().waitFor();
       await page.waitForTimeout(way === "asked" ? 200 : 800);
-      await kind.use(page, turn + 1, says(`${label}, turn ${turn}`));
+      await kind.use(page, turn * 2 + 1, says(`${label}, turn ${turn}`));
       await tab().click({ button: "right" });
       await menuOpens(page, `${label}, turn ${turn}: the menu of the tab`);
     }

@@ -54,7 +54,7 @@ import type { ResultBuffer, SortSpec } from "./result-buffer";
 import { EMPTY_PICK, type GridPick, isEmptyPick, pickBlock } from "./selection";
 import { useDbGridStrings } from "./strings";
 import { displayText, isNumeric } from "./values";
-import { useOwnWindow } from "../../window/use-own-window";
+import { useGlideWindow } from "../../window/use-own-window";
 
 export interface ResultGridHandle {
   /** 지금 고른 셀(없으면 빈 덩어리). */
@@ -339,8 +339,7 @@ const GridBody = forwardRef<ResultGridHandle, ResultGridProps>(function GridBody
   const theme = useMemo(() => glideTheme(colors) as Partial<Theme>, [colors]);
   // 마우스 움직임과 뗌은 창에서 듣는다 — 그리드가 있는 창의 것이어야 한다.
   const root = useRef<HTMLDivElement>(null);
-  const own = useOwnWindow(root);
-  const listening = useMemo(() => ({ eventTarget: own }), [own]);
+  const listening = useGlideWindow(root);
 
   return (
     <div
