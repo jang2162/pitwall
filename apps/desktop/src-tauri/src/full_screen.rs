@@ -62,9 +62,44 @@ pub fn forget<R: Runtime>(window: &Window<R>) {
     }
 }
 
+/// 알림이 온 창. 다룰 때까지 붙들어 둔다 — 놓으면 그사이 생긴 다른 창이 같은 주소를 쓸 수 있다. NSWindow 는 메인 스레드에서만 놓는다.
+#[cfg(target_os = "macos")]
+struct Noted(std::mem::ManuallyDrop<objc2::rc::Retained<objc2::runtime::AnyObject>>);
+
+// SAFETY: 다른 스레드를 지나가기만 한다. 쓰고 놓는 것은 메인 스레드다([`after`]).
+#[cfg(target_os = "macos")]
+unsafe impl Send for Noted {}
+
+/// 받은 것을 차례대로, 지금 하는 일이 끝난 뒤에 메인 스레드에서 다룬다.
+///
+/// AppKit 의 알림 안에서 창을 읽으면 앱이 죽는다. 전체 화면인 창이 닫히면 AppKit 은 런타임이 창 목록을 고치는 도중에 알리고, 그때 목록을 읽으면 런타임이
+/// 패닉한다(`tauri-runtime-wry` 2.12.1 의 `on_window_close`). 메인 스레드에서 부른 `run_on_main_thread` 는 미루지 않고 그 자리에서 돌므로 다른
+/// 스레드를 거친다.
+#[cfg(target_os = "macos")]
+fn after<R: Runtime, T: Send + 'static>(
+    app: &tauri::AppHandle<R>,
+    run: impl Fn(&tauri::AppHandle<R>, T) + Send + Sync + 'static,
+) -> impl Fn(T) + Send + Sync + 'static {
+    let (tx, mut noted) = tokio::sync::mpsc::unbounded_channel::<T>();
+    let (app, run) = (app.clone(), std::sync::Arc::new(run));
+    tauri::async_runtime::spawn(async move {
+        while let Some(note) = noted.recv().await {
+            let (handle, run) = (app.clone(), std::sync::Arc::clone(&run));
+            let told = app.run_on_main_thread(move || run(&handle, note));
+            if let Err(error) = told {
+                tracing::warn!(%error, "cannot follow a window into full screen");
+            }
+        }
+    });
+    move |note| {
+        let _ = tx.send(note);
+    }
+}
+
 /// 앱 setup 에서 한 번 부른다(메인 스레드).
 #[cfg(target_os = "macos")]
 pub fn watch<R: Runtime>(app: &tauri::AppHandle<R>) {
+    use std::mem::ManuallyDrop;
     use std::ptr::NonNull;
 
     use block2::RcBlock;
@@ -75,23 +110,31 @@ pub fn watch<R: Runtime>(app: &tauri::AppHandle<R>) {
     let Some(class) = AnyClass::get(c"NSNotificationCenter") else {
         return;
     };
+    let note = after(app, |app, (window, on): (Noted, bool)| {
+        // 메인 스레드다. 창은 여기서 놓는다.
+        let window = ManuallyDrop::into_inner(window.0);
+        let at = Retained::as_ptr(&window).cast::<std::ffi::c_void>();
+        // 그사이 닫힌 창이면 없다.
+        let ours = app
+            .windows()
+            .into_values()
+            .find(|w| w.ns_window().is_ok_and(|ns| ns.cast_const() == at));
+        if let Some(ours) = ours {
+            changed(&ours, on);
+        }
+    });
+    let note = std::sync::Arc::new(note);
     for (name, on) in [
         (c"NSWindowDidEnterFullScreenNotification", true),
         (c"NSWindowWillExitFullScreenNotification", false),
     ] {
-        let app = app.clone();
+        let note = std::sync::Arc::clone(&note);
         let noted = RcBlock::new(move |notification: NonNull<AnyObject>| {
             // SAFETY: AppKit 이 메인 스레드에서 살아 있는 알림으로 부른다. `object` 는 그 NSWindow 다.
             let window: Option<Retained<AnyObject>> =
                 unsafe { msg_send![notification.as_ref(), object] };
-            let Some(window) = window else { return };
-            let at = Retained::as_ptr(&window).cast::<std::ffi::c_void>();
-            let ours = app
-                .windows()
-                .into_values()
-                .find(|w| w.ns_window().is_ok_and(|ns| ns.cast_const() == at));
-            if let Some(ours) = ours {
-                changed(&ours, on);
+            if let Some(window) = window {
+                note((Noted(ManuallyDrop::new(window)), on));
             }
         });
         // SAFETY: 메인 스레드이고, 블록의 꼴은 `void (^)(NSNotification *)` 이다. 돌려받은 관찰자는 알림 센터가 앱이 끝날 때까지 쥔다.
@@ -112,6 +155,27 @@ pub fn watch<R: Runtime>(app: &tauri::AppHandle<R>) {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    /// 알림을 보낸 쪽은 런타임이 창 목록을 쥐고 있을 수 있다. 그 자리에서 다루면 앱이 죽는다.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_notification_is_handled_after_its_sender_is_done() {
+        let app = tauri::test::mock_app();
+        let (tx, handled) = std::sync::mpsc::channel();
+        let note = after(app.handle(), move |_, n: u32| {
+            tx.send((n, std::thread::current().id())).unwrap();
+        });
+        for n in 0..20 {
+            note(n);
+        }
+        for n in 0..20 {
+            let (got, thread) = handled
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap();
+            assert_eq!(got, n);
+            assert_ne!(thread, std::thread::current().id());
+        }
+    }
 
     pub fn set<R: Runtime>(window: &Window<R>, on: bool) {
         changed(window, on);
