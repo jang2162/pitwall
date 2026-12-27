@@ -30,8 +30,8 @@ const SCREEN_TESTS: u64 = 4;
 /// ssh 로 붙는 것의 가짜: 늘 `mini` 의 Host 에 곧바로 붙는다.
 struct Mini {
     host: Arc<dyn Host>,
-    /// 지금 링크. 끄면 상대가 끊은 것이다.
-    link: Mutex<CancellationToken>,
+    /// 맺은 링크들. 모두 끄면 상대가 끊은 것이다 — 버려진 붙기의 것이 마지막일 수 있어 하나만 적지 않는다.
+    links: Mutex<Vec<CancellationToken>>,
     /// 참이면 새로 붙지 못한다.
     unreachable: AtomicBool,
 }
@@ -63,7 +63,7 @@ impl Backend for Mini {
                 std::future::pending::<()>().await;
             }
             let open = CancellationToken::new();
-            *self.link.lock().unwrap() = open.clone();
+            self.links.lock().unwrap().push(open.clone());
             let (closed, close) = (open.clone(), open.clone());
             Ok(Link {
                 host: Arc::new(Linked {
@@ -176,7 +176,7 @@ impl Machines {
         router.add_host(here.host.clone()).unwrap();
         let backend = Arc::new(Mini {
             host: mini.host.clone(),
-            link: Mutex::default(),
+            links: Mutex::default(),
             unreachable: AtomicBool::new(false),
         });
         let remote = here.remote.clone();
@@ -266,7 +266,9 @@ impl Machines {
             }
             "peerDrops" => {
                 self.backend.unreachable.store(true, Ordering::SeqCst);
-                self.backend.link.lock().unwrap().cancel();
+                for link in self.backend.links.lock().unwrap().drain(..) {
+                    link.cancel();
+                }
                 Value::Null
             }
             "reachable" => {

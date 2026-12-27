@@ -1370,10 +1370,31 @@ impl RemoteHosts {
             }
             None => (host, None),
         };
-        if let Some(router) = read(&self.inner.router)
-            && let Err(HostError::DuplicateHost(_)) = router.add_host(host)
-        {
+        let mut close = Some(close);
+        let forwarder = self.backend().and_then(|b| b.forwarder(&machine));
+        let mut epoch = 0;
+        let mut taken = false;
+        // 라우터에는 이 바퀴가 살아 있음을 본 잠금 안에서 넣는다. 먼저 넣으면 그사이 버려졌을 때 새 바퀴의 붙기가 버려진 것과 부딪혀
+        // 「이미 연결됨」 으로 멈추고, 버려진 것을 빼면서 새 바퀴의 것을 뺀다.
+        let alive = self.update(name, generation, |slot| {
+            if let Some(router) = read(&self.inner.router)
+                && let Err(HostError::DuplicateHost(_)) = router.add_host(host)
+            {
+                taken = true;
+                return None;
+            }
+            slot.forwarder = forwarder;
+            slot.link_epoch += 1;
+            epoch = slot.link_epoch;
+            slot.link = Some((machine.clone(), close.take().expect("한 번")));
+            Some(RemoteStatus::Connected {
+                machine: machine.clone(),
+            })
+        });
+        if let Some(close) = close {
             close();
+        }
+        if taken {
             let e = ConnectError::new(
                 RemoteStage::Handshake,
                 RemoteFailureKind::AlreadyConnected,
@@ -1387,25 +1408,7 @@ impl RemoteHosts {
             );
             return Err(e);
         }
-        let mut close = Some(close);
-        let forwarder = self.backend().and_then(|b| b.forwarder(&machine));
-        let mut epoch = 0;
-        let alive = self.update(name, generation, |slot| {
-            slot.forwarder = forwarder;
-            slot.link_epoch += 1;
-            epoch = slot.link_epoch;
-            slot.link = Some((machine.clone(), close.take().expect("한 번")));
-            Some(RemoteStatus::Connected {
-                machine: machine.clone(),
-            })
-        });
         if !alive {
-            if let Some(close) = close {
-                close();
-            }
-            if let Some(router) = read(&self.inner.router) {
-                router.remove_host(&machine);
-            }
             return Ok(None);
         }
         if let (Some(desk), Some((inner, flights))) = (desk, answering) {

@@ -56,6 +56,8 @@ struct Fake {
     carried: Arc<AtomicUsize>,
     /// 참이면 설정에서 호스트를 지운 것처럼 목록이 빈다.
     gone: AtomicBool,
+    /// 있으면 링크를 받은 다음 포워더를 한 번 묻는 자리에서 부른다.
+    at_forwarder: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// 코드 페어링(`pair_direct`)을 부른 수.
     direct_pairs: AtomicUsize,
     /// 참이면 붙기가 직접 연결 단계부터 한다(아는 직접 연결 주소가 있는 호스트 — 18-m7-plan M7-30).
@@ -133,6 +135,10 @@ impl Backend for Fake {
     }
 
     fn forwarder(&self, _machine: &str) -> Option<Arc<dyn Forwarder>> {
+        let pause = lock(&self.at_forwarder).take();
+        if let Some(pause) = pause {
+            pause();
+        }
         Some(Arc::new(DirectForwarder(Arc::clone(&self.carried))))
     }
 
@@ -1339,6 +1345,47 @@ async fn a_first_connection_to_a_machine_known_under_another_name_is_not_used() 
             .and_then(|r| r.machine),
         None
     );
+}
+
+/// 링크를 받는 사이 창이 놓았다가 곧바로 다시 쓰면(다시 그리는 화면 등) 버려진 붙기와 새 붙기가 겹친다. 새 붙기는 버려진 것의 자리와
+/// 부딪히지 않고, 버려진 것은 새 링크를 라우터에서 빼지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn letting_go_and_connecting_again_while_a_link_arrives_connects() {
+    let s = setup();
+    let (arrived, arriving) = std::sync::mpsc::channel();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    *lock(&s.fake.at_forwarder) = Some(Box::new(move || {
+        arrived.send(()).unwrap();
+        let _ = wait.recv_timeout(Duration::from_secs(10));
+    }));
+    let first = s.remote.hold("mini").unwrap();
+    tokio::task::spawn_blocking(move || arriving.recv().unwrap())
+        .await
+        .unwrap();
+    drop(first);
+    let _second = s.remote.hold("mini").unwrap();
+    let settled = |st: &RemoteStatus| {
+        matches!(
+            st,
+            RemoteStatus::Connected { .. } | RemoteStatus::Disconnected { error: Some(_), .. }
+        )
+    };
+    let status = until(&s.remote, settled).await;
+    assert!(
+        matches!(status, RemoteStatus::Connected { .. }),
+        "{status:?}"
+    );
+    go.send(()).unwrap();
+    let abandoned = lock(&s.fake.links)[0].clone();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !abandoned.closed_by_us.load(Ordering::SeqCst) {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the abandoned link is closed");
+    assert!(s.router.host(MINI).is_ok());
+    assert!(!s.fake.last_link().closed_by_us.load(Ordering::SeqCst));
 }
 
 /// 리뷰 F2 ①: 비밀 청에 답하는 열쇠는 그 링크가 증명한 머신 id 다(호스트 별명 `mini` 가 아니다). 붙은 원격 Host 는 라우터에 감싼
