@@ -59,6 +59,22 @@ export const focusedElement = (): Element | null => currentDocument().activeElem
 
 export const isVisible = (window: Window): boolean => window.document.visibilityState !== "hidden";
 
+/**
+ * 사건이 일어난 때를 본 창의 시계(`performance.now()`)로. 사건의 `timeStamp` 는 그 창이 열린 때부터 세므로, 다른 창의 것이나 이 페이지의 시계와
+ * 그대로 견주면 새 창이 열린 때만큼 어긋난다.
+ */
+export function pressedAt({
+  timeStamp,
+  target,
+}: {
+  timeStamp: number;
+  target?: EventTarget | null;
+}): number {
+  const node = target as Node | null | undefined;
+  const window = (node?.ownerDocument ?? (node as Document | null))?.defaultView ?? pageWindow;
+  return timeStamp + (window.performance.timeOrigin - pageWindow.performance.timeOrigin);
+}
+
 /** 이 페이지가 그리는 것이 어느 창에서든 보이는가. 본 탭이 가려져도 새 창이 보이면 참이다. */
 export const isAnyVisible = (): boolean => allWindows().some(isVisible);
 
@@ -157,6 +173,14 @@ function shareFocus() {
 function shareClasses(window: Window) {
   const to = window as unknown as Record<string, unknown>;
   const from = pageWindow as unknown as Record<string, unknown>;
+  // 사람의 마우스 · 키 사건은 브라우저가 그 창의 원래 클래스로 만든다. 이름을 바꿔 두는 것으로는 이 페이지의 `instanceof MouseEvent` 를 지나지
+  // 못해, 그것으로 마우스와 손가락을 가르는 라이브러리(React Flow)가 자리를 읽지 못한다. 그 창의 클래스를 이 페이지의 것에 잇는다.
+  for (const name of Object.getOwnPropertyNames(pageWindow)) {
+    if (!/^([A-Z]\w*)?Event$/.test(name) || to[name] === from[name]) continue;
+    const own = (to[name] as { prototype?: object } | undefined)?.prototype;
+    const page = (from[name] as { prototype?: object } | undefined)?.prototype;
+    if (own && page) Object.setPrototypeOf(own, page);
+  }
   for (const name of Object.getOwnPropertyNames(pageWindow))
     if (
       /^(Node|Element|DocumentFragment|ShadowRoot|Text|RadioNodeList|(HTML|SVG)\w*Element|([A-Z]\w*)?Event)$/.test(

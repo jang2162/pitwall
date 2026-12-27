@@ -10,6 +10,7 @@ import {
   focusedElement,
   listenEverywhere,
   onEachWindow,
+  pressedAt,
   raiseWindowOf,
   setPageRaiser,
 } from "./app-windows";
@@ -83,6 +84,36 @@ describe("the windows of the page", () => {
     expect(made instanceof HTMLButtonElement).toBe(true);
     expect(made instanceof other.HTMLElement).toBe(true);
     expect(made.ownerDocument).toBe(other.document);
+  });
+
+  it("recognizes the presses the browser itself makes in another window", () => {
+    // 브라우저는 그 창의 원래 클래스로 사건을 만든다. 다른 창의 클래스는 이 페이지의 것과 남이다.
+    class ForeignEvent {}
+    class ForeignMouseEvent extends ForeignEvent {}
+    const third = open();
+    stage(third);
+    Object.assign(third, { Event: ForeignEvent, MouseEvent: ForeignMouseEvent });
+    const native = new ForeignMouseEvent();
+    expect(native instanceof MouseEvent).toBe(false);
+    const removeThird = addWindow(third);
+    expect(native instanceof MouseEvent).toBe(true);
+    expect(native instanceof Event).toBe(true);
+    expect(native instanceof KeyboardEvent).toBe(false);
+    removeThird();
+  });
+
+  it("tells when a press happened on the clock of the page", () => {
+    const later = performance.timeOrigin + 60_000;
+    Object.defineProperty(other, "performance", {
+      configurable: true,
+      value: { timeOrigin: later, now: () => 0 },
+    });
+    const field = other.document.createElement("input");
+    other.document.body.append(field);
+    expect(pressedAt({ timeStamp: 500, target: field })).toBe(60_500);
+    expect(pressedAt({ timeStamp: 500, target: other.document })).toBe(60_500);
+    expect(pressedAt({ timeStamp: 500, target: document.body })).toBe(500);
+    expect(pressedAt({ timeStamp: 500 })).toBe(500);
   });
 
   it("carries the theme but not what is blocked", async () => {

@@ -48,7 +48,7 @@ import { useMachineName } from "../checkout/machine-mark";
 import { ARM_DELAY_MS, useArmed, useJustRevealed } from "../ui/armed";
 import { Button, type ButtonProps } from "../ui/button";
 import { Dialog } from "../ui/dialog";
-import { listenEverywhere } from "../window/app-windows";
+import { listenEverywhere, pressedAt } from "../window/app-windows";
 
 const LOG = "[git]";
 
@@ -305,7 +305,7 @@ export function AskpassDialog({ prompt, machine, asker = "git", onAnswer }: Askp
       const held = e.key === "Enter" && e.repeat;
       // 풀린 칸은 가려졌다 드러나도 다시 잠기지 않는다. 위의 창을 닫은 Esc · Enter 를 두 번 친 둘째만 버린다 — 글자는 이어서 받는다.
       const again =
-        (e.key === "Enter" || e.key === "Escape") && latest.current.justRevealed(e.timeStamp);
+        (e.key === "Enter" || e.key === "Escape") && latest.current.justRevealed(pressedAt(e));
       if (!held && !again && latest.current.armed) return;
       if (e.key !== "Enter" && (e.metaKey || e.ctrlKey)) return;
       e.preventDefault();
