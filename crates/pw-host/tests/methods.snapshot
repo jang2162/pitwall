@@ -131,6 +131,7 @@ git.blame Stream Read {Owner}
 git.blob Unary Read {Owner}
 git.branch.create Unary Write {Owner}
 git.branch.delete Unary Write {Owner}
+git.branch.deletePlan Unary Read {Owner}
 git.branch.rename Unary Write {Owner}
 git.checkout Unary Write {Owner}
 git.cherryPick Unary Write {Owner}
