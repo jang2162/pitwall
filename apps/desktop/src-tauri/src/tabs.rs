@@ -34,7 +34,7 @@ use rfd::{AsyncMessageDialog, MessageButtons, MessageDialogResult, MessageLevel}
 pub mod commands;
 pub mod contract;
 mod drag;
-mod focus;
+pub mod focus;
 mod model;
 pub mod popout;
 mod session;
@@ -408,7 +408,7 @@ fn build_window<R: Runtime>(
             .hidden_title(true);
         let window = builder.build()?;
         #[cfg(windows)]
-        focus::pass_to_shown_tab(&window);
+        focus::watch(&window);
         if let Some((id, url)) = first
             && let Err(e) = add_webview(&window, &id, url, true)
         {
@@ -503,8 +503,7 @@ fn raise<R: Runtime>(app: &AppHandle<R>, window: &str) -> tauri::Result<()> {
 
 fn is_focused<R: Runtime>(app: &AppHandle<R>, window: &str) -> bool {
     waits_for_main();
-    app.get_window(window)
-        .is_some_and(|w| w.is_focused().unwrap_or(false))
+    app.get_window(window).is_some_and(|w| focus::is_front(&w))
 }
 
 /// 포커스된 OS 창의 label.
@@ -512,7 +511,7 @@ pub fn focused_window<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
     waits_for_main();
     app.windows()
         .into_iter()
-        .find(|(_, w)| w.is_focused().unwrap_or(false))
+        .find(|(_, w)| focus::is_front(w))
         .map(|(label, _)| label)
 }
 
@@ -931,7 +930,7 @@ fn swap_shown<R: Runtime>(
         }
         // 앞에 있지 않은 창이면 창이 앞에 올 때 옮긴다([`on_window_event`]). macOS 에서 뒤에 있는 창의 첫 응답자를 바꿔 두면 창이 앞에
         // 온 뒤 친 글이 사라진다 — keydown 은 오는데 입력기가 붙지 않아 `beforeinput` 이 없다(실기).
-        if webview.window().is_focused()? {
+        if focus::is_front(&webview.window()) {
             webview.set_focus()?;
         }
         Ok(())

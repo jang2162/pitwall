@@ -213,7 +213,7 @@ pub fn is_in_front<R: Runtime>(app: &AppHandle<R>, owner: &str) -> bool {
     let labels = tabs.popouts().labels_of(owner);
     labels.iter().any(|label| {
         app.get_window(label)
-            .is_some_and(|w| w.is_focused().unwrap_or(false))
+            .is_some_and(|w| super::focus::is_front(&w))
     })
 }
 

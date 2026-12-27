@@ -1,0 +1,5 @@
+# 앱의 어디서든 쓰지 않는 함수. 까닭은 `reason` 에 있다.
+disallowed-methods = [
+  { path = "tauri::Window::is_focused", reason = "answers for the wrong window on Windows once a tab moved; use tabs::focus::is_front" },
+  { path = "tauri::WebviewWindow::is_focused", reason = "answers for the wrong window on Windows once a tab moved; use tabs::focus::is_front" },
+]

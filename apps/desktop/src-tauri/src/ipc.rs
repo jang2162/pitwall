@@ -247,7 +247,12 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::tabs::commands::window_full_screen,
             crate::tabs::commands::window_set_theme
         ]))
-        .on_window_event(on_window_event)
+        .on_window_event(|window, event| {
+            let ours = matches!(event, WindowEvent::Focused(_)) && tabs::focus::is_ours(window);
+            if !ours {
+                on_window_event(window, event);
+            }
+        })
         // Finder 드롭(drop_import.rs). 시험 앱에는 상태가 없다.
         .on_webview_event(|webview, event| {
             if let Some(drops) = webview.try_state::<crate::drop_import::DropImport>() {
@@ -347,7 +352,7 @@ pub fn in_front<R: Runtime>(webview: &Webview<R>) -> bool {
     let shown = webview
         .try_state::<Tabs>()
         .is_none_or(|tabs| tabs.is_shown(webview.label()));
-    (shown && webview.window().is_focused().unwrap_or(false))
+    (shown && tabs::focus::is_front(&webview.window()))
         || tabs::popout::is_in_front(webview.app_handle(), webview.label())
 }
 

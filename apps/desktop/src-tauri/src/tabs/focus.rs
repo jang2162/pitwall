@@ -4,9 +4,38 @@
 //! - WebView2 는 포커스를 가진 웹뷰에 다시 주어도 잃었다가 얻은 것으로 알리고, 그것이 창이 앞에 왔다는 사건이 된다. 그때마다 다시 주면 끝나지
 //!   않는다 — 가졌는지 먼저 묻는다([`is_held`]).
 //! - 다른 창으로 옮긴 탭의 포커스를 런타임이 옛 창에 적는다(`tauri-runtime-wry` 2.12.1). 옮겨 간 창이 앞에 오면 포커스는 창 자신에 남고 앞에
-//!   왔다는 사건도 오지 않는다 — 창이 포커스를 받으면 넘긴다([`pass_to_shown_tab`]).
+//!   왔다는 사건도 오지 않는다 — 창이 포커스를 받으면 넘긴다([`watch`]).
+//! - 같은 까닭으로 어느 창이 앞에 있는지도 런타임은 옛 창으로 답하고, 두 창 사이를 바로 오가면 사건을 빠뜨린다. 그대로 쓰면 메뉴 명령이
+//!   다른 창의 문서에 간다. 앞에 있는지는 [`is_front`] 로만 묻고, 탭 창의 앞 · 뒤 사건은 OS 에서 받는다([`watch`], [`is_ours`]).
 
-use tauri::{Runtime, Webview};
+use tauri::{Runtime, Webview, Window};
+
+/// 그 창이 앞에 있어 키보드를 받는가. `Window::is_focused` 대신 쓴다(위 머리 주석, `clippy.toml`).
+#[cfg(not(windows))]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "macOS 와 Linux 의 런타임은 창에 바로 묻는다"
+)]
+pub fn is_front<R: Runtime>(window: &Window<R>) -> bool {
+    window.is_focused().unwrap_or(false)
+}
+
+#[cfg(windows)]
+pub fn is_front<R: Runtime>(window: &Window<R>) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+    // SAFETY: 인자가 없고 핸들은 견주기만 한다.
+    let front = unsafe { GetForegroundWindow() };
+    window.hwnd().is_ok_and(|hwnd| hwnd.0 == front)
+}
+
+/// 런타임이 낸 앞 · 뒤 사건을 버리고 [`watch`] 의 것을 쓰는 창인가.
+pub fn is_ours<R: Runtime>(window: &Window<R>) -> bool {
+    cfg!(windows)
+        && window
+            .label()
+            .starts_with(crate::windows::TAB_WINDOW_LABEL_PREFIX)
+}
 
 /// 웹뷰가 이미 키보드 포커스를 가졌는가. 메인 스레드에서 부른다. Windows 밖에서는 늘 다시 준다.
 #[cfg(not(windows))]
@@ -35,10 +64,10 @@ pub(super) fn is_held<R: Runtime>(webview: &Webview<R>) -> bool {
     asked.is_ok() && told.try_recv().unwrap_or(false)
 }
 
-/// 창 자신이 키보드 포커스를 받을 때마다 보이는 탭에 넘긴다. 웹뷰가 받으면 창에는 이 메시지가 오지 않으므로 되풀이되지 않는다. 메인 스레드에서
-/// 창을 만든 뒤 한 번 부른다.
+/// 탭 창의 앞 · 뒤와 포커스를 OS 에서 받는다. 창 자신이 키보드 포커스를 받으면 보이는 탭에 넘긴다 — 웹뷰가 받으면 창에는 그 메시지가 오지
+/// 않으므로 되풀이되지 않는다. 메인 스레드에서 창을 만든 뒤 한 번 부른다.
 #[cfg(windows)]
-pub(super) fn pass_to_shown_tab<R: Runtime>(window: &tauri::Window<R>) {
+pub(super) fn watch<R: Runtime>(window: &Window<R>) {
     use windows_sys::Win32::UI::Shell::SetWindowSubclass;
 
     let hwnd = match window.hwnd() {
@@ -46,10 +75,10 @@ pub(super) fn pass_to_shown_tab<R: Runtime>(window: &tauri::Window<R>) {
         Err(error) => return super::warn_err("watching the focus of a window", Err(error)),
     };
     let data = Box::into_raw(Box::new(window.clone())) as usize;
-    // SAFETY: 이 스레드가 만든 살아 있는 창이다. `data` 는 창이 사라질 때 `watch` 가 거둔다.
-    if unsafe { SetWindowSubclass(hwnd, Some(watch::<R>), WATCH_ID, data) } == 0 {
+    // SAFETY: 이 스레드가 만든 살아 있는 창이다. `data` 는 창이 사라질 때 `on_message` 가 거둔다.
+    if unsafe { SetWindowSubclass(hwnd, Some(on_message::<R>), WATCH_ID, data) } == 0 {
         // SAFETY: 걸지 못했으니 아무도 쥐지 않았다.
-        drop(unsafe { Box::from_raw(data as *mut tauri::Window<R>) });
+        drop(unsafe { Box::from_raw(data as *mut Window<R>) });
         tracing::warn!("cannot watch the focus of a window");
     }
 }
@@ -58,7 +87,7 @@ pub(super) fn pass_to_shown_tab<R: Runtime>(window: &tauri::Window<R>) {
 const WATCH_ID: usize = 0x7077_666f;
 
 #[cfg(windows)]
-unsafe extern "system" fn watch<R: Runtime>(
+unsafe extern "system" fn on_message<R: Runtime>(
     hwnd: windows_sys::Win32::Foundation::HWND,
     message: u32,
     wparam: windows_sys::Win32::Foundation::WPARAM,
@@ -67,10 +96,14 @@ unsafe extern "system" fn watch<R: Runtime>(
     data: usize,
 ) -> windows_sys::Win32::Foundation::LRESULT {
     use windows_sys::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_NCDESTROY, WM_SETFOCUS};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{WM_ACTIVATE, WM_NCDESTROY, WM_SETFOCUS};
 
-    let window = data as *mut tauri::Window<R>;
+    let window = data as *mut Window<R>;
     match message {
+        WM_ACTIVATE => {
+            // SAFETY: 아래와 같다.
+            tell_later(unsafe { &*window });
+        }
         WM_SETFOCUS => {
             // SAFETY: `WM_NCDESTROY` 전이라 살아 있다.
             give_later(unsafe { &*window });
@@ -78,7 +111,7 @@ unsafe extern "system" fn watch<R: Runtime>(
         WM_NCDESTROY => {
             // SAFETY: 창의 마지막 메시지다. 뗀 뒤에는 `data` 를 아무도 쓰지 않는다.
             unsafe {
-                RemoveWindowSubclass(hwnd, Some(watch::<R>), id);
+                RemoveWindowSubclass(hwnd, Some(on_message::<R>), id);
                 drop(Box::from_raw(window));
             }
         }
@@ -90,7 +123,7 @@ unsafe extern "system" fn watch<R: Runtime>(
 
 /// 메시지는 런타임이 창 목록을 쥔 채 창을 앞으로 가져오는 동안에도 온다 — 그 자리에서 웹뷰를 부르지 않는다.
 #[cfg(windows)]
-fn give_later<R: Runtime>(window: &tauri::Window<R>) {
+fn give_later<R: Runtime>(window: &Window<R>) {
     use tauri::Manager;
 
     let label = window.label().to_owned();
@@ -103,5 +136,20 @@ fn give_later<R: Runtime>(window: &tauri::Window<R>) {
             }
         });
         super::warn_err("passing the focus to the shown tab", given.and_then(|r| r));
+    });
+}
+
+/// 창의 앞 · 뒤가 바뀌었다고 알린다. 사건들이 뒤바뀌어 돌아도 마지막에는 지금의 상태가 남게, 알릴 때 묻는다.
+#[cfg(windows)]
+fn tell_later<R: Runtime>(window: &Window<R>) {
+    use tauri::Manager;
+
+    let window = window.clone();
+    super::later(&window.app_handle().clone(), move |app| {
+        let told = super::on_main(app, move |_| {
+            let event = tauri::WindowEvent::Focused(is_front(&window));
+            crate::ipc::on_window_event(&window, &event);
+        });
+        super::warn_err("telling that a window came forward or went back", told);
     });
 }

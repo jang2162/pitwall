@@ -82,6 +82,7 @@
   - `apps/desktop/src/theme/adapters.ts` — `getCurrentWindow()` 의 `setTheme` · `onThemeChanged`
   - `apps/desktop/src/mcp/approval-native.ts` — 듣기만 하므로 웹뷰 쪽은 그대로다. 그것이 부르는 `mcp_approval_notify` 가 위의 명령이다
 - **`reparent` 뒤의 크기** — macOS 에서 받은 창의 `Window::inner_size()` 가 창이 아니라 옮긴 웹뷰의 frame 을 돌려준다(`tauri-runtime-wry` 2.12.1 · 2.14.0 — 받은 창에 `has_children` 를 켜지 않는다). 옮긴 탭의 크기는 `outer_size` 로 재거나, 받을 창을 자식 웹뷰 하나(새 탭 화면)와 함께 만든 뒤 옮긴다.
+- **`reparent` 뒤의 포커스(Windows)** — 런타임은 웹뷰를 만든 창에 포커스를 적는다(`tauri-runtime-wry` 2.12.1). 탭을 옮기면 받은 창이 앞에 와도 웹뷰가 포커스를 받지 못하고, `is_focused` 는 옛 창이 앞이라고 답하며, 두 창 사이를 바로 오가면 `Focused` 사건이 빠진다. 앞에 있는지는 `tabs::focus::is_front` 로만 묻고(`clippy.toml` 이 막는다), 탭 창의 앞 · 뒤와 포커스는 OS 메시지로 받는다(`apps/desktop/src-tauri/src/tabs/focus.rs`).
 - **죽은 탭** — WebContent 프로세스가 죽은 탭은 스스로 돌아오지 않는다. `Builder::on_web_content_process_terminate`(macOS 만)가 그 웹뷰 label 로 불린다. 탭 줄도 그 웹뷰가 그리므로(「탭 줄」) 보이는 탭이 죽으면 다른 탭으로 갈 단추까지 사라진다. 그래서 이렇게 한다(PT-D6):
   - **가벼운 오류 페이지로 옮기는 것까지는 저절로 한다.** 그 탭의 웹뷰를 탭 줄 · 까닭 · [다시 열기] 만 있는 페이지로 옮긴다. 그 페이지는 프로젝트를 읽지 않는다 — 프로젝트의 내용 때문에 죽었어도 되풀이해 죽지 않고, 다른 탭으로 갈 수 있다.
   - **프로젝트 화면은 [다시 열기] 를 눌러야 다시 읽는다.**

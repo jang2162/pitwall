@@ -15,7 +15,7 @@ pub fn dialog_parent<R: Runtime>(app: &AppHandle<R>) -> Option<Window<R>> {
     let windows = app.windows();
     windows
         .values()
-        .find(|w| w.is_focused().unwrap_or(false))
+        .find(|w| crate::tabs::focus::is_front(w))
         .or_else(|| windows.values().next())
         .cloned()
 }
