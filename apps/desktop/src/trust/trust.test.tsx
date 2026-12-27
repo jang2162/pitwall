@@ -220,6 +220,9 @@ afterEach(() => {
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
 
+/** 화면이 바뀌기를 기다린다. 느린 러너에서는 `settle` 의 20ms 안에 Host 의 답이 화면까지 오지 않는다. */
+const eventually = (check: () => void) => vi.waitFor(check, { timeout: 5_000 });
+
 function unmount() {
   act(() => root?.unmount());
   root = undefined;
@@ -227,6 +230,7 @@ function unmount() {
 
 /** 앱처럼 StrictMode 로 띄운다(src/main.tsx). */
 async function mount() {
+  const claims = host.claims;
   const element = document.createElement("div");
   document.body.append(element);
   const store = createThemeStore({
@@ -245,6 +249,7 @@ async function mount() {
       </StrictMode>,
     ),
   );
+  await eventually(() => expect(host.claims).toBeGreaterThan(claims));
   await settle();
 }
 
@@ -281,22 +286,25 @@ async function findAndRun(label: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await settle();
-  const item = [...document.querySelectorAll<HTMLElement>("[cmdk-item]")].find((e) =>
-    e.textContent?.startsWith(label),
-  );
-  await click(item);
+  const item = () =>
+    [...document.querySelectorAll<HTMLElement>("[cmdk-item]")].find((e) =>
+      e.textContent?.startsWith(label),
+    );
+  // 없는 액션을 찾는 시험도 있어 기본 시한(1초)만 기다린다.
+  await vi.waitFor(() => expect(item()).toBeDefined());
+  await click(item());
 }
 
 it("asks once for a new project, and trusting it clears the status item for good", async () => {
   await mount();
   expect(host.claims).toBe(1);
-  expect(dialog()?.textContent).toContain("‘demo’ 프로젝트를 신뢰할까요?");
-  expect(trustStatus()?.textContent).toBe("신뢰하지 않은 프로젝트");
+  await eventually(() => expect(dialog()?.textContent).toContain("‘demo’ 프로젝트를 신뢰할까요?"));
+  await eventually(() => expect(trustStatus()?.textContent).toBe("신뢰하지 않은 프로젝트"));
 
   await click(button("신뢰"));
+  await eventually(() => expect(trustStatus()).toBeNull());
   expect(host.sets).toEqual([true]);
   expect(dialog()).toBeNull();
-  expect(trustStatus()).toBeNull();
 
   // 다시 열어도 묻지 않는다.
   unmount();
@@ -317,7 +325,7 @@ it("asks once the project is read, naming it, and never shows its id", async () 
   host.heldProject = undefined;
   await act(async () => held.forEach((answer) => answer()));
   await settle();
-  expect(dialog()?.textContent).toContain("‘demo’ 프로젝트를 신뢰할까요?");
+  await eventually(() => expect(dialog()?.textContent).toContain("‘demo’ 프로젝트를 신뢰할까요?"));
   expect(dialog()?.textContent).not.toContain("p1");
 });
 
@@ -325,7 +333,9 @@ it("names the project by its folder when the registry has no name", async () => 
   host.name = " ";
   host.roots = ["/work/sample/"];
   await mount();
-  expect(dialog()?.textContent).toContain("‘sample’ 프로젝트를 신뢰할까요?");
+  await eventually(() =>
+    expect(dialog()?.textContent).toContain("‘sample’ 프로젝트를 신뢰할까요?"),
+  );
 });
 
 it("asks without a name when the project cannot be read", async () => {
@@ -381,11 +391,12 @@ it("does not ask when another window already did, and opens the dialog from the 
   expect(host.claims).toBe(1);
   expect(dialog()).toBeNull();
 
+  await eventually(() => expect(trustStatus()).not.toBeNull());
   await click(trustStatus());
   expect(dialog()).not.toBeNull();
   await click(button("신뢰하지 않음"));
+  await eventually(() => expect(dialog()).toBeNull());
   expect(host.sets).toEqual([false]);
-  expect(dialog()).toBeNull();
   expect(trustStatus()).not.toBeNull();
 });
 
@@ -394,23 +405,24 @@ it("untrusts from an action and reports a failed save", async () => {
   await mount();
   expect(trustStatus()).toBeNull();
   await findAndRun("이 프로젝트 신뢰 해제");
+  await eventually(() => expect(trustStatus()).not.toBeNull());
   expect(host.sets).toEqual([false]);
-  expect(trustStatus()).not.toBeNull();
 
   // 그사이 레지스트리가 잠겨 메모리로 떨어졌다: 저장이 거절되면 저장소 상태를 다시 읽어 항목이 바뀐다.
   host.setError = { code: -32003, message: "storage unavailable", data: "the registry is locked" };
   await click(trustStatus());
   host.storage = "memory";
   await click(button("신뢰"));
+  await eventually(() => expect(trustStatus()?.textContent).toBe("신뢰를 저장할 수 없음"));
   expect(document.body.textContent).toContain("프로젝트 신뢰를 저장하지 못했습니다");
   expect(document.body.textContent).toContain("the registry is locked");
-  expect(trustStatus()?.textContent).toBe("신뢰를 저장할 수 없음");
 });
 
 // V1 실기 2회차 F-1: 다른 머신이 신뢰를 저장하고도 답이 오지 않으면 두 버튼이 영영 잠겼다. 상한까지만 기다리고, 넘으면 다이얼로그를
 // 풀고 까닭을 알리며 신뢰를 다시 읽는다 — 저장됐으면 상태바가 그 값을 따른다.
 it("stops waiting for a trust save that gets no answer, says why, and reads the trust again", async () => {
   await mount();
+  await eventually(() => expect(button("신뢰")).toBeDefined());
   host.setHangs = true;
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await act(async () => button("신뢰")!.click());
@@ -432,7 +444,7 @@ it("stops waiting for a trust save that gets no answer, says why, and reads the 
     "15초 동안 응답이 없습니다. 저장되었는지 상태바의 신뢰 표시에서 확인하세요.",
   );
   // Host 는 저장했다 — 다시 읽은 신뢰가 상태바 항목을 걷는다.
-  expect(trustStatus()).toBeNull();
+  await eventually(() => expect(trustStatus()).toBeNull());
 });
 
 it("words the no-answer reason in both languages", () => {
@@ -450,9 +462,9 @@ it("neither asks nor offers trust when the registry cannot be saved", async () =
   await mount();
   expect(host.claims).toBe(1);
   expect(dialog()).toBeNull();
+  await eventually(() => expect(trustStatus()?.textContent).toBe("신뢰를 저장할 수 없음"));
   const item = trustStatus();
   expect(item?.tagName).toBe("SPAN");
-  expect(item?.textContent).toBe("신뢰를 저장할 수 없음");
   await click(item);
   expect(dialog()).toBeNull();
   await findAndRun("이 프로젝트 신뢰…").catch(() => {});
@@ -462,6 +474,7 @@ it("neither asks nor offers trust when the registry cannot be saved", async () =
 
 it("focuses 신뢰하지 않음 first, so Enter or Space right after the dialog opens does not trust", async () => {
   await mount();
+  await eventually(() => expect(button("신뢰하지 않음")).toBeDefined());
   expect(document.activeElement).toBe(button("신뢰하지 않음"));
 
   // 브라우저는 포커스된 단추에 Enter · Space 가 오면 그 단추를 누른다(happy-dom 은 이 기본 동작이 없어 직접 누른다).
@@ -474,6 +487,7 @@ it("focuses 신뢰하지 않음 first, so Enter or Space right after the dialog 
 
 it("trusts only after moving focus to 신뢰", async () => {
   await mount();
+  await eventually(() => expect(button("신뢰")).toBeDefined());
   button("신뢰")!.focus();
   expect(document.activeElement).toBe(button("신뢰"));
   await click(document.activeElement as HTMLElement);
