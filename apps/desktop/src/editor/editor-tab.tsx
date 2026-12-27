@@ -26,7 +26,9 @@ import { useGitDecoration } from "../git/git-status";
 import { GitStatusMark, gitStatusTitle, gitToneClass } from "../git/git-status-mark";
 import { useAppStrings } from "../i18n/app-strings";
 import { useFirstShortcut, useKeymap } from "../keymap/keymap-provider";
+import { isTabWindowGroup } from "../layout/dock-groups";
 import { useProjectStrings } from "../layout/strings";
+import { useTabWindowsOf } from "../layout/tab-windows-context";
 import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../ui/context-menu";
 import { setTooltip } from "../ui/tooltip-dom";
 import type { EditorTabParams } from "./editor-tabs";
@@ -94,6 +96,12 @@ export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams
   // × 위에서는 탭의 `title`(경로)을 걷는다 — 네이티브 툴팁은 조상의 `title` 도 띄워 둘이 겹친다.
   const [overClose, setOverClose] = useState(false);
 
+  const tabWindows = useTabWindowsOf();
+  // 메뉴를 열 때마다 다시 그린다 — 그때의 창을 보인다.
+  const { group } = props.api;
+  const inOwnWindow = isTabWindowGroup(group);
+  const alone = inOwnWindow && tabWindows?.isAlone(group) === true;
+
   const run = (action: string) => {
     props.api.setActive();
     registry.run(action);
@@ -143,6 +151,20 @@ export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams
           {params.pinned ? T.menu.unpin : T.menu.pin}
         </MenuItem>
         <MenuItem onSelect={() => run("editor.splitRight")}>{T.actions.splitRight}</MenuItem>
+        {tabWindows && (
+          <>
+            {!alone && (
+              <MenuItem onSelect={() => run("editor.moveToNewWindow")}>
+                {T.actions.moveToNewWindow}
+              </MenuItem>
+            )}
+            {inOwnWindow && (
+              <MenuItem onSelect={() => run("editor.moveToProjectWindow")}>
+                {T.actions.moveToProjectWindow}
+              </MenuItem>
+            )}
+          </>
+        )}
         {viewer !== null && (
           <>
             <MenuSeparator />

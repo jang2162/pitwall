@@ -186,6 +186,10 @@ action-editor-close-tab-or-window = 탭 또는 창 닫기
 action-editor-close-tab-or-project = 에디터 탭 또는 프로젝트 탭 닫기
 action-editor-close-other-tabs = 다른 탭 모두 닫기
 action-editor-split-right = 오른쪽으로 분할
+# 에디터 탭 하나를 제 창으로 떼어 낸다. 되돌아가는 곳은 프로젝트 탭이 있는 창이다.
+action-editor-move-to-new-window = 새 창으로 이동
+action-editor-move-to-project-window = 프로젝트 창으로 이동
+editor-new-window-failed = 새 창을 열지 못했습니다
 action-editor-toggle-pin = 탭 고정/고정 해제
 action-editor-toggle-maximized = 에디터 최대화/복원
 action-editor-copy-path = 절대 경로 복사

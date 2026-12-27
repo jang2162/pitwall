@@ -1471,11 +1471,14 @@ function ProjectWindowBody({
         openSwitcher: switcher.open,
         closeWindow,
         inProjectTab: true,
+        tabWindows,
+        onWindowFailed: () =>
+          notify({ level: "error", title: strings.editor.actions.newWindowFailed }),
         copyText: (text) => navigator.clipboard.writeText(text),
         onCopyFailed: (e) =>
           notify({ level: "error", title: strings.editor.copyFailed, body: errorText(e) }),
       }),
-    [workspace, strings, switcher.open, closeWindow, notify],
+    [workspace, strings, switcher.open, closeWindow, notify, tabWindows],
   );
   useRegisterActions(editorActionList);
   const editorOperations = useEditorOperations(workspace, api);

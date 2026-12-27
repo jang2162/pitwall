@@ -18,7 +18,9 @@
 
 import type { Action } from "@pitwall/keymap";
 
+import { isTabWindowGroup } from "../layout/dock-groups";
 import type { ProjectStrings } from "../layout/strings";
+import { besideWindow, type TabWindows } from "../layout/tab-windows";
 import {
   isFileTab,
   otherTabs,
@@ -42,6 +44,9 @@ export function editorActions(deps: {
   /** 클립보드에 쓴다. 시험은 가짜를 넘긴다. */
   copyText(text: string): Promise<void>;
   onCopyFailed(error: unknown): void;
+  /** 에디터 탭의 새 창. 단일 파일 창에는 없고, 그러면 액션도 없다. */
+  tabWindows?: TabWindows;
+  onWindowFailed?(): void;
 }): Action[] {
   const { workspace } = deps;
   const T = deps.strings.actions;
@@ -52,11 +57,42 @@ export function editorActions(deps: {
     return panel !== undefined && isFileTab(panel);
   };
   const withTab =
-    (run: (panel: NonNullable<ReturnType<EditorWorkspace["activeTab"]>>) => void) => () => {
+    (run: (panel: NonNullable<ReturnType<EditorWorkspace["activeTab"]>>) => unknown) => () => {
       const panel = workspace.activeTab();
-      if (panel) run(panel);
+      if (panel) void run(panel);
     };
+  const { tabWindows } = deps;
+  const inOwnWindow = () => isTabWindowGroup(workspace.activeTab()?.group);
+  const moves: Action[] = tabWindows
+    ? [
+        {
+          id: "editor.moveToNewWindow",
+          label: T.moveToNewWindow,
+          keywords: ["Move to New Window", "Detach", "Pop Out", "Open in New Window"],
+          // 제 창에 혼자 있는 탭은 옮길 것이 없다.
+          enabled: () => {
+            const group = workspace.activeTab()?.group;
+            return group !== undefined && !(isTabWindowGroup(group) && tabWindows.isAlone(group));
+          },
+          run: withTab(async (panel) => {
+            if (await tabWindows.open(panel, besideWindow(panel))) workspace.focus(panel.id);
+            else deps.onWindowFailed?.();
+          }),
+        },
+        {
+          id: "editor.moveToProjectWindow",
+          label: T.moveToProjectWindow,
+          keywords: ["Move to Project Window", "Move to Main Window", "Dock", "Attach"],
+          enabled: inOwnWindow,
+          run: withTab((panel) => {
+            tabWindows.bringBack(panel);
+            workspace.focus(panel.id);
+          }),
+        },
+      ]
+    : [];
   return [
+    ...moves,
     {
       id: "window.close",
       label: deps.inProjectTab ? T.closeTabOrProject : T.closeTabOrWindow,

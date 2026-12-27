@@ -189,6 +189,10 @@ action-editor-close-tab-or-window = Close Tab or Window
 action-editor-close-tab-or-project = Close Editor Tab or Project Tab
 action-editor-close-other-tabs = Close Other Tabs
 action-editor-split-right = Split Right
+# Takes one editor tab out into a window of its own. It goes back to the window that has the project tabs.
+action-editor-move-to-new-window = Move to New Window
+action-editor-move-to-project-window = Move to Project Window
+editor-new-window-failed = Couldn’t open a new window
 action-editor-toggle-pin = Pin / Unpin Tab
 action-editor-toggle-maximized = Maximize / Restore Editor
 action-editor-copy-path = Copy Absolute Path
