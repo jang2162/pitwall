@@ -6,6 +6,9 @@
 //!   ([`pw_run::runs::step`]).
 //! - **에이전트가 띄운 흐름에서 앞 단계의 값이 든 명령은 그 앞에서 풀린 내용을 보이고 다시 묻는다** — 시작할 때의 허락은 적힌 글만 봤다.
 //! - 답([`Flows::answer`])은 그 프로젝트의 창만 한다.
+//! - SSH 단계의 서버는 실행 구성 `ssh` 와 같은 길로 풀고 같은 방식으로 묻는다([`pw_run::runs::ssh_step`]). 앞 단계의 값이 든 명령은 어느
+//!   방식에서도 풀린 내용을 보이고 묻는다. 운영 서버면 사람이 띄운 흐름도 그렇다.
+//! - 흐름이 부르는 흐름은 바깥과 함께 읽고 푼다. 지문도 허락도 하나다.
 //! - 결과 · 입력값 · 오류의 글은 메모리에만 있다. 실행의 로그에는 단계 이름, 상태, 수, 끝 코드, 시간만 쓴다.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -13,11 +16,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
+use pw_core::BoxFuture;
 use pw_core::bus::{EventBus, Scope};
 use pw_core::config::AppPaths;
 use pw_core::registry::Registry;
 use pw_core::registry::agent::agent_grant;
-use pw_core::registry::plan::{Approved, FlowCommandChange, FlowStepChange, FlowValue, PlanChange};
+use pw_core::registry::plan::{
+    Approved, FlowCommandChange, FlowSshChange, FlowStepChange, FlowValue, PlanChange,
+};
 use pw_core::registry::run_seen::SeenHash;
 use pw_db::DbSessions;
 use pw_db::flow_step::{StepError, StepLimits, StepStatement, StepTarget, reason};
@@ -25,21 +31,29 @@ use pw_db::gate::{DbGrant, db_grant_for_agent};
 use pw_rpc::{ConnectionScope, RpcError, SessionId, code};
 use pw_run::config::{RunConfigPlace, shown};
 use pw_run::piped::PipedEnd;
+use pw_run::runs::ssh::{SshAgentRule, SshEnd};
+use pw_run::runs::ssh_step::{SshStep, SshStepSource};
 use pw_run::runs::step::{StepCommand, StepSource};
 use pw_run::runs::{
     DEFAULT_SIZE, LaunchedBy, NewRun, Relaunch, RunExit, RunInfo, RunKind, RunMeta, RunOutput,
-    RunSecrets, Runs,
+    RunRemoteEnd, RunRemoteReason, RunSecrets, Runs,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use crate::check::{input_values, run_order};
-use crate::file::{CommandSource, CommandStep, Flow, Param, QueryStep, SqlSource, StepKind};
+use crate::check::{MAX_DEPTH, input_values, run_order};
+use crate::file::{
+    self, CommandSource, CommandStep, Flow, Param, QueryStep, SqlSource, SshSource, Step, StepKind,
+};
+use crate::resume::{
+    Collected, Compared, FlowKnownValue, FlowResumeProblem, Kept, KnownValues, MAX_KEPT, Prints,
+};
 use crate::run::{
-    CommandCall, CommandDone, FailureKind, FlowEnd, MAX_BYTES, MAX_ROWS, Machinery, QueryCall,
-    QueryDone, RowsDiffer, StepFailure, StepReport, StepState, reports, run,
+    CommandCall, CommandDone, Done, FailureKind, FlowCall, FlowEnd, Given, MAX_BYTES, MAX_ROWS,
+    Machinery, QueryCall, QueryDone, RowsDiffer, StepFailure, StepReason, StepReport, StepState,
+    reports, run,
 };
 use crate::store::{Project, Store, digest};
 
@@ -131,17 +145,87 @@ enum PlannedStep {
         statement: Box<StepStatement>,
     },
     Command(Box<StepCommand>),
+    Ssh(Box<SshStep>),
     Confirm,
+    Flow(Box<Body>),
+}
+
+/// 흐름 하나를 읽고 푼 것. 부르는 흐름은 그 단계 안에 있다.
+struct Body {
+    id: String,
+    text: String,
+    flow: Flow,
+    steps: Vec<PlannedStep>,
+    /// 단계마다 실제로 돌 것의 지문.
+    identity: Vec<Value>,
+}
+
+impl Body {
+    /// 바깥 단계들의 번호를 따라간 안쪽 흐름.
+    fn at(&self, path: &[usize]) -> &Self {
+        path.iter().fold(self, |body, at| match &body.steps[*at] {
+            PlannedStep::Flow(inner) => inner,
+            _ => body,
+        })
+    }
+
+    fn identity(&self) -> Value {
+        json!({ "flow": self.id, "text": self.text, "steps": self.identity })
+    }
+
+    fn each_mut(&mut self, f: &mut dyn FnMut(&mut PlannedStep)) {
+        for step in &mut self.steps {
+            match step {
+                PlannedStep::Flow(inner) => inner.each_mut(f),
+                step => f(step),
+            }
+        }
+    }
+}
+
+/// 돌 단계 하나와 그 자리.
+struct Placed<'a> {
+    /// 바깥 단계들의 id, 바깥부터.
+    inside: Vec<String>,
+    path: String,
+    step: &'a Step,
+    planned: &'a PlannedStep,
+}
+
+/// 안쪽 단계의 자리.
+fn joined(prefix: &str, id: &str) -> String {
+    if prefix.is_empty() {
+        id.to_owned()
+    } else {
+        format!("{prefix}/{id}")
+    }
+}
+
+/// 한 겹의 끝난 단계들.
+fn level(done: &Done, prefix: &str) -> Done {
+    done.iter()
+        .filter_map(|(path, value)| {
+            let id = if prefix.is_empty() {
+                path.as_str()
+            } else {
+                path.strip_prefix(prefix)?.strip_prefix('/')?
+            };
+            (!id.contains('/')).then(|| (id.to_owned(), value.clone()))
+        })
+        .collect()
 }
 
 /// 읽고 푼 흐름. 허락과 실행의 단위다.
 pub struct FlowPlan {
     target: Target,
-    flow: Flow,
     inputs: Map<String, Value>,
-    steps: Vec<PlannedStep>,
+    body: Body,
     hash: String,
     recordable: bool,
+    /// 에이전트가 띄우면 SSH 단계마다 그 서버의 승인 방식. 지문에는 없다 — 사람이 본 지문과 견줘야 한다.
+    rules: Vec<(String, SshAgentRule)>,
+    /// 다시 하지 않는 단계들(이어서 하기).
+    done: Done,
 }
 
 impl FlowPlan {
@@ -150,73 +234,239 @@ impl FlowPlan {
     }
 
     pub fn flow(&self) -> &Flow {
-        &self.flow
+        &self.body.flow
     }
 
     pub(crate) fn inputs(&self) -> &Map<String, Value> {
         &self.inputs
     }
 
-    /// 쿼리 단계의 증거와 문장.
+    /// 맨 바깥 흐름의 쿼리 단계의 증거와 문장.
     pub(crate) fn query(&self, step: usize) -> Option<(&DbGrant, &StepStatement)> {
-        match self.steps.get(step)? {
+        match self.body.steps.get(step)? {
             PlannedStep::Query { grant, statement } => Some((grant, statement)),
             _ => None,
         }
     }
 
-    /// 「사람이 본 내용」 으로 기록할 지문. 기록할 수 없는 명령이 있으면 없다 — 늘 묻는다.
+    /// 「사람이 본 내용」 으로 기록할 지문. 기록할 수 없는 명령이 있으면 없다 — 늘 묻는다. 이어서 하는 실행은 일부만 보이므로 기록하지 않는다.
     pub fn seen(&self) -> Option<SeenHash> {
-        self.recordable
+        (self.recordable && self.done.is_empty())
             .then(|| SeenHash::parse(&self.hash))
             .flatten()
     }
 
-    fn statements(&self) -> impl Iterator<Item = &StepStatement> {
-        self.steps.iter().filter_map(|s| match s {
-            PlannedStep::Query { statement, .. } => Some(statement.as_ref()),
-            _ => None,
+    /// 돌 단계 전부(부르는 흐름의 것까지), 도는 차례로.
+    fn all(&self) -> Vec<Placed<'_>> {
+        fn walk<'a>(body: &'a Body, inside: &[String], done: &Done, out: &mut Vec<Placed<'a>>) {
+            let prefix = inside.join("/");
+            for at in run_order(&body.flow).unwrap_or_default() {
+                let step = &body.flow.steps[at];
+                let path = joined(&prefix, &step.id);
+                if done.contains_key(&path) {
+                    continue;
+                }
+                let planned = &body.steps[at];
+                out.push(Placed {
+                    inside: inside.to_vec(),
+                    path,
+                    step,
+                    planned,
+                });
+                if let PlannedStep::Flow(inner) = planned {
+                    let mut inside = inside.to_vec();
+                    inside.push(step.id.clone());
+                    walk(inner, &inside, done, out);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.body, &[], &self.done, &mut out);
+        out
+    }
+
+    /// 단계의 자리마다 지문. 흐름 단계의 것은 부르는 흐름의 입력과 출력의 선언까지 덮는다.
+    fn prints(&self) -> Prints {
+        fn walk(body: &Body, prefix: &str, out: &mut Prints) {
+            for (at, step) in body.flow.steps.iter().enumerate() {
+                let path = joined(prefix, &step.id);
+                let what = match &body.steps[at] {
+                    PlannedStep::Flow(inner) => {
+                        walk(inner, &path, out);
+                        let (inputs, outputs) = (&inner.flow.inputs, &inner.flow.outputs);
+                        format!("{step:?} {inputs:?} {outputs:?}")
+                    }
+                    _ => format!("{step:?} {}", body.identity[at]),
+                };
+                out.insert(path, digest(&what));
+            }
+        }
+        let mut out = Prints::new();
+        walk(&self.body, "", &mut out);
+        out
+    }
+
+    /// 이어서 할 때 남은 단계에 들어갈, 이미 아는 값. 부르는 흐름의 안까지 본다.
+    pub(crate) fn known(&self) -> Vec<FlowKnownValue> {
+        fn walk(
+            body: &Body,
+            prefix: &str,
+            (inputs, unseen): (&Map<String, Value>, &BTreeSet<String>),
+            done: &Done,
+            out: &mut KnownValues,
+        ) {
+            let steps = body.flow.steps.iter().filter_map(|s| {
+                let value = done.get(&joined(prefix, &s.id))?.clone()?;
+                Some((s.id.clone(), value))
+            });
+            let steps: BTreeMap<String, Value> = steps.collect();
+            let scope = crate::value::Scope {
+                inputs,
+                unseen,
+                steps: &steps,
+                item: None,
+            };
+            for at in run_order(&body.flow).unwrap_or_default() {
+                let step = &body.flow.steps[at];
+                let path = joined(prefix, &step.id);
+                if done.contains_key(&path) {
+                    continue;
+                }
+                out.add(&path, step, &scope);
+                let (StepKind::Flow(call), PlannedStep::Flow(inner)) =
+                    (&step.kind, &body.steps[at])
+                else {
+                    continue;
+                };
+                // 아직 모르는 입력은 뺀다. 그것을 쓰는 안쪽의 칸은 모르는 값이 된다.
+                let (mut inputs, mut unseen) = (Map::new(), BTreeSet::new());
+                for (name, param) in &call.inputs {
+                    let value = match param {
+                        Param::Literal(v) => Some(v.clone()),
+                        Param::Template(t) => {
+                            if t.unseen(&scope) {
+                                unseen.insert(name.clone());
+                            }
+                            t.resolve(&scope).ok()
+                        }
+                    };
+                    inputs.extend(value.map(|v| (name.clone(), v)));
+                }
+                walk(inner, &path, (&inputs, &unseen), done, out);
+            }
+        }
+        let mut out = KnownValues::default();
+        let inputs = (&self.inputs, &BTreeSet::new());
+        walk(&self.body, "", inputs, &self.done, &mut out);
+        out.list
+    }
+
+    /// 맨 바깥 흐름의 이 단계가(부르는 흐름의 안까지) DB 를 바꾸는가.
+    pub(crate) fn step_writes(&self, at: usize) -> bool {
+        let outer = self.flow().steps.get(at).map(|s| s.id.as_str());
+        self.all().iter().any(|p| {
+            outer == Some(p.inside.first().unwrap_or(&p.path).as_str())
+                && matches!(p.planned, PlannedStep::Query { statement, .. } if statement.is_write())
         })
     }
 
+    fn any(&self, f: impl Fn(&PlannedStep) -> bool) -> bool {
+        self.all().iter().any(|p| f(p.planned))
+    }
+
     pub fn writes(&self) -> bool {
-        self.statements().any(StepStatement::is_write)
+        self.any(|s| matches!(s, PlannedStep::Query { statement, .. } if statement.is_write()))
     }
 
     pub fn commands(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|s| matches!(s, PlannedStep::Command(_)))
+        self.any(|s| matches!(s, PlannedStep::Command(_)))
     }
 
+    /// 서버에 명령을 보내는가.
+    pub fn sends(&self) -> bool {
+        self.any(|s| matches!(s, PlannedStep::Ssh(_)))
+    }
+
+    /// 운영 표시가 있는 DB 를 쓰는가.
     pub fn production(&self) -> bool {
-        self.statements().any(StepStatement::is_production)
+        self.any(|s| matches!(s, PlannedStep::Query { statement, .. } if statement.is_production()))
+    }
+
+    /// 운영 서버에 보내는가. 사람도 매번 확인한다.
+    pub fn production_server(&self) -> bool {
+        self.any(|s| matches!(s, PlannedStep::Ssh(ssh) if ssh.production()))
+    }
+
+    /// 명령을 보내는 서버들의 이름(겹침 없이).
+    pub fn servers(&self) -> BTreeSet<String> {
+        self.all()
+            .iter()
+            .filter_map(|p| match p.planned {
+                PlannedStep::Ssh(ssh) => Some(ssh.host().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// SSH 단계들을 묻지 않아도 되는가. 가장 엄한 서버를 따른다. `saw` 는 사람이 이 흐름을 봤는가다.
+    pub fn servers_unasked(&self, saw: bool) -> bool {
+        self.rules.iter().all(|(_, rule)| match rule {
+            SshAgentRule::Never => true,
+            SshAgentRule::Saved => saw,
+            SshAgentRule::Ask | SshAgentRule::Session => false,
+        })
+    }
+
+    /// 「세션 동안」 으로 허락할 수 있으면 그 서버의 열쇠: 이 흐름이 하는 일이 한 서버의 명령과 읽기뿐이고, 그 서버가 그 방식일 때.
+    pub fn session_server(&self) -> Option<String> {
+        if self.writes() || self.commands() || self.needs_approval() {
+            return None;
+        }
+        if self.rules.iter().any(|(_, r)| *r != SshAgentRule::Session) {
+            return None;
+        }
+        let all = self.all();
+        let mut keys = all.iter().filter_map(|p| match p.planned {
+            PlannedStep::Ssh(ssh) => Some(ssh.session_key()),
+            _ => None,
+        });
+        let first = keys.next()?;
+        keys.all(|k| k == first).then_some(first)
+    }
+
+    pub fn rules(&self) -> &[(String, SshAgentRule)] {
+        &self.rules
     }
 
     /// 사람이 이름을 쳐야 하는 연결 — 운영 연결의 파괴적인 문장(콘솔과 같은 규칙).
     pub fn names_to_type(&self) -> BTreeSet<String> {
-        self.statements()
-            .filter(|s| s.is_production() && s.is_destructive())
-            .map(|s| s.connection_name().to_owned())
+        self.all()
+            .iter()
+            .filter_map(|p| match p.planned {
+                PlannedStep::Query { statement: s, .. }
+                    if s.is_production() && s.is_destructive() =>
+                {
+                    Some(s.connection_name().to_owned())
+                }
+                _ => None,
+            })
             .collect()
     }
 
     /// 운영 연결을 묻고 쓰는 에이전트의 증거가 있는가.
     pub fn needs_approval(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|s| matches!(s, PlannedStep::Query { grant, .. } if grant.needs_approval()))
+        self.any(|s| matches!(s, PlannedStep::Query { grant, .. } if grant.needs_approval()))
     }
 
     pub fn approve(&mut self, approved: &Approved) {
-        for step in &mut self.steps {
+        self.body.each_mut(&mut |step| {
             if let PlannedStep::Query { grant, .. } = step {
                 grant.approve(approved);
             }
-        }
+        });
     }
 
-    /// 사람에게 보일 내용 전부, 도는 차례로.
+    /// 사람에게 보일 내용 전부, 도는 차례로. 부르는 흐름의 단계는 그것을 부르는 단계의 바로 뒤에 온다.
     pub fn changes(&self) -> Vec<PlanChange> {
         let mut out = Vec::new();
         if !self.inputs.is_empty() {
@@ -230,34 +480,25 @@ impl FlowPlan {
                     .collect(),
             });
         }
-        for at in run_order(&self.flow).unwrap_or_default() {
-            let step = &self.flow.steps[at];
+        for placed in self.all() {
+            let step = placed.step;
             let mut change = FlowStepChange {
                 id: step.id.clone(),
                 name: step.title().to_owned(),
                 step_kind: step.kind.type_name().to_owned(),
                 when: step.when.as_ref().map(ToString::to_string),
                 retry: step.retry,
+                inside: placed.inside,
                 ..FlowStepChange::default()
             };
             let mut sql = None;
-            match (&step.kind, &self.steps[at]) {
+            match (&step.kind, placed.planned) {
                 (StepKind::Query(q), PlannedStep::Query { statement, .. }) => {
                     change.writes = q.write;
                     change.batch = q.batch.as_ref().map(ToString::to_string);
                     change.expect_rows =
                         q.expect_rows.map(|n| u32::try_from(n).unwrap_or(u32::MAX));
-                    change.params = q
-                        .params
-                        .iter()
-                        .map(|(name, param)| FlowValue {
-                            name: name.clone(),
-                            value: match param {
-                                Param::Template(t) => t.to_string(),
-                                Param::Literal(v) => v.to_string(),
-                            },
-                        })
-                        .collect();
+                    change.params = written(&q.params);
                     sql = Some(statement.change());
                 }
                 (StepKind::Command(c), PlannedStep::Command(command)) => {
@@ -265,6 +506,11 @@ impl FlowPlan {
                         stdin: c.stdin.as_ref().map(ToString::to_string),
                         ..command_change(command, None)
                     });
+                }
+                (StepKind::Ssh(_), PlannedStep::Ssh(ssh)) => change.ssh = Some(ssh.shown(None)),
+                (StepKind::Flow(call), _) => {
+                    change.flow = Some(call.flow.clone());
+                    change.params = written(&call.inputs);
                 }
                 (StepKind::Confirm(c), _) => {
                     change.message = Some(c.message.clone());
@@ -278,6 +524,20 @@ impl FlowPlan {
         }
         out
     }
+}
+
+/// 적힌 그대로의 이름과 값.
+fn written(params: &BTreeMap<String, Param>) -> Vec<FlowValue> {
+    params
+        .iter()
+        .map(|(name, param)| FlowValue {
+            name: name.clone(),
+            value: match param {
+                Param::Template(t) => t.to_string(),
+                Param::Literal(v) => v.to_string(),
+            },
+        })
+        .collect()
 }
 
 /// 글이면 그대로, 나머지는 JSON.
@@ -340,6 +600,9 @@ pub struct FlowAsk {
     pub items: Vec<FlowAskItem>,
     /// The command as it will run.
     pub command: Option<FlowCommandChange>,
+    /// The command as it will be sent to the server.
+    #[serde(default)]
+    pub ssh: Option<FlowSshChange>,
     /// Unix milliseconds. It is refused after this.
     #[specta(type = pw_rpc::JsNumber)]
     pub expires_at: u64,
@@ -354,6 +617,8 @@ pub enum FlowAskKind {
     Confirm,
     /// A command that an agent's flow filled with values of earlier steps.
     Command,
+    /// The same for a command sent to a server. For a production server also in a flow the person started.
+    Ssh,
 }
 
 #[derive(
@@ -376,6 +641,8 @@ pub enum FlowState {
     Done,
     Failed,
     Stopped,
+    /// The last step may or may not have happened. Nothing is tried again.
+    Unknown,
 }
 
 /// A flow that runs or ran in this app run.
@@ -385,8 +652,14 @@ pub struct FlowStatus {
     pub run_id: String,
     pub flow_id: String,
     pub state: FlowState,
-    /// In the order of the file.
+    /// In the order of the file. The steps of a flow that a step calls come right after it.
     pub steps: Vec<StepReport>,
+    /// Steps that did not run again, with the results of the run this one goes on from.
+    #[serde(default)]
+    pub kept: Vec<String>,
+    /// It can go on from where it stopped (`flow.resumePlan`).
+    #[serde(default)]
+    pub resumable: bool,
     pub ask: Option<FlowAsk>,
     /// Values of `[outputs]`, kept in memory only.
     #[specta(type = Option<pw_rpc::JsonValue>)]
@@ -488,12 +761,31 @@ pub struct FlowWaitingItem {
 /// 도는(돈) 흐름 하나.
 struct Live {
     run_id: String,
+    target: Target,
     project_id: String,
     name: String,
     by_agent: bool,
     /// 끝난 단계의 결과 앞부분. 메모리에만 있고 창만 읽는다([`Flows::result`]).
     results: Mutex<BTreeMap<String, FlowStepResult>>,
+    /// 이을 수 있는 앞 결과.
+    kept: Mutex<Later>,
     status: Mutex<(FlowStatus, Option<oneshot::Sender<bool>>)>,
+}
+
+/// 끝난 뒤 이을 수 있는가.
+enum Later {
+    /// 아직 돈다.
+    Running,
+    Kept(Box<Kept>),
+    /// 버렸거나 이을 것이 없다. 도는 중에 버리면 끝나도 남기지 않는다.
+    Gone,
+}
+
+/// 이어서 하는 실행이 앞 실행에서 받는 것.
+struct Resumed {
+    run_id: String,
+    reports: Vec<StepReport>,
+    results: BTreeMap<String, FlowStepResult>,
 }
 
 struct FlowRun(CancellationToken);
@@ -528,12 +820,29 @@ impl Flows {
         }
     }
 
+    /// 프로젝트 창이 닫히면 그 프로젝트의 앞 결과를 버린다.
+    fn drop_with_projects(&self) {
+        let flows = Arc::downgrade(&self.inner);
+        self.inner.runs.on_project_closed(move |project| {
+            if let Some(inner) = flows.upgrade() {
+                Self { inner }.forget(|l| l.project_id == project);
+            }
+        });
+    }
+
+    fn forget(&self, which: impl Fn(&Live) -> bool) {
+        for live in lock(&self.inner.live).iter().filter(|l| which(l)) {
+            *lock(&live.kept) = Later::Gone;
+        }
+    }
+
     pub(crate) fn sessions(&self) -> &DbSessions {
         &self.inner.sessions
     }
 
     pub fn attach(&self, host: HostParts) {
         let _ = self.inner.host.set(host);
+        self.drop_with_projects();
     }
 
     pub(crate) fn host(&self) -> Result<&HostParts, RpcError> {
@@ -600,84 +909,152 @@ impl Flows {
         inputs: &Map<String, Value>,
     ) -> Result<FlowPlan, RpcError> {
         let (flows, w, t, given) = (self.clone(), who.clone(), target.clone(), inputs.clone());
-        // 저장한 쿼리의 글은 여기서 한 번 읽고, 뒤에서는 이 글만 쓴다.
-        let (text, flow, inputs, halves) = blocking(move || {
-            let worktree = t.worktree.as_deref();
-            let (store, project) = flows.project(&t.project_id, worktree)?;
-            let flow = project.sound(&text)?;
-            let inputs = input_values(&flow.inputs, &given).map_err(RpcError::invalid_params)?;
-            let halves = flow
-                .steps
-                .iter()
-                .map(|step| flows.half(&w, &t, &store, step))
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok((text, flow, inputs, halves))
+        // 저장한 쿼리와 부르는 흐름의 글은 여기서 한 번 읽고, 뒤에서는 이 글만 쓴다.
+        let (read, inputs) = blocking(move || {
+            let (store, project) = flows.project(&t.project_id, t.worktree.as_deref())?;
+            let read = flows.read(&w, &t, &store, &project, &t.id, text, &mut Vec::new())?;
+            let inputs =
+                input_values(&read.flow.inputs, &given).map_err(RpcError::invalid_params)?;
+            Ok((read, inputs))
         })
         .await?;
-        let mut steps = Vec::with_capacity(halves.len());
-        let mut identity = Vec::with_capacity(halves.len());
-        let mut recordable = true;
-        for half in halves {
-            let (step, id) = match half {
-                Half::Query {
-                    grant,
-                    sql,
-                    write,
-                    connection,
-                } => {
-                    let at = StepTarget {
-                        worktree: target.worktree.clone(),
-                        connection,
-                    };
-                    let sessions = &self.inner.sessions;
-                    let statement = sessions.plan_step(&grant, at, sql, write).await?;
-                    let id = statement.identity();
-                    (
-                        PlannedStep::Query {
-                            grant: Box::new(grant),
-                            statement: Box::new(statement),
-                        },
-                        id,
-                    )
-                }
-                Half::Command(command) => {
-                    let id = command.identity();
-                    recordable &= id.recordable;
-                    (PlannedStep::Command(command), json!(id.hash))
-                }
-                Half::Confirm => (PlannedStep::Confirm, Value::Null),
-            };
-            steps.push(step);
-            identity.push(id);
-        }
+        let mut facts = Facts {
+            recordable: true,
+            rules: Vec::new(),
+        };
+        let body = self.resolved(target, read, &mut facts).await?;
         let hash = digest(
             &json!({
-                "flow": target.id,
                 "worktree": target.worktree,
-                "text": text,
                 "inputs": inputs,
-                "steps": identity,
+                "body": body.identity(),
             })
             .to_string(),
         );
         Ok(FlowPlan {
             target: target.clone(),
-            flow,
             inputs,
-            steps,
+            body,
             hash,
-            recordable,
+            recordable: facts.recordable,
+            rules: facts.rules,
+            done: Done::new(),
         })
     }
 
+    /// 흐름 하나와 그것이 부르는 흐름들을 읽고 반쯤 푼다(블로킹). 검사([`Project::sound`])가 고리와 깊이를 막지만, 그 뒤에 파일이 바뀌었을 수
+    /// 있어 읽으면서 다시 본다.
+    #[allow(clippy::too_many_arguments)] // 되부름이 물려주는 것들이다.
+    fn read(
+        &self,
+        who: &Who,
+        target: &Target,
+        store: &Store,
+        project: &Project,
+        id: &str,
+        text: String,
+        outer: &mut Vec<String>,
+    ) -> Result<Read, RpcError> {
+        if outer.iter().any(|o| o == id) || outer.len() > MAX_DEPTH {
+            return Err(RpcError::invalid_params(format!(
+                "the flow `{id}` calls itself, or the flows call each other too deep"
+            )));
+        }
+        let flow = project.sound(Some(id), &text)?;
+        outer.push(id.to_owned());
+        let steps = flow
+            .steps
+            .iter()
+            .map(|step| self.half(who, target, store, project, id, step, outer))
+            .collect::<Result<Vec<_>, _>>()?;
+        outer.pop();
+        Ok(Read {
+            id: id.to_owned(),
+            text,
+            flow,
+            steps,
+        })
+    }
+
+    /// 연결의 대상까지 푼다. 연결을 열지는 않는다.
+    fn resolved<'a>(
+        &'a self,
+        target: &'a Target,
+        read: Read,
+        facts: &'a mut Facts,
+    ) -> BoxFuture<'a, Result<Body, RpcError>> {
+        Box::pin(async move {
+            let mut steps = Vec::with_capacity(read.steps.len());
+            let mut identity = Vec::with_capacity(read.steps.len());
+            for half in read.steps {
+                let (step, id) = match half {
+                    Half::Query {
+                        grant,
+                        sql,
+                        write,
+                        connection,
+                    } => {
+                        let at = StepTarget {
+                            worktree: target.worktree.clone(),
+                            connection,
+                        };
+                        let sessions = &self.inner.sessions;
+                        let statement = sessions.plan_step(&grant, at, sql, write).await?;
+                        let id = statement.identity();
+                        (
+                            PlannedStep::Query {
+                                grant: Box::new(grant),
+                                statement: Box::new(statement),
+                            },
+                            id,
+                        )
+                    }
+                    Half::Command(command) => {
+                        let id = command.identity();
+                        facts.recordable &= id.recordable;
+                        (PlannedStep::Command(command), json!(id.hash))
+                    }
+                    Half::Ssh { step, rule } => {
+                        facts.recordable &= step.identity().recordable;
+                        if let Some(rule) = rule {
+                            facts.rules.push((step.host().to_owned(), rule));
+                        }
+                        let id = json!([step.identity().hash, step.production()]);
+                        (PlannedStep::Ssh(step), id)
+                    }
+                    Half::Confirm => (PlannedStep::Confirm, Value::Null),
+                    Half::Flow(inner) => {
+                        let inner = self.resolved(target, *inner, &mut *facts).await?;
+                        let id = inner.identity();
+                        (PlannedStep::Flow(Box::new(inner)), id)
+                    }
+                };
+                steps.push(step);
+                identity.push(id);
+            }
+            Ok(Body {
+                id: read.id,
+                text: read.text,
+                flow: read.flow,
+                steps,
+                identity,
+            })
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)] // [`Self::read`] 와 같다.
     fn half(
         &self,
         who: &Who,
         target: &Target,
         store: &Store,
-        step: &crate::file::Step,
+        project: &Project,
+        flow: &str,
+        step: &Step,
+        outer: &mut Vec<String>,
     ) -> Result<Half, RpcError> {
         let worktree = target.worktree.as_deref();
+        let key = format!("{}:{}", seen_key(flow), step.id);
         Ok(match &step.kind {
             StepKind::Query(q) => Half::Query {
                 grant: self.grant(who, target, &q.connection)?,
@@ -686,14 +1063,36 @@ impl Flows {
                 connection: q.connection.clone(),
             },
             StepKind::Command(c) => {
-                let key = format!("{}:{}", seen_key(&target.id), step.id);
-                let command = self.inner.runs.plan_step(
+                let source = source(step.title(), c);
+                let command =
+                    self.inner
+                        .runs
+                        .plan_step(&target.project_id, worktree, &key, &source)?;
+                Half::Command(Box::new(command))
+            }
+            StepKind::Ssh(s) => {
+                let source = ssh_source(step.title(), s);
+                let ssh = self.inner.runs.plan_ssh_step(
                     &target.project_id,
                     worktree,
                     &key,
-                    &source(step.title(), c),
+                    &source,
+                    step.timeout,
                 )?;
-                Half::Command(Box::new(command))
+                // 에이전트에게 닫힌 서버와 운영 서버는 여기서 거절한다 — 묻기 전이고, 도는 중에 닫아도 다음 단계 앞에서 걸린다.
+                let rule = match who {
+                    Who::Agent { .. } => Some(ssh.agent_rule()?),
+                    Who::Window(_) => None,
+                };
+                Half::Ssh {
+                    step: Box::new(ssh),
+                    rule,
+                }
+            }
+            StepKind::Flow(call) => {
+                let text = store.flow_text(&call.flow)?;
+                let inner = self.read(who, target, store, project, &call.flow, text, outer)?;
+                Half::Flow(Box::new(inner))
             }
             StepKind::Confirm(_) => Half::Confirm,
         })
@@ -717,28 +1116,42 @@ impl Flows {
         }
     }
 
-    /// 판정(창의 확인이나 에이전트의 승인)을 지난 계획을 실행 하나로 띄운다. 판정은 부르는 쪽이 한다.
+    /// 판정(창의 확인이나 에이전트의 승인)을 지난 계획을 실행 하나로 띄운다. 판정은 부르는 쪽이 한다. 같은 흐름의 앞 결과는 버린다.
     pub(crate) fn start(
         &self,
         plan: FlowPlan,
         who: Who,
         launched_by: LaunchedBy,
     ) -> Result<RunInfo, RpcError> {
+        let target = plan.target.clone();
+        let info = self.launch(plan, who, launched_by, None)?;
+        self.forget(|l| l.target == target && l.run_id != info.run_id);
+        Ok(info)
+    }
+
+    fn launch(
+        &self,
+        plan: FlowPlan,
+        who: Who,
+        launched_by: LaunchedBy,
+        resumed: Option<Resumed>,
+    ) -> Result<RunInfo, RpcError> {
         let cancel = CancellationToken::new();
         let (id, started) = oneshot::channel::<Arc<Live>>();
+        let flow = plan.flow();
         let new = NewRun {
             project_id: plan.target.project_id.clone(),
             config: seen_key(&plan.target.id),
-            name: plan.flow.name.clone(),
+            name: flow.name.clone(),
             launched_by,
             worktree: plan.target.worktree.clone(),
             cwd: None,
             profile: None,
             relaunch: Relaunch::None,
             size: DEFAULT_SIZE,
-            restart_of: None,
+            restart_of: resumed.as_ref().map(|r| r.run_id.clone()),
             meta: RunMeta {
-                name: Some(plan.flow.name.clone()),
+                name: Some(flow.name.clone()),
                 config_type: Some(KIND.to_owned()),
                 ready: None,
                 content: Some(plan.hash.clone()),
@@ -749,17 +1162,33 @@ impl Flows {
                 },
             },
         };
+        let (old, results) = match resumed {
+            Some(r) => (r.reports, r.results),
+            None => Default::default(),
+        };
+        let steps = nested_reports(&plan.body, "")
+            .into_iter()
+            .map(|new| {
+                let kept = finished_in(&plan.done, &new.id);
+                old.iter()
+                    .find(|r| kept && r.id == new.id)
+                    .cloned()
+                    .unwrap_or(new)
+            })
+            .collect();
         let status = FlowStatus {
             run_id: String::new(),
             flow_id: plan.target.id.clone(),
             state: FlowState::Running,
-            steps: reports(&plan.flow),
+            steps,
+            kept: plan.done.keys().cloned().collect(),
+            resumable: false,
             ask: None,
             outputs: None,
             error: None,
         };
-        let project_id = plan.target.project_id.clone();
-        let name = plan.flow.name.clone();
+        let target = plan.target.clone();
+        let name = flow.name.clone();
         let by_agent = matches!(who, Who::Agent { .. });
         let (flows, stop) = (self.clone(), cancel.clone());
         let info = self.inner.runs.start_kind(new, move |output| {
@@ -773,10 +1202,12 @@ impl Flows {
         })?;
         let live = Arc::new(Live {
             run_id: info.run_id.clone(),
-            project_id,
+            project_id: target.project_id.clone(),
+            target,
             name,
             by_agent,
-            results: Mutex::default(),
+            results: Mutex::new(results),
+            kept: Mutex::new(Later::Running),
             status: Mutex::new((
                 FlowStatus {
                     run_id: info.run_id.clone(),
@@ -813,22 +1244,57 @@ impl Flows {
         output: RunOutput,
         cancel: CancellationToken,
     ) {
-        let total = plan.flow.steps.len();
-        output.write(format!("{} — {total} steps\r\n", one_line(&plan.flow.name)).as_bytes());
+        let total = plan.flow().steps.len();
+        let kept = match plan.done.len() {
+            0 => String::new(),
+            n => format!(", {n} results kept from an earlier run"),
+        };
+        output
+            .write(format!("{} — {total} steps{kept}\r\n", one_line(&plan.flow().name)).as_bytes());
         let mut machine = Machine {
             flows: self.clone(),
-            plan: Arc::new(plan),
             who,
             live: Arc::clone(&live),
             output,
             cancel: cancel.clone(),
+            path: Vec::new(),
+            prefix: String::new(),
+            collected: Arc::new(Mutex::new(Collected::of(plan.done.clone()))),
+            unknown: Arc::default(),
+            plan: Arc::new(plan),
         };
         let plan = Arc::clone(&machine.plan);
-        let end = run(&plan.flow, &plan.inputs, &mut machine, &cancel).await;
-        let (state, outputs, error, code) = match end {
-            FlowEnd::Done { outputs } => (FlowState::Done, Some(Value::Object(outputs)), None, 0),
-            FlowEnd::Failed { message, .. } => (FlowState::Failed, None, Some(message), 1),
-            FlowEnd::Stopped => (FlowState::Stopped, None, None, 1),
+        let given = Given {
+            inputs: &plan.inputs,
+            unseen: &BTreeSet::new(),
+            done: &level(&plan.done, ""),
+        };
+        let end = run(&plan.body.flow, given, &mut machine, &cancel).await;
+        let mut exit = RunExit {
+            code: Some(1),
+            ..RunExit::default()
+        };
+        let (state, outputs, error) = match end {
+            FlowEnd::Done { outputs } => {
+                exit.code = Some(0);
+                (FlowState::Done, Some(Value::Object(outputs)), None)
+            }
+            FlowEnd::Failed { message, .. } => (FlowState::Failed, None, Some(message)),
+            FlowEnd::Stopped => (FlowState::Stopped, None, None),
+            FlowEnd::Unknown {
+                message, reason, ..
+            } => {
+                // 끝 코드를 적으면 실패나 성공으로 읽힌다.
+                exit = RunExit {
+                    code: None,
+                    signal: None,
+                    remote: Some(RunRemoteEnd {
+                        reason: RunRemoteReason::ConnectionLost,
+                        may_still_run: reason == StepReason::MayStillRun,
+                    }),
+                };
+                (FlowState::Unknown, None, Some(message))
+            }
         };
         {
             let mut status = lock(&live.status);
@@ -838,18 +1304,136 @@ impl Flows {
             status.0.ask = None;
             status.1 = None;
         }
+        let collected = std::mem::take(&mut *lock(&machine.collected));
+        let unknown = lock(&machine.unknown).take();
+        let later = (state != FlowState::Done)
+            .then(|| {
+                Kept::new(
+                    collected,
+                    plan.prints(),
+                    plan.inputs.clone(),
+                    unknown,
+                    now(),
+                )
+            })
+            .flatten();
+        self.keep(&live, later);
         let word = match state {
             FlowState::Done => "done",
             FlowState::Stopped => "stopped",
+            FlowState::Unknown => "unknown: the last step may or may not have happened",
             _ => "failed",
         };
         machine.output.write(format!("{word}\r\n").as_bytes());
         self.changed(&live);
-        machine.output.exited(RunExit {
-            code: Some(code),
-            signal: None,
-            remote: None,
-        });
+        machine.output.exited(exit);
+    }
+
+    /// 앞 결과를 둔다. 도는 사이에 버리라고 했으면 두지 않고, 모두 합쳐 상한을 넘으면 오래된 것부터 버린다.
+    fn keep(&self, live: &Live, later: Option<Kept>) {
+        let all = lock(&self.inner.live);
+        {
+            let mut kept = lock(&live.kept);
+            *kept = match (&*kept, later) {
+                (Later::Running, Some(later)) => Later::Kept(Box::new(later)),
+                _ => Later::Gone,
+            };
+        }
+        let mut room = MAX_KEPT;
+        for live in all.iter().rev() {
+            let mut kept = lock(&live.kept);
+            if let Later::Kept(k) = &*kept {
+                match room.checked_sub(k.bytes) {
+                    Some(left) => room = left,
+                    None => *kept = Later::Gone,
+                }
+            }
+        }
+    }
+
+    /// 멈춘 곳부터 이을 계획. 이을 수 없으면 `plan` 이 없고 까닭이 있다. 부작용이 없다.
+    pub(crate) async fn plan_resume(
+        &self,
+        window: &DbGrant,
+        run_id: &str,
+    ) -> Result<Resume, RpcError> {
+        let live = self.find(window.project_id(), run_id)?;
+        let kept = match &*lock(&live.kept) {
+            Later::Kept(kept) => Some(kept.clone()),
+            _ => None,
+        };
+        let mut out = Resume {
+            flow_id: live.target.id.clone(),
+            target: live.target.clone(),
+            kept: None,
+            compared: Compared::default(),
+            problem: None,
+            message: None,
+            plan: None,
+        };
+        let Some(kept) = kept else {
+            out.problem = Some(FlowResumeProblem::Gone);
+            return Ok(out);
+        };
+        let who = Who::Window(window.clone());
+        match self.plan(&who, &live.target, &kept.inputs).await {
+            Err(e) => {
+                out.problem = Some(FlowResumeProblem::CannotRun);
+                out.message = Some(reason(e));
+            }
+            Ok(mut plan) => {
+                out.compared = kept.compare(&plan.prints());
+                if out.compared.done_changed.is_empty() {
+                    plan.done = kept.done.clone();
+                    plan.hash = digest(
+                        &json!([plan.hash, run_id, kept.done.keys().collect::<Vec<_>>()])
+                            .to_string(),
+                    );
+                    out.plan = Some(plan);
+                } else {
+                    out.problem = Some(FlowResumeProblem::DoneChanged);
+                }
+            }
+        }
+        out.kept = Some(kept);
+        Ok(out)
+    }
+
+    /// 확인을 받은 계획으로 잇는다. 실행 하나는 한 번만 잇는다 — 두 창이 함께 눌러도 먼저 온 것만 돈다.
+    pub(crate) fn resume(
+        &self,
+        plan: FlowPlan,
+        window: &DbGrant,
+        run_id: &str,
+        launched_by: LaunchedBy,
+    ) -> Result<RunInfo, RpcError> {
+        let live = self.find(window.project_id(), run_id)?;
+        let taken = {
+            let mut kept = lock(&live.kept);
+            match std::mem::replace(&mut *kept, Later::Gone) {
+                Later::Kept(k) => k,
+                other => {
+                    *kept = other;
+                    return Err(RpcError::new(
+                        code::CONFLICT,
+                        "this run was resumed already, or its results are gone",
+                    ));
+                }
+            }
+        };
+        let resumed = Resumed {
+            run_id: run_id.to_owned(),
+            reports: lock(&live.status).0.steps.clone(),
+            results: lock(&live.results).clone(),
+        };
+        let who = Who::Window(window.clone());
+        let started = self.launch(plan, who, launched_by, Some(resumed));
+        if started.is_err() {
+            // 띄우지 못했으면 아무것도 돌지 않았다.
+            *lock(&live.kept) = Later::Kept(taken);
+        }
+        self.changed(&live);
+        started
     }
 
     fn changed(&self, live: &Live) {
@@ -879,7 +1463,13 @@ impl Flows {
     }
 
     pub(crate) fn status(&self, project_id: &str, run_id: &str) -> Result<FlowStatus, RpcError> {
-        Ok(lock(&self.find(project_id, run_id)?.status).0.clone())
+        let live = self.find(project_id, run_id)?;
+        let resumable = matches!(&*lock(&live.kept), Later::Kept(_));
+        let status = lock(&live.status).0.clone();
+        Ok(FlowStatus {
+            resumable,
+            ..status
+        })
     }
 
     /// 단계 하나의 결과. 창의 증거가 있어야 한다 — 결과에는 고객 정보가 들 수 있다.
@@ -982,6 +1572,89 @@ impl Flows {
     }
 }
 
+/// [`Flows::plan_resume`] 의 답.
+pub(crate) struct Resume {
+    pub flow_id: String,
+    pub target: Target,
+    pub kept: Option<Box<Kept>>,
+    pub compared: Compared,
+    pub problem: Option<FlowResumeProblem>,
+    pub message: Option<String>,
+    pub plan: Option<FlowPlan>,
+}
+
+/// 읽고 반쯤 푼 흐름.
+struct Read {
+    id: String,
+    text: String,
+    flow: Flow,
+    steps: Vec<Half>,
+}
+
+/// 푸는 동안 모으는 것.
+struct Facts {
+    recordable: bool,
+    rules: Vec<(String, SshAgentRule)>,
+}
+
+fn now() -> u64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    u64::try_from(now.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// 처음 상태. 부르는 흐름의 단계는 그것을 부르는 단계의 바로 뒤에 온다.
+fn nested_reports(body: &Body, prefix: &str) -> Vec<StepReport> {
+    let mut out = Vec::new();
+    for (mut report, step) in reports(&body.flow).into_iter().zip(&body.steps) {
+        report.id = joined(prefix, &report.id);
+        if let PlannedStep::Ssh(ssh) = step {
+            report.server = Some(ssh.host().to_owned());
+        }
+        let path = report.id.clone();
+        out.push(report);
+        if let PlannedStep::Flow(inner) = step {
+            out.extend(nested_reports(inner, &path));
+        }
+    }
+    out
+}
+
+/// 다시 하지 않는 단계이거나 그런 흐름 단계의 안인가.
+fn finished_in(done: &Done, path: &str) -> bool {
+    done.keys().any(|d| {
+        path == d
+            || path
+                .strip_prefix(d.as_str())
+                .is_some_and(|r| r.starts_with('/'))
+    })
+}
+
+fn ssh_source<'a>(name: &'a str, step: &'a file::SshStep) -> SshStepSource<'a> {
+    match &step.what {
+        SshSource::Saved { config, profile } => SshStepSource::Saved {
+            config,
+            profile: profile.as_deref(),
+        },
+        SshSource::Script {
+            host,
+            script,
+            args,
+            env,
+        } => SshStepSource::Script {
+            name,
+            host,
+            script,
+            args: args.iter().map(ToString::to_string).collect(),
+            env: env
+                .iter()
+                .map(|(name, value)| (name.clone(), value.to_string()))
+                .collect(),
+        },
+    }
+}
+
 enum Half {
     Query {
         grant: DbGrant,
@@ -990,7 +1663,13 @@ enum Half {
         connection: String,
     },
     Command(Box<StepCommand>),
+    Ssh {
+        step: Box<SshStep>,
+        /// 에이전트가 띄우면 그 서버의 승인 방식.
+        rule: Option<SshAgentRule>,
+    },
     Confirm,
+    Flow(Box<Read>),
 }
 
 fn query_text(q: &QueryStep, store: &Store) -> Result<String, RpcError> {
@@ -1046,6 +1725,13 @@ fn one_line(text: &str) -> String {
         .collect()
 }
 
+/// [`Machine::ask`] 가 보이는 것.
+enum Asked {
+    Confirm(Option<String>, Vec<FlowAskItem>),
+    Command(Box<FlowCommandChange>),
+    Ssh(Box<FlowSshChange>),
+}
+
 struct Machine {
     flows: Flows,
     plan: Arc<FlowPlan>,
@@ -1053,20 +1739,33 @@ struct Machine {
     live: Arc<Live>,
     output: RunOutput,
     cancel: CancellationToken,
+    /// 이 흐름을 부르는 단계들의 번호와 자리. 맨 바깥이면 비었다.
+    path: Vec<usize>,
+    prefix: String,
+    collected: Arc<Mutex<Collected>>,
+    /// 되었는지 모르는 단계.
+    unknown: Arc<Mutex<Option<String>>>,
 }
 
 impl Machine {
+    fn body(&self) -> &Body {
+        self.plan.body.at(&self.path)
+    }
+
     /// 묻고 기다린다. 멈춤 · 시한도 여기서 끝난다.
     async fn ask(
         &mut self,
         at: usize,
-        kind: FlowAskKind,
-        message: Option<String>,
-        items: Vec<FlowAskItem>,
-        command: Option<FlowCommandChange>,
+        what: Asked,
         timeout: Option<Duration>,
     ) -> Result<(), StepFailure> {
-        let step = &self.plan.flow.steps[at];
+        let step = &self.body().flow.steps[at];
+        let id = joined(&self.prefix, &step.id);
+        let (kind, message, items, command, ssh) = match what {
+            Asked::Confirm(message, items) => (FlowAskKind::Confirm, message, items, None, None),
+            Asked::Command(c) => (FlowAskKind::Command, None, Vec::new(), Some(*c), None),
+            Asked::Ssh(c) => (FlowAskKind::Ssh, None, Vec::new(), None, Some(*c)),
+        };
         let wait = timeout.unwrap_or(self.flows.inner.answer_wait);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1078,13 +1777,14 @@ impl Machine {
                 .next
                 .fetch_add(1, Ordering::Relaxed)
                 .to_string(),
-            hash: digest(&json!([step.id, kind, message, items, command]).to_string()),
-            step: step.id.clone(),
+            hash: digest(&json!([id, kind, message, items, command, ssh]).to_string()),
+            step: id,
             step_name: step.title().to_owned(),
             kind,
             message,
             items,
             command,
+            ssh,
             expires_at: u64::try_from((now + wait).as_millis()).unwrap_or(u64::MAX),
         };
         let (tx, rx) = oneshot::channel();
@@ -1132,7 +1832,13 @@ async fn still_same(flows: &Flows, plan: &FlowPlan, who: &Who) -> Result<(), Str
         .plan(who, &plan.target, &plan.inputs)
         .await
         .map_err(|e| format!("the flow can no longer run: {}", reason(e)))?;
-    if now.hash == plan.hash {
+    if now.rules != plan.rules {
+        return Err(
+            "how a server asks about commands of agents changed while the flow was running"
+                .to_owned(),
+        );
+    }
+    if now.body.identity() == plan.body.identity() {
         Ok(())
     } else {
         Err("the flow, or something it uses, changed while it was running".to_owned())
@@ -1162,7 +1868,10 @@ fn db_failure(e: StepError) -> StepFailure {
         },
         StepError::Cancelled => StepFailure::Stopped,
         StepError::TimedOut => StepFailure::TimedOut,
-        StepError::CommitUnknown(_) => StepFailure::Final(e.to_string()),
+        StepError::CommitUnknown(_) => StepFailure::Unknown {
+            message: e.to_string(),
+            reason: StepReason::CommitUnknown,
+        },
     }
 }
 
@@ -1177,12 +1886,12 @@ impl Machinery for Machine {
         call: QueryCall,
         timeout: Option<Duration>,
     ) -> Result<QueryDone, StepFailure> {
-        let PlannedStep::Query { grant, statement } = &self.plan.steps[step] else {
+        let PlannedStep::Query { grant, statement } = &self.body().steps[step] else {
             return Err(StepFailure::Final("the step is not a query".to_owned()));
         };
         let sessions = &self.flows.inner.sessions;
         if statement.is_write() {
-            let expect = match &self.plan.flow.steps[step].kind {
+            let expect = match &self.body().flow.steps[step].kind {
                 StepKind::Query(q) => q.expect_rows,
                 _ => None,
             };
@@ -1202,20 +1911,13 @@ impl Machinery for Machine {
         timeout: Option<Duration>,
     ) -> Result<CommandDone, StepFailure> {
         let plan = Arc::clone(&self.plan);
-        let PlannedStep::Command(command) = &plan.steps[step] else {
+        let PlannedStep::Command(command) = &plan.body.at(&self.path).steps[step] else {
             return Err(StepFailure::Final("the step is not a command".to_owned()));
         };
         if call.from_steps && matches!(self.who, Who::Agent { .. }) {
             let filled = command_change(command, Some(&call));
-            self.ask(
-                step,
-                FlowAskKind::Command,
-                None,
-                Vec::new(),
-                Some(filled),
-                None,
-            )
-            .await?;
+            self.ask(step, Asked::Command(Box::new(filled)), None)
+                .await?;
             // 답을 기다리는 사이에 바뀌었을 수 있다.
             self.unchanged().await.map_err(StepFailure::Changed)?;
         }
@@ -1237,36 +1939,119 @@ impl Machinery for Machine {
                 exit_code: 0,
                 stdout: done.stdout,
             }),
-            PipedEnd::Exited(code) => {
-                let ended = match code {
-                    Some(code) => format!("the command ended with exit code {code}"),
-                    None => "the command was ended by a signal".to_owned(),
-                };
-                // 상한에서 잘렸으면 앞에 값의 뒷부분만 남았을 수 있다.
-                let cut = done.stderr_tail.len() >= pw_run::piped::STDERR_TAIL;
-                let said = secrets.read.mask_tail(&done.stderr_tail, cut, STDERR_SHOWN);
-                let said = String::from_utf8_lossy(&said);
-                let said = said.trim();
-                Err(StepFailure::Failed {
-                    message: if said.is_empty() {
-                        ended
-                    } else {
-                        format!("{ended}\n{said}")
-                    },
-                    exit_code: code,
-                    kind: FailureKind::Exited(said.to_owned()),
-                })
-            }
+            PipedEnd::Exited(code) => Err(exited(code, &secrets, &done.stderr_tail)),
             PipedEnd::TimedOut => Err(StepFailure::TimedOut),
             PipedEnd::Cancelled => Err(StepFailure::Stopped),
-            PipedEnd::OutputTooLarge => Err(StepFailure::failed(format!(
-                "the command wrote more than {} MiB",
-                MAX_BYTES >> 20
-            ))),
+            PipedEnd::OutputTooLarge => Err(too_much()),
             PipedEnd::OutputHeldOpen => Err(StepFailure::failed(
                 "the command ended, but something it started still holds its output",
             )),
         }
+    }
+
+    async fn ssh(
+        &mut self,
+        step: usize,
+        call: CommandCall,
+        _: Option<Duration>,
+    ) -> Result<CommandDone, StepFailure> {
+        let plan = Arc::clone(&self.plan);
+        let PlannedStep::Ssh(ssh) = &plan.body.at(&self.path).steps[step] else {
+            return Err(StepFailure::Final("the step is not an ssh step".to_owned()));
+        };
+        let filled = (call.args.as_slice(), &call.env);
+        // 시작할 때 사람이 본 것은 적힌 글뿐이다. 운영 서버는 사람이 띄운 흐름에서도 보내는 그대로를 보인다.
+        if call.from_steps && (matches!(self.who, Who::Agent { .. }) || ssh.production()) {
+            let shown = Box::new(ssh.shown(Some(filled)));
+            self.ask(step, Asked::Ssh(shown), None).await?;
+            // 답을 기다리는 사이에 바뀌었을 수 있다.
+            self.unchanged().await.map_err(StepFailure::Changed)?;
+        }
+        let secrets = ssh.secrets(filled);
+        let done = ssh
+            .run(filled, MAX_BYTES, &self.cancel)
+            .await
+            .map_err(|e| StepFailure::Final(reason(e)))?;
+        match done.end {
+            SshEnd::Exited { .. } if done.too_large => Err(too_much()),
+            SshEnd::Exited { code: 0 } => Ok(CommandDone {
+                exit_code: 0,
+                stdout: done.stdout,
+            }),
+            SshEnd::Exited { code } => Err(exited(Some(code), &secrets, &done.stderr_tail)),
+            SshEnd::NotConnected { message } => Err(StepFailure::Failed {
+                message: format!("the server `{}` could not be reached", ssh.host()),
+                exit_code: None,
+                kind: FailureKind::Server(message),
+            }),
+            SshEnd::Stopped {
+                confirmed: false, ..
+            }
+            | SshEnd::Lost => Err(StepFailure::Unknown {
+                message: format!(
+                    "the command may still run on `{}`: Pitwall could not confirm how it ended",
+                    ssh.host()
+                ),
+                reason: StepReason::MayStillRun,
+            }),
+            SshEnd::Stopped { .. } if done.too_large => Err(too_much()),
+            SshEnd::Stopped {
+                timed_out: true, ..
+            } => Err(StepFailure::TimedOut),
+            SshEnd::Stopped { .. } => Err(StepFailure::Stopped),
+        }
+    }
+
+    fn flow(
+        &mut self,
+        step: usize,
+        call: FlowCall,
+    ) -> BoxFuture<'_, Result<Map<String, Value>, StepFailure>> {
+        Box::pin(async move {
+            let plan = Arc::clone(&self.plan);
+            let mut path = self.path.clone();
+            path.push(step);
+            let prefix = joined(&self.prefix, &self.body().flow.steps[step].id);
+            let inner = plan.body.at(&path);
+            // 앞 단계의 값은 여기서야 안다 — 꼴과 식을 다시 본다.
+            let inputs = input_values(&inner.flow.inputs, &call.inputs)
+                .map_err(|why| StepFailure::Final(format!("the flow `{}`: {why}", inner.id)))?;
+            let done = level(&plan.done, &prefix);
+            let mut machine = Self {
+                flows: self.flows.clone(),
+                plan: Arc::clone(&self.plan),
+                who: self.who.clone(),
+                live: Arc::clone(&self.live),
+                output: self.output.clone(),
+                cancel: self.cancel.clone(),
+                path,
+                prefix,
+                collected: Arc::clone(&self.collected),
+                unknown: Arc::clone(&self.unknown),
+            };
+            let given = Given {
+                inputs: &inputs,
+                unseen: &call.unseen,
+                done: &done,
+            };
+            let cancel = self.cancel.clone();
+            match run(&inner.flow, given, &mut machine, &cancel).await {
+                FlowEnd::Done { outputs } => Ok(outputs),
+                FlowEnd::Failed { step, message } => Err(StepFailure::Final(match step {
+                    Some(step) => format!("{step}: {message}"),
+                    None => message,
+                })),
+                FlowEnd::Stopped => Err(StepFailure::Stopped),
+                FlowEnd::Unknown {
+                    step,
+                    message,
+                    reason,
+                } => Err(StepFailure::Unknown {
+                    message: format!("{step}: {message}"),
+                    reason,
+                }),
+            }
+        })
     }
 
     async fn confirm(
@@ -1276,7 +2061,7 @@ impl Machinery for Machine {
         timeout: Option<Duration>,
     ) -> Result<(), StepFailure> {
         let plan = Arc::clone(&self.plan);
-        let message = match &plan.flow.steps[step].kind {
+        let message = match &plan.body.at(&self.path).flow.steps[step].kind {
             StepKind::Confirm(c) => Some(c.message.clone()),
             _ => None,
         };
@@ -1287,29 +2072,70 @@ impl Machinery for Machine {
                 text: listed(&value),
             })
             .collect();
-        self.ask(step, FlowAskKind::Confirm, message, items, None, timeout)
+        self.ask(step, Asked::Confirm(message, items), timeout)
             .await
     }
 
     fn result(&mut self, step: usize, value: &Value) {
+        let id = joined(&self.prefix, &self.body().flow.steps[step].id);
         if let Some(shown) = FlowStepResult::of(value) {
-            let id = self.plan.flow.steps[step].id.clone();
-            lock(&self.live.results).insert(id, shown);
+            lock(&self.live.results).insert(id.clone(), shown);
         }
+        lock(&self.collected).add(id, Some(value.clone()));
     }
 
     fn report(&mut self, report: &StepReport) {
+        let mut report = report.clone();
+        report.id = joined(&self.prefix, &report.id);
+        match report.state {
+            StepState::Skipped => lock(&self.collected).add(report.id.clone(), None),
+            // 가장 안쪽 단계가 먼저 온다.
+            StepState::Unknown => {
+                lock(&self.unknown).get_or_insert_with(|| report.id.clone());
+            }
+            _ => {}
+        }
         {
             let mut status = lock(&self.live.status);
             if let Some(kept) = status.0.steps.iter_mut().find(|s| s.id == report.id) {
-                kept.clone_from(report);
+                report.server.clone_from(&kept.server);
+                kept.clone_from(&report);
             }
         }
-        if let Some(line) = log_line(report) {
+        if let Some(line) = log_line(&report) {
             self.output.write(line.as_bytes());
         }
         self.flows.changed(&self.live);
     }
+}
+
+/// 0 이 아닌 코드나 신호로 끝난 명령.
+fn exited(code: Option<i32>, secrets: &RunSecrets, stderr_tail: &[u8]) -> StepFailure {
+    let ended = match code {
+        Some(code) => format!("the command ended with exit code {code}"),
+        None => "the command was ended by a signal".to_owned(),
+    };
+    // 상한에서 잘렸으면 앞에 값의 뒷부분만 남았을 수 있다.
+    let cut = stderr_tail.len() >= pw_run::piped::STDERR_TAIL;
+    let said = secrets.read.mask_tail(stderr_tail, cut, STDERR_SHOWN);
+    let said = String::from_utf8_lossy(&said);
+    let said = said.trim();
+    StepFailure::Failed {
+        message: if said.is_empty() {
+            ended
+        } else {
+            format!("{ended}\n{said}")
+        },
+        exit_code: code,
+        kind: FailureKind::Exited(said.to_owned()),
+    }
+}
+
+fn too_much() -> StepFailure {
+    StepFailure::failed(format!(
+        "the command wrote more than {} MiB",
+        MAX_BYTES >> 20
+    ))
 }
 
 pub(crate) async fn read(
@@ -1350,8 +2176,10 @@ fn log_line(r: &StepReport) -> Option<String> {
         StepState::Skipped => "skipped",
         StepState::Failed => "failed",
         StepState::Stopped => "stopped",
+        StepState::Unknown => "unknown",
     };
-    let mut line = format!("{}: {word}", one_line(&r.name));
+    let outer = r.id.rsplit_once('/').map(|(outer, _)| format!("{outer}/"));
+    let mut line = format!("{}{}: {word}", outer.unwrap_or_default(), one_line(&r.name));
     let mut add = |text: String| {
         line.push_str(", ");
         line.push_str(&text);
@@ -1364,6 +2192,9 @@ fn log_line(r: &StepReport) -> Option<String> {
     }
     if let Some(code) = r.exit_code {
         add(format!("exit code {code}"));
+    }
+    if let Some(server) = &r.server {
+        add(format!("server {}", one_line(server)));
     }
     if let Some(user) = &r.db_user {
         add(format!("database user {}", one_line(user)));
@@ -1381,6 +2212,19 @@ fn log_line(r: &StepReport) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 답을 받지 못한 커밋은 되었을 수 있다 — 실패로 적지 않는다.
+    #[test]
+    fn a_commit_without_an_answer_is_not_a_failure() {
+        let failure = db_failure(StepError::CommitUnknown("connection reset".to_owned()));
+        assert!(matches!(
+            failure,
+            StepFailure::Unknown {
+                reason: StepReason::CommitUnknown,
+                ..
+            }
+        ));
+    }
 
     #[test]
     fn a_list_is_asked_with_one_line_per_item() {

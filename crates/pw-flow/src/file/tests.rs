@@ -94,7 +94,7 @@ fn a_field_of_another_step_type_is_refused() {
         .contains("no `sql`")
     );
     assert!(why(&one("type = \"confirm\"\nmessage = \"m\"\nstdin = \"x\"")).contains("no `stdin`"));
-    for kind in ["ssh", "flow", "loop", ""] {
+    for kind in ["wait", "loop", ""] {
         assert!(
             why(&one(&format!("type = \"{kind}\""))).contains("it must be"),
             "{kind}"

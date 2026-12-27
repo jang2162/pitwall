@@ -7,7 +7,7 @@ use std::path::Path;
 
 use pw_db_types::SqlDialect;
 use pw_rpc::{RpcError, code};
-use pw_run::config::{RunConfigEdit, RunConfigPlace, RunConfigSet, plan_file, read};
+use pw_run::config::{RunConfig, RunConfigEdit, RunConfigPlace, RunConfigSet, plan_file, read};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -211,10 +211,11 @@ impl Project {
     }
 
     /// 읽고 검사한다. 읽을 수 없는 글이면 막는 문제 하나다.
-    pub fn problems(&self, text: &str) -> (Option<Flow>, Vec<Problem>) {
+    /// `id` 는 이 글이 저장될(또는 저장된) 이름이다. 모르면 자기를 부르는 고리를 다 찾지 못한다.
+    pub fn problems(&self, id: Option<&str>, text: &str) -> (Option<Flow>, Vec<Problem>) {
         match parse(text) {
             Ok(flow) => {
-                let problems = check(&flow, self);
+                let problems = check(id, &flow, self);
                 (Some(flow), problems)
             }
             Err(e) => (
@@ -232,8 +233,8 @@ impl Project {
     }
 
     /// 돌리거나 저장할 수 있는 흐름. 아니면 막는 까닭들.
-    pub fn sound(&self, text: &str) -> Result<Flow, RpcError> {
-        match self.problems(text) {
+    pub fn sound(&self, id: Option<&str>, text: &str) -> Result<Flow, RpcError> {
+        match self.problems(id, text) {
             (Some(flow), problems) if !blocked(&problems) => Ok(flow),
             (_, problems) => {
                 let why: Vec<String> = problems
@@ -264,6 +265,26 @@ impl Known for Project {
     }
 
     fn run_config(&self, id: &str, profile: Option<&str>) -> Result<(), String> {
+        self.usable(id, profile, pw_run::runs::step::usable)
+    }
+
+    fn ssh_config(&self, id: &str, profile: Option<&str>) -> Result<(), String> {
+        self.usable(id, profile, pw_run::runs::ssh_step::usable)
+    }
+
+    fn flow(&self, id: &str) -> Result<Flow, String> {
+        let text = self.store.flow_text(id).map_err(pw_db::flow_step::reason)?;
+        parse(&text).map_err(|e| format!("the flow `{id}` cannot be used: {e}"))
+    }
+}
+
+impl Project {
+    fn usable(
+        &self,
+        id: &str,
+        profile: Option<&str>,
+        kind: fn(&str, &RunConfig) -> Result<(), String>,
+    ) -> Result<(), String> {
         let Some(found) = self.configs.get(id) else {
             return Err(match self.configs.unusable.iter().find(|u| u.id == id) {
                 Some(unusable) => format!(
@@ -273,7 +294,7 @@ impl Known for Project {
                 None => format!("there is no run configuration `{id}`"),
             });
         };
-        pw_run::runs::step::usable(id, &found.config)?;
+        kind(id, &found.config)?;
         match profile {
             Some(p) if !found.config.profiles.contains_key(p) => {
                 Err(format!("the run configuration `{id}` has no profile `{p}`"))

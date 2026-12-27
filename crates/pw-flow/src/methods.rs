@@ -2,7 +2,7 @@
 
 use pw_core::registry::plan::PlanChange;
 use pw_core::registry::run_seen::{SeenBy, SeenPlace};
-use pw_db::gate::db_grant;
+use pw_db::gate::{DbGrant, db_grant};
 use pw_rpc::{ConnectionScope, Router, RpcError, code, rpc_method};
 use pw_run::config::{RunConfigEdit, apply};
 use pw_run::runs::{LaunchedBy, RunInfo};
@@ -13,11 +13,12 @@ use std::collections::BTreeMap;
 
 use crate::check::{Problem, ProblemCode};
 use crate::edit::{self, FlowEdit};
-use crate::file::{Flow, MAX_BYTES, StepKind, parse};
+use crate::file::{Flow, Input, MAX_BYTES, StepKind, parse};
 use crate::host::{
     FlowPlan, FlowStatus, FlowStepResult, FlowWaiting, Flows, Target, Who, blocking, seen_key,
 };
 use crate::query_file::{self, SavedQuery};
+use crate::resume::{FlowKnownValue, FlowResumeProblem};
 use crate::store::{NodePlace, Store, digest, file_code};
 
 /// 자리 파일의 노드 수. 지운 단계의 것이 남을 수 있어 단계의 상한보다 넉넉하다.
@@ -48,6 +49,18 @@ pub struct FlowSummary {
     pub writes: bool,
     /// Has a step that runs a command.
     pub commands: bool,
+    /// Has a step that sends a command to a server.
+    #[serde(default)]
+    pub servers: bool,
+    /// Ids of the flows its steps call.
+    #[serde(default)]
+    pub calls: Vec<String>,
+    /// What a flow that calls it can fill in.
+    #[serde(default)]
+    pub inputs: BTreeMap<String, Input>,
+    /// Names of its `[outputs]`, which the steps after a call can use.
+    #[serde(default)]
+    pub outputs: Vec<String>,
     /// Why it cannot run. A file made by a newer Pitwall says so here and is not rewritten.
     pub problem: Option<String>,
     /// With `problem`: its kind, for a screen in another language. `other`: the file is read but the flow has problems.
@@ -102,6 +115,9 @@ pub struct FlowCheckParams {
     pub project_id: String,
     #[serde(default)]
     pub worktree: Option<String>,
+    /// 저장된(또는 저장할) 이름. 있으면 자기를 부르는 고리도 찾는다.
+    #[serde(default)]
+    pub id: Option<String>,
     pub text: String,
 }
 
@@ -148,6 +164,9 @@ pub struct FlowEditParams {
     pub project_id: String,
     #[serde(default)]
     pub worktree: Option<String>,
+    /// [`FlowCheckParams::id`].
+    #[serde(default)]
+    pub id: Option<String>,
     pub text: String,
     /// 없으면 읽고 검사만 한다.
     #[serde(default)]
@@ -213,14 +232,63 @@ pub struct FlowConfirm {
     pub hash: String,
     pub name: String,
     pub writes: bool,
+    /// It uses a production database.
     pub production: bool,
-    /// Asked every time: the flow writes to a database, or a command has no lasting fingerprint.
+    /// It sends a command to a production server.
+    #[serde(default)]
+    pub production_server: bool,
+    /// Asked every time: the flow writes to a database, sends a command to a production server, goes on from an earlier
+    /// run, or has a command with no lasting fingerprint.
     pub every_time: bool,
     /// Connection names to type: production connections with a destructive statement.
     pub type_names: Vec<String>,
     pub changes: Vec<PlanChange>,
     /// The person has seen exactly this, so it can run without asking.
     pub known: bool,
+}
+
+/// Going on from where a flow stopped: what is kept, what changed, and what the person has to confirm. Nothing runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowResumePlan {
+    pub flow_id: String,
+    /// Why it cannot go on. Then there is no `confirm`.
+    pub problem: Option<FlowResumeProblem>,
+    /// With `cannotRun`: what is wrong with the flow now.
+    pub message: Option<String>,
+    /// With `doneChanged`: the finished steps that are not what they were.
+    pub steps: Vec<String>,
+    /// Steps that do not run again. Their results are used as they are.
+    pub kept: Vec<String>,
+    /// When the earlier run ended (Unix milliseconds): how old the kept results are.
+    #[specta(type = Option<pw_rpc::JsNumber>)]
+    pub ended_at: Option<u64>,
+    /// Remaining steps that changed since then, or are new.
+    pub changed: Vec<String>,
+    /// Remaining steps that are gone.
+    pub removed: Vec<String>,
+    /// The step that may or may not have happened. The person has to say that it did not (`checked`).
+    pub unknown: Option<String>,
+    /// What the kept results put into the remaining steps. Only in the answer of `flow.resumePlan`.
+    #[serde(default)]
+    #[specta(optional)]
+    pub values: Vec<FlowKnownValue>,
+    pub confirm: Option<FlowConfirm>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowResumeParams {
+    pub project_id: String,
+    pub run_id: String,
+    /// 확인 창에서 본 [`FlowConfirm::hash`].
+    pub confirmed: String,
+    /// 사람이 친 연결 이름([`FlowConfirm::type_names`]).
+    #[serde(default)]
+    pub typed: Vec<String>,
+    /// 사람이 [`FlowResumePlan::unknown`] 의 단계가 실행되지 않은 것을 확인했다.
+    #[serde(default)]
+    pub checked: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -329,6 +397,22 @@ rpc_method! {
         roles: [Owner],
     }
 
+    /// What going on from where a flow stopped would keep and run. Only the project's window can.
+    pub FlowResumePlanMethod: "flow.resumePlan" {
+        params: FlowStatusParams,
+        result: FlowResumePlan,
+        tier: Read,
+        roles: [Owner],
+    }
+
+    /// Go on from where a flow stopped, as confirmed. One run goes on once. Only the project's window can.
+    pub FlowResumeMethod: "flow.resume" {
+        params: FlowResumeParams,
+        result: RunInfo,
+        tier: Exec,
+        roles: [Owner],
+    }
+
     pub FlowStatusMethod: "flow.status" {
         params: FlowStatusParams,
         result: FlowStatus,
@@ -357,6 +441,20 @@ fn summary(id: String, flow: Flow, problem: Option<String>) -> FlowSummary {
             .steps
             .iter()
             .any(|s| matches!(s.kind, StepKind::Command(_))),
+        servers: flow
+            .steps
+            .iter()
+            .any(|s| matches!(s.kind, StepKind::Ssh(_))),
+        calls: flow
+            .steps
+            .iter()
+            .filter_map(|s| match &s.kind {
+                StepKind::Flow(call) => Some(call.flow.clone()),
+                _ => None,
+            })
+            .collect(),
+        inputs: flow.inputs,
+        outputs: flow.outputs.into_keys().collect(),
         name: Some(flow.name),
         description: flow.description,
         problem_code: problem.is_some().then_some(ProblemCode::Other),
@@ -374,6 +472,10 @@ fn unread(id: String, why: String, code: ProblemCode, line: Option<u32>) -> Flow
         steps: 0,
         writes: false,
         commands: false,
+        servers: false,
+        calls: Vec::new(),
+        inputs: BTreeMap::new(),
+        outputs: Vec::new(),
         problem: Some(why),
         problem_code: Some(code),
         problem_line: line,
@@ -431,6 +533,10 @@ impl Flows {
                     steps: 0,
                     writes: false,
                     commands: false,
+                    servers: false,
+                    calls: Vec::new(),
+                    inputs: BTreeMap::new(),
+                    outputs: Vec::new(),
                     problem: None,
                     problem_code: None,
                     problem_line: None,
@@ -448,7 +554,10 @@ impl Flows {
             .into_iter()
             .map(|id| match read(&id) {
                 Ok((text, flow)) => {
-                    let problem = project.sound(&text).err().map(pw_db::flow_step::reason);
+                    let problem = project
+                        .sound(Some(&id), &text)
+                        .err()
+                        .map(pw_db::flow_step::reason);
                     summary(id, flow, problem)
                 }
                 Err((why, code, line)) => unread(id, why, code, line),
@@ -487,7 +596,7 @@ impl Flows {
             id: p.id.clone(),
             hash: digest(&text),
             layout: store.layout(&p.id),
-            problems: project.problems(&text).1,
+            problems: project.problems(Some(&p.id), &text).1,
             text,
         })
     }
@@ -501,7 +610,7 @@ impl Flows {
         let (store, project) = self.project(&p.project_id, p.worktree.as_deref())?;
         if let Some(text) = &p.text {
             too_large(text)?;
-            project.sound(text)?;
+            project.sound(Some(&p.id), text)?;
         }
         let edit = store.flow_edit(&p.id, p.text.clone())?;
         self.keep_unknown(&edit)?;
@@ -536,7 +645,7 @@ impl Flows {
                 .parse::<toml::Table>()
                 .ok()
                 .and_then(|table| serde_json::to_value(table).ok()),
-            problems: project.problems(&text).1,
+            problems: project.problems(p.id.as_deref(), &text).1,
             editable: !matches!(parse(&text), Err(e) if e.is_unknown()),
             text,
         })
@@ -578,7 +687,7 @@ impl Flows {
     /// 사람에게 보일 것과, 이미 본 내용인가.
     fn to_confirm(&self, target: &Target, plan: &FlowPlan) -> Result<FlowConfirm, RpcError> {
         let seen = plan.seen();
-        let every_time = plan.writes() || seen.is_none();
+        let every_time = plan.writes() || plan.production_server() || seen.is_none();
         let projects = &self.host()?.projects;
         let known = !every_time
             && seen.as_ref().is_some_and(|hash| {
@@ -589,6 +698,7 @@ impl Flows {
             name: plan.flow().name.clone(),
             writes: plan.writes(),
             production: plan.production(),
+            production_server: plan.production_server(),
             every_time,
             type_names: plan.names_to_type().into_iter().collect(),
             changes: plan.changes(),
@@ -650,6 +760,63 @@ impl Flows {
         }
         self.start(plan, who, LaunchedBy::Window { window })
     }
+
+    async fn resume_for_window(
+        &self,
+        window: &DbGrant,
+        run_id: &str,
+    ) -> Result<(FlowResumePlan, Option<FlowPlan>), RpcError> {
+        let r = self.plan_resume(window, run_id).await?;
+        let confirm = r
+            .plan
+            .as_ref()
+            .map(|plan| self.to_confirm(&r.target, plan))
+            .transpose()?;
+        let shown = FlowResumePlan {
+            flow_id: r.flow_id,
+            problem: r.problem,
+            message: r.message,
+            steps: r.compared.done_changed,
+            kept: r.kept.iter().flat_map(|k| k.done.keys().cloned()).collect(),
+            ended_at: r.kept.as_ref().map(|k| k.ended_at),
+            changed: r.compared.changed,
+            removed: r.compared.removed,
+            unknown: r.kept.and_then(|k| k.unknown),
+            values: Vec::new(),
+            confirm,
+        };
+        Ok((shown, r.plan))
+    }
+
+    async fn resume_from_window(
+        &self,
+        scope: &ConnectionScope,
+        window: Option<String>,
+        p: FlowResumeParams,
+    ) -> Result<RunInfo, RpcError> {
+        let grant = db_grant(scope, &p.project_id)?;
+        let (shown, plan) = self.resume_for_window(&grant, &p.run_id).await?;
+        let (Some(plan), Some(confirm)) = (plan, &shown.confirm) else {
+            return Err(RpcError::new(
+                code::CONFLICT,
+                "the flow cannot go on from where it stopped",
+            )
+            .with_data(serde_json::to_value(&shown).unwrap_or_default()));
+        };
+        if shown.unknown.is_some() && !p.checked {
+            return Err(RpcError::invalid_params(
+                "the last step may have happened; the person has to check that it did not",
+            ));
+        }
+        if p.confirmed != confirm.hash || !confirm.type_names.iter().all(|n| p.typed.contains(n)) {
+            return Err(RpcError::new(
+                CONFIRM_REQUIRED,
+                "what would run changed; show it and confirm it again",
+            )
+            .with_data(serde_json::to_value(&shown).unwrap_or_default()));
+        }
+        self.resume(plan, &grant, &p.run_id, LaunchedBy::Window { window })
+    }
 }
 
 pub fn register(router: &mut Router, flows: &Flows) {
@@ -671,7 +838,7 @@ pub fn register(router: &mut Router, flows: &Flows) {
                 too_large(&p.text)?;
                 let (_, project) = f.project(&p.project_id, p.worktree.as_deref())?;
                 Ok(FlowChecked {
-                    problems: project.problems(&p.text).1,
+                    problems: project.problems(p.id.as_deref(), &p.text).1,
                 })
             })
             .await
@@ -702,6 +869,22 @@ pub fn register(router: &mut Router, flows: &Flows) {
         let (f, scope) = (f.clone(), ctx.scope().clone());
         let window = ctx.window().map(str::to_owned);
         async move { f.run_from_window(&scope, window, p).await }
+    });
+    let f = flows.clone();
+    router.unary(FlowResumePlanMethod, move |ctx, p: FlowStatusParams| {
+        let (f, scope) = (f.clone(), ctx.scope().clone());
+        async move {
+            let grant = db_grant(&scope, &p.project_id)?;
+            let (mut shown, plan) = f.resume_for_window(&grant, &p.run_id).await?;
+            shown.values = plan.map(|p| p.known()).unwrap_or_default();
+            Ok(shown)
+        }
+    });
+    let f = flows.clone();
+    router.unary(FlowResumeMethod, move |ctx, p: FlowResumeParams| {
+        let (f, scope) = (f.clone(), ctx.scope().clone());
+        let window = ctx.window().map(str::to_owned);
+        async move { f.resume_from_window(&scope, window, p).await }
     });
     let f = flows.clone();
     router.unary(FlowEditMethod, move |_, p: FlowEditParams| {

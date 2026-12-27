@@ -47,6 +47,7 @@ pub mod ports;
 mod process;
 pub mod ready;
 pub mod ssh;
+pub mod ssh_step;
 mod ssh_tool;
 pub mod step;
 pub mod tool;
@@ -627,6 +628,8 @@ pub struct Runs {
     inner: Arc<Inner>,
 }
 
+type ProjectClosed = Box<dyn Fn(&str) + Send + Sync>;
+
 struct Inner {
     runtime: Arc<Runtime>,
     launcher: Arc<dyn ProcessLauncher>,
@@ -635,6 +638,8 @@ struct Inner {
     sql_tool: OnceLock<Arc<dyn exec_tool::SqlRunTool>>,
     /// 창의 사슬의 `sql` 단계(M6-21 — pw-db 가 붙인다). 없으면 창이 `sql` 단계가 든 사슬을 거절한다.
     sql_window: OnceLock<Arc<dyn chain::SqlWindowChain>>,
+    /// [`Runs::on_project_closed`].
+    closed: OnceLock<ProjectClosed>,
     /// [`Runs::attach_ssh`].
     ssh: OnceLock<Arc<dyn ssh::SshCommands>>,
     history: OnceLock<History>,
@@ -675,6 +680,7 @@ impl Runs {
                 host: OnceLock::new(),
                 sql_tool: OnceLock::new(),
                 sql_window: OnceLock::new(),
+                closed: OnceLock::new(),
                 ssh: OnceLock::new(),
                 history: OnceLock::new(),
                 limits,
@@ -696,6 +702,11 @@ impl Runs {
     /// 두 번째부터는 무시한다.
     pub fn attach(&self, parts: HostParts) {
         let _ = self.inner.host.set(parts);
+    }
+
+    /// 프로젝트 창이 닫힐 때([`project_closed`]) 그 프로젝트의 것을 버리게 한다. 두 번째부터는 무시한다.
+    pub fn on_project_closed(&self, closed: impl Fn(&str) + Send + Sync + 'static) {
+        let _ = self.inner.closed.set(Box::new(closed));
     }
 
     /// `sql` 구성을 에이전트의 `run_start` · `run_restart` 로 돌리는 것(M6-14 — pw-run 은 pw-db 에 의존하지 않으므로 pw-db 가 붙인다).
@@ -1582,6 +1593,10 @@ static MANAGERS: Mutex<Vec<Weak<Inner>>> = Mutex::new(Vec::new());
 pub fn project_closed(project_id: &str) {
     let managers: Vec<Arc<Inner>> = lock(&MANAGERS).iter().filter_map(Weak::upgrade).collect();
     for inner in managers {
+        // 실행을 멈추기 전에 알린다 — 멈춘 실행이 남기는 것까지 버릴 수 있게.
+        if let Some(closed) = inner.closed.get() {
+            closed(project_id);
+        }
         Runs { inner }.stop_project(project_id);
     }
 }

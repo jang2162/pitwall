@@ -53,11 +53,15 @@ function useEnded(hub: FlowHub | undefined) {
       for (const r of runs as readonly FlowRun[]) {
         if (isLive(r.status)) live.add(r.runId);
         else if (live.delete(r.runId) && r.status.state !== "stopped") {
-          const failed = r.status.state === "failed";
-          notify({
-            level: failed ? "error" : "info",
-            title: failed ? F.run.failed(r.name) : F.run.ended(r.name),
-          });
+          const { state } = r.status;
+          // 되었는지 모르는 끝을 「끝났습니다」 로 알리지 않는다.
+          notify(
+            state === "unknown"
+              ? { level: "warning", title: F.run.unknown(r.name) }
+              : state === "failed"
+                ? { level: "error", title: F.run.failed(r.name) }
+                : { level: "info", title: F.run.ended(r.name) },
+          );
         }
       }
     });

@@ -15,7 +15,8 @@ export type ShownState =
   | "skipped"
   | "failed"
   | "stopped"
-  | "asking";
+  | "asking"
+  | "unknown";
 
 /** 번역한 문제의 갈래. 뒤 판의 Host 가 준 모르는 갈래는 그 글을 그대로 보인다. */
 const PROBLEMS: Record<Exclude<ProblemCode, "other">, true> = {
@@ -31,6 +32,13 @@ const PROBLEMS: Record<Exclude<ProblemCode, "other">, true> = {
   noProgram: true,
   circle: true,
   secretName: true,
+  valueInScript: true,
+  noFlow: true,
+  flowProblem: true,
+  flowCircle: true,
+  flowTooDeep: true,
+  flowTooLarge: true,
+  missingInput: true,
   adviseConfirm: true,
   adviseOneWrite: true,
   adviseWriteLast: true,
@@ -48,6 +56,9 @@ const REASONS: Record<StepReason, true> = {
   changed: true,
   exited: true,
   connection: true,
+  server: true,
+  mayStillRun: true,
+  commitUnknown: true,
   rowsDiffer: true,
 };
 
@@ -291,6 +302,7 @@ export function flowStrings(t: Translate) {
       cut: t("flow-result-cut"),
       gone: t("flow-run-gone"),
       ended: (name: string) => t("flow-ended", { name }),
+      unknown: (name: string) => t("flow-unknown", { name }),
       failed: (name: string) => t("flow-failed", { name }),
     },
     ask: {

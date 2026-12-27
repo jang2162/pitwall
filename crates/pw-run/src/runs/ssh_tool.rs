@@ -135,7 +135,7 @@ pub(super) fn plan(what: &SshPlan<'_>, input: &impl Serialize) -> Result<ToolPla
         // 「세션 동안」 은 그 방식을 고른 서버에서만 — 그 연결의, 그 주소의 허용이다.
         remember: if rule == SshAgentRule::Session && !what.human {
             Remember::Server {
-                key: format!("{}@{}", to.name(), digest(to.fingerprint())),
+                key: what.launch.session_key(),
             }
         } else {
             Remember::Never
@@ -175,6 +175,14 @@ pub(super) fn plan(what: &SshPlan<'_>, input: &impl Serialize) -> Result<ToolPla
         builder = builder.target("restartOf", &run);
     }
     Ok(builder.build())
+}
+
+impl SshLaunch {
+    /// 「세션 동안」 이 기억하는 열쇠: 이름과 푼 주소. 서버에 명령을 보내는 툴들이 함께 쓴다.
+    pub(super) fn session_key(&self) -> String {
+        let to = &self.destination;
+        format!("{}@{}", to.name(), digest(to.fingerprint()))
+    }
 }
 
 fn digest(text: &str) -> String {

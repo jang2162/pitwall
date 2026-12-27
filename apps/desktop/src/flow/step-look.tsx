@@ -30,6 +30,7 @@ const STATE_ICON = {
   failed: CircleX,
   stopped: Square,
   asking: Hand,
+  unknown: CircleHelp,
 } as const;
 const STATE_TONE: Record<ShownState, string> = {
   waiting: "text-ui-muted-foreground",
@@ -39,6 +40,7 @@ const STATE_TONE: Record<ShownState, string> = {
   failed: "text-ui-danger",
   stopped: "text-ui-muted-foreground",
   asking: "text-ui-warning",
+  unknown: "text-ui-warning",
 };
 
 export function StateText({ state, note }: { state: ShownState; note?: string }) {

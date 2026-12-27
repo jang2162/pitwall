@@ -50,6 +50,9 @@ tokio-util = { workspace = true, optional = true }
 zeroize = "1.9.1"
 
 [dev-dependencies]
+# 흐름의 SSH 단계를 진짜 sshd 로 돌린다(tests/live_flow_ssh.rs). 진짜 서버를 아는 것이 이 크레이트라 여기다.
+pw-flow = { path = "../pw-flow" }
+pw-runtime = { path = "../pw-runtime" }
 pw-link = { path = "../pw-link", features = ["test-support"] }
 # 시험의 개발 빌드 매니페스트(`pw_release::relay::assemble`) — pw-link 의 설치 시험과 같은 꼴.
 pw-release = { path = "../pw-release" }

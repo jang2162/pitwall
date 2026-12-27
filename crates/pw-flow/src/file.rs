@@ -16,7 +16,7 @@ pub const SCHEMA: i64 = 1;
 pub const MAX_BYTES: usize = 256 * 1024;
 pub const MAX_STEPS: usize = 100;
 pub const MAX_RETRY: u32 = 5;
-const KINDS: [&str; 3] = ["query", "command", "confirm"];
+const KINDS: [&str; 5] = ["query", "command", "confirm", "ssh", "flow"];
 const TIMEOUT_MAX: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// 쓸 수 없는 파일의 까닭.
@@ -149,6 +149,44 @@ impl Step {
     pub fn title(&self) -> &str {
         self.name.as_deref().unwrap_or(&self.id)
     }
+
+    /// 값의 자리가 들 수 있는 칸 전부. 환경 변수면 그 이름도 준다.
+    pub fn templates(&self) -> Vec<(Option<&str>, &Template)> {
+        fn params(from: &BTreeMap<String, Param>) -> impl Iterator<Item = &Template> {
+            from.values().filter_map(|p| match p {
+                Param::Template(t) => Some(t),
+                Param::Literal(_) => None,
+            })
+        }
+        type Env = BTreeMap<String, Template>;
+        fn call<'a>(
+            args: &'a [Template],
+            env: &'a Env,
+        ) -> impl Iterator<Item = (Option<&'a str>, &'a Template)> {
+            let env = env.iter().map(|(name, t)| (Some(name.as_str()), t));
+            args.iter().map(|t| (None, t)).chain(env)
+        }
+        let mut out: Vec<_> = self.when.iter().map(|w| (None, &w.value)).collect();
+        match &self.kind {
+            StepKind::Query(q) => {
+                out.extend(q.batch.iter().chain(params(&q.params)).map(|t| (None, t)));
+            }
+            StepKind::Command(c) => {
+                if let CommandSource::Program { args, env, .. } = &c.what {
+                    out.extend(call(args, env));
+                }
+                out.extend(c.stdin.iter().map(|t| (None, t)));
+            }
+            StepKind::Confirm(c) => out.extend(c.show.iter().map(|t| (None, t))),
+            StepKind::Ssh(s) => {
+                if let SshSource::Script { args, env, .. } = &s.what {
+                    out.extend(call(args, env));
+                }
+            }
+            StepKind::Flow(f) => out.extend(params(&f.inputs).map(|t| (None, t))),
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -156,6 +194,8 @@ pub enum StepKind {
     Query(QueryStep),
     Command(CommandStep),
     Confirm(ConfirmStep),
+    Ssh(SshStep),
+    Flow(FlowStep),
 }
 
 impl StepKind {
@@ -164,6 +204,8 @@ impl StepKind {
             Self::Query(_) => "query",
             Self::Command(_) => "command",
             Self::Confirm(_) => "confirm",
+            Self::Ssh(_) => "ssh",
+            Self::Flow(_) => "flow",
         }
     }
 }
@@ -229,6 +271,38 @@ pub enum Output {
 pub struct ConfirmStep {
     pub message: String,
     pub show: Vec<Template>,
+}
+
+/// 저장한 서버에 보내는 명령. 표준 입력은 없다 — 원격의 명령은 빈 입력을 받는다.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SshStep {
+    pub what: SshSource,
+    pub output: Output,
+    pub allow_leading_dash: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum SshSource {
+    Script {
+        /// 서버 목록의 이름.
+        host: String,
+        script: String,
+        /// 스크립트의 `$1` · `$2` ….
+        args: Vec<Template>,
+        env: BTreeMap<String, Template>,
+    },
+    /// 저장한 `ssh` 실행 구성.
+    Saved {
+        config: String,
+        profile: Option<String>,
+    },
+}
+
+/// 다른 흐름을 부른다.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowStep {
+    pub flow: String,
+    pub inputs: BTreeMap<String, Param>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -372,38 +446,52 @@ struct RawStep {
     // confirm
     message: Option<String>,
     show: Option<Vec<String>>,
+    // ssh
+    host: Option<String>,
+    script: Option<String>,
+    // flow
+    flow: Option<String>,
+    inputs: Option<BTreeMap<String, Value>>,
 }
 
 impl RawStep {
     /// 이 종류의 것이 아닌데 적힌 칸.
     fn misplaced(&self, kind: &str) -> Option<&'static str> {
+        const QUERY: &[&str] = &["query"];
+        const COMMAND: &[&str] = &["command"];
+        const BOTH: &[&str] = &["command", "ssh"];
+        const CONFIRM: &[&str] = &["confirm"];
         let fields = [
-            ("query", "connection", self.connection.is_some()),
-            ("query", "sql", self.sql.is_some()),
-            ("query", "query", self.query.is_some()),
-            ("query", "access", self.access.is_some()),
-            ("query", "params", self.params.is_some()),
-            ("query", "batch", self.batch.is_some()),
-            ("query", "expect_rows", self.expect_rows.is_some()),
-            ("command", "program", self.program.is_some()),
-            ("command", "args", self.args.is_some()),
-            ("command", "env", self.env.is_some()),
-            ("command", "cwd", self.cwd.is_some()),
-            ("command", "run", self.run.is_some()),
-            ("command", "profile", self.profile.is_some()),
-            ("command", "stdin", self.stdin.is_some()),
-            ("command", "output", self.output.is_some()),
+            (QUERY, "connection", self.connection.is_some()),
+            (QUERY, "sql", self.sql.is_some()),
+            (QUERY, "query", self.query.is_some()),
+            (QUERY, "access", self.access.is_some()),
+            (QUERY, "params", self.params.is_some()),
+            (QUERY, "batch", self.batch.is_some()),
+            (QUERY, "expect_rows", self.expect_rows.is_some()),
+            (COMMAND, "program", self.program.is_some()),
+            (BOTH, "args", self.args.is_some()),
+            (BOTH, "env", self.env.is_some()),
+            (COMMAND, "cwd", self.cwd.is_some()),
+            (BOTH, "run", self.run.is_some()),
+            (BOTH, "profile", self.profile.is_some()),
+            (COMMAND, "stdin", self.stdin.is_some()),
+            (BOTH, "output", self.output.is_some()),
             (
-                "command",
+                BOTH,
                 "allow_leading_dash",
                 self.allow_leading_dash.is_some(),
             ),
-            ("confirm", "message", self.message.is_some()),
-            ("confirm", "show", self.show.is_some()),
+            (CONFIRM, "message", self.message.is_some()),
+            (CONFIRM, "show", self.show.is_some()),
+            (&["ssh"], "host", self.host.is_some()),
+            (&["ssh"], "script", self.script.is_some()),
+            (&["flow"], "flow", self.flow.is_some()),
+            (&["flow"], "inputs", self.inputs.is_some()),
         ];
         fields
             .into_iter()
-            .find(|(owner, _, set)| *set && *owner != kind)
+            .find(|(owners, _, set)| *set && !owners.contains(&kind))
             .map(|(_, field, _)| field)
     }
 }
@@ -533,7 +621,7 @@ fn step(mut raw: RawStep) -> Result<Step, String> {
     let kind = raw.kind.clone();
     if !KINDS.contains(&kind.as_str()) {
         return Err(at(format!(
-            "`type` is `{kind}`; it must be `query`, `command` or `confirm`"
+            "`type` is `{kind}`; it must be `query`, `command`, `confirm`, `ssh` or `flow`"
         )));
     }
     if let Some(name) = raw.misplaced(&kind) {
@@ -565,6 +653,38 @@ fn step(mut raw: RawStep) -> Result<Step, String> {
     if retry > MAX_RETRY {
         return Err(at(format!("`retry` is at most {MAX_RETRY}")));
     }
+    let values = |what: &str, given: Option<BTreeMap<String, Value>>| {
+        given
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, value)| {
+                let param = match value {
+                    Value::String(text) => {
+                        Param::Template(field(&format!("{what}.{name}"), &text)?)
+                    }
+                    Value::Array(_) | Value::Object(_) => {
+                        return Err(at(format!("`{what}.{name}` must be a single value")));
+                    }
+                    literal => Param::Literal(literal),
+                };
+                Ok((name, param))
+            })
+            .collect::<Result<BTreeMap<_, _>, String>>()
+    };
+    let texts = |given: Option<Vec<String>>| {
+        given
+            .unwrap_or_default()
+            .iter()
+            .map(|a| field("args", a))
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let variables = |given: Option<BTreeMap<String, String>>| {
+        given
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(k, v)| Ok::<_, String>((k.clone(), field(&format!("env.{k}"), &v)?)))
+            .collect::<Result<BTreeMap<_, _>, _>>()
+    };
     let step_kind = match kind.as_str() {
         "query" => {
             let sql = match (raw.sql.take(), raw.query.take()) {
@@ -585,19 +705,7 @@ fn step(mut raw: RawStep) -> Result<Step, String> {
                     )));
                 }
             };
-            let mut params = BTreeMap::new();
-            for (name, value) in raw.params.take().unwrap_or_default() {
-                let param = match value {
-                    Value::String(text) => {
-                        Param::Template(field(&format!("params.{name}"), &text)?)
-                    }
-                    Value::Array(_) | Value::Object(_) => {
-                        return Err(at(format!("`params.{name}` must be a single value")));
-                    }
-                    literal => Param::Literal(literal),
-                };
-                params.insert(name, param);
-            }
+            let params = values("params", raw.params.take())?;
             StepKind::Query(QueryStep {
                 connection: raw
                     .connection
@@ -622,22 +730,8 @@ fn step(mut raw: RawStep) -> Result<Step, String> {
                     }
                     CommandSource::Program {
                         program,
-                        args: raw
-                            .args
-                            .take()
-                            .unwrap_or_default()
-                            .iter()
-                            .map(|a| field("args", a))
-                            .collect::<Result<_, _>>()?,
-                        env: raw
-                            .env
-                            .take()
-                            .unwrap_or_default()
-                            .into_iter()
-                            .map(|(k, v)| {
-                                Ok::<_, String>((k.clone(), field(&format!("env.{k}"), &v)?))
-                            })
-                            .collect::<Result<_, _>>()?,
+                        args: texts(raw.args.take())?,
+                        env: variables(raw.env.take())?,
                         cwd: raw.cwd.take(),
                     }
                 }
@@ -670,6 +764,51 @@ fn step(mut raw: RawStep) -> Result<Step, String> {
                 allow_leading_dash: raw.allow_leading_dash.unwrap_or(false),
             })
         }
+        "ssh" => {
+            let what = match (raw.host.take(), raw.script.take(), raw.run.take()) {
+                (Some(host), Some(script), None) => {
+                    if raw.profile.is_some() {
+                        return Err(at("`profile` goes with `run`".to_owned()));
+                    }
+                    SshSource::Script {
+                        host,
+                        script,
+                        args: texts(raw.args.take())?,
+                        env: variables(raw.env.take())?,
+                    }
+                }
+                (None, None, Some(config)) => {
+                    if raw.args.is_some() || raw.env.is_some() {
+                        return Err(at(
+                            "a step that uses `run` takes its arguments and environment from that configuration"
+                                .to_owned(),
+                        ));
+                    }
+                    SshSource::Saved {
+                        config,
+                        profile: raw.profile.take(),
+                    }
+                }
+                _ => {
+                    return Err(at(
+                        "write either `host` and `script`, or `run` (an `ssh` run configuration)"
+                            .to_owned(),
+                    ));
+                }
+            };
+            StepKind::Ssh(SshStep {
+                what,
+                output: raw.output.unwrap_or_default(),
+                allow_leading_dash: raw.allow_leading_dash.unwrap_or(false),
+            })
+        }
+        "flow" => StepKind::Flow(FlowStep {
+            flow: raw
+                .flow
+                .take()
+                .ok_or_else(|| at("`flow` (the id of a flow) is missing".to_owned()))?,
+            inputs: values("inputs", raw.inputs.take())?,
+        }),
         _ => StepKind::Confirm(ConfirmStep {
             message: raw
                 .message

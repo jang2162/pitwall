@@ -198,6 +198,13 @@ flow-problem-valueInSql = SQL에는 {"${"}…{"}"}를 쓸 수 없습니다. :이
 flow-problem-noProgram = 실행할 프로그램을 입력하세요.
 flow-problem-circle = 단계가 서로를 기다립니다. 선 하나를 끊으세요.
 flow-problem-secretName = 비밀 값의 이름으로 보입니다: ‘{ $names }’. 비밀 값은 흐름에 적지 마세요.
+flow-problem-valueInScript = 스크립트에는 {"${"}…{"}"}를 쓸 수 없습니다. 값은 인수로 넘겨 "$1"로 읽고, 셸 변수는 $이름으로 적으세요.
+flow-problem-noFlow = ‘{ $names }’ 흐름을 찾을 수 없습니다.
+flow-problem-flowProblem = ‘{ $names }’ 흐름에 고칠 문제가 있습니다. 그 흐름을 열어 고치세요.
+flow-problem-flowCircle = ‘{ $names }’ 흐름을 부르면 자기 자신을 다시 부르게 됩니다. 다른 흐름을 고르세요.
+flow-problem-flowTooDeep = 흐름은 { $names }겹까지만 부를 수 있습니다.
+flow-problem-flowTooLarge = 부르는 흐름까지 합쳐 단계는 { $names }개까지입니다.
+flow-problem-missingInput = 부르는 흐름의 입력값 ‘{ $names }’의 값을 고르세요.
 flow-problem-adviseConfirm = 앞 단계의 결과로 바로 DB를 바꿉니다. 사이에 확인 단계를 넣는 것이 좋습니다.
 flow-problem-adviseOneWrite = DB를 바꾸는 단계가 여럿입니다. 중간에 실패하면 앞 단계의 변경은 남습니다.
 flow-problem-adviseWriteLast = DB를 바꾸는 단계 뒤에 다른 단계가 있습니다. 뒤에서 실패해도 바뀐 내용은 남습니다.
@@ -253,7 +260,7 @@ flow-plan-values = 입력값
 
 ## 실행 보기
 
-# $state: waiting, running, done, skipped, failed, stopped, asking
+# $state: waiting, running, done, skipped, failed, stopped, asking, unknown
 flow-state =
     { $state ->
         [running] 실행 중
@@ -262,6 +269,7 @@ flow-state =
         [failed] 실패
         [stopped] 중지됨
         [asking] 확인 대기
+        [unknown] 결과를 알 수 없음
        *[waiting] 대기
     }
 flow-result = 결과
@@ -284,6 +292,9 @@ flow-reason-exited =
        *[other] 명령이 실패했습니다(종료 코드 { $code }).
     }
 flow-reason-connection = DB에 연결하지 못했습니다. 연결 설정을 확인하세요.
+flow-reason-server = 원격 호스트에 연결하지 못했습니다. 명령은 실행되지 않았습니다.
+flow-reason-mayStillRun = 실행하는 동안 연결이 끊겼습니다. 명령이 원격 호스트에서 아직 실행 중일 수 있습니다. 다시 실행하기 전에 원격 호스트에서 확인하세요.
+flow-reason-commitUnknown = 변경을 저장하는 동안 연결이 끊겼습니다. 저장되었을 수 있습니다. 다시 실행하기 전에 DB에서 확인하세요.
 flow-reason-rowsDiffer =
     { $got ->
         [none] 바뀐 행 수를 확인할 수 없어 이 단계의 변경을 모두 되돌렸습니다. { $expected }행이 바뀌어야 합니다.
@@ -295,6 +306,7 @@ flow-no-result = 표시할 결과가 없습니다
 flow-result-cut = 앞부분만 표시합니다.
 flow-run-gone = 이 실행의 내용은 더 볼 수 없습니다
 flow-ended = ‘{ $name }’ 실행이 끝났습니다
+flow-unknown = ‘{ $name }’ 실행의 결과를 알 수 없습니다
 flow-failed = ‘{ $name }’ 실행에 실패했습니다
 
 ## 확인 단계와 명령에 넘길 값

@@ -51,7 +51,7 @@ pub struct StepIdentity {
 pub fn usable(id: &str, config: &RunConfig) -> Result<(), String> {
     let why = match &config.kind {
         RunKindConfig::Sql { .. } => "is an SQL configuration; use a `query` step",
-        RunKindConfig::Ssh { .. } => "sends a command to a server, which a flow cannot do yet",
+        RunKindConfig::Ssh { .. } => "sends a command to a server; use an `ssh` step",
         RunKindConfig::Compound { .. } => "runs several configurations; use one step for each",
         _ if !config.before.is_empty() => "runs other configurations first; use one step for each",
         _ if config.ready.is_some() => "is a server, which does not end",

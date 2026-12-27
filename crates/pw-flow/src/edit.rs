@@ -124,7 +124,7 @@ fn one(doc: &mut DocumentMut, edit: &FlowEdit) -> Result<(), String> {
 }
 
 /// 새 표의 칸 차례(문서의 예와 같다). 여기 없는 것은 뒤에 온다.
-const ORDER: [&str; 30] = [
+const ORDER: [&str; 34] = [
     "id",
     "type",
     "name",
@@ -138,8 +138,12 @@ const ORDER: [&str; 30] = [
     "batch",
     "params",
     "expect_rows",
+    "flow",
+    "inputs",
     "run",
     "profile",
+    "host",
+    "script",
     "program",
     "args",
     "env",

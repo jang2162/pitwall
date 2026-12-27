@@ -205,7 +205,7 @@ const REQUEST_STATE: &str = "CASE WHEN reason = 'plan_changed' THEN 'changed'
 /// 서버에 보낸 명령의 행 — 묻지 않고 돈 것도 이력에서 숨기지 않는다. 저장한 `ssh` 구성은 툴 이름으로 알 수 없어 감사 상세의 머리로 본다
 /// (`pw_run::runs::ssh_tool` 의 `audit_of`).
 const IS_SSH: &str = "(tool = 'ssh_run'
-      OR (tool IN ('run_start', 'run_restart') AND detail LIKE '%ssh host=%'))";
+      OR (tool IN ('run_start', 'run_restart', 'flow_run') AND detail LIKE '%ssh host=%'))";
 
 /// 지금 판(`PRAGMA user_version`).
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -2479,6 +2479,11 @@ mod tests {
             ("run_restart", Some("failed (ssh host=\"box\" config=disk)")),
             ("run_start", Some("config=dev runId=r2")),
             ("db_query", Some("ssh host=")),
+            (
+                "flow_run",
+                Some("flow=a content=sha256:0 ssh host=\"box\" runId=r3"),
+            ),
+            ("flow_run", Some("flow=b content=sha256:0 runId=r4")),
         ] {
             log.record(&Entry {
                 approval: Some(AuditApproval::Policy),
@@ -2496,8 +2501,11 @@ mod tests {
             let (rows, _) = log.requests(&query).unwrap();
             rows.into_iter().map(|r| r.tool).collect()
         };
-        assert_eq!(list(false), ["run_restart", "run_start", "ssh_run"]);
-        assert_eq!(list(true).len(), 5);
+        assert_eq!(
+            list(false),
+            ["flow_run", "run_restart", "run_start", "ssh_run"]
+        );
+        assert_eq!(list(true).len(), 7);
     }
 
     /// 이력 조회가 조회 호출이 대부분인 표를 훑지 않는다.

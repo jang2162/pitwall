@@ -180,7 +180,7 @@ pub struct FlowStepChange {
     /// 값의 자리(`${steps.<id>.…}`)가 가리키는 이름.
     pub id: String,
     pub name: String,
-    /// `query` · `command` · `confirm`.
+    /// `query` · `command` · `confirm` · `ssh` · `flow`.
     pub step_kind: String,
     /// DB 를 바꾸는 쿼리.
     pub writes: bool,
@@ -190,11 +190,20 @@ pub struct FlowStepChange {
     pub retry: u32,
     /// 이 목록의 항목마다 한 번씩 돈다.
     pub batch: Option<String>,
-    /// SQL 의 `:이름` 에 들어가는 것.
+    /// SQL 의 `:이름` 이나 부르는 흐름의 입력에 들어가는 것.
     pub params: Vec<FlowValue>,
     /// 항목마다(목록이 없으면 한 번에) 바뀌어야 하는 행 수. 쓰기인데 없으면 몇 행이 바뀌어도 커밋한다.
     pub expect_rows: Option<u32>,
     pub command: Option<FlowCommandChange>,
+    /// 서버에 보내는 명령.
+    #[serde(default)]
+    pub ssh: Option<FlowSshChange>,
+    /// 부르는 흐름의 id. 그 흐름의 단계들이 바로 뒤에 온다.
+    #[serde(default)]
+    pub flow: Option<String>,
+    /// 이 단계가 든 바깥 단계들의 id, 바깥부터. 맨 바깥 흐름의 단계면 비었다.
+    #[serde(default)]
+    pub inside: Vec<String>,
     /// `confirm` 단계가 묻는 말과 보이는 값.
     pub message: Option<String>,
     pub show: Vec<String>,
@@ -220,6 +229,27 @@ pub struct FlowCommandChange {
     pub stdin: Option<String>,
     /// 돌기 전에 패키지를 받을 수 있다.
     pub may_download: bool,
+    /// 비밀처럼 보이는 값이 적힌 그대로 있다.
+    pub secret_looking: bool,
+}
+
+/// 흐름의 SSH 단계가 보내는 것.
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct FlowSshChange {
+    /// 서버 목록의 이름.
+    pub host: String,
+    /// 실제로 붙는 주소(`사용자@호스트:포트`, 거쳐 가는 서버).
+    pub address: String,
+    pub production: bool,
+    pub timeout_secs: u32,
+    pub script: String,
+    /// 한 칸이 인자 하나다.
+    pub args: Vec<String>,
+    /// 비밀 이름의 값은 가렸다.
+    pub env: Vec<FlowValue>,
     /// 비밀처럼 보이는 값이 적힌 그대로 있다.
     pub secret_looking: bool,
 }

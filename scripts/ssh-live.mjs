@@ -17,7 +17,7 @@ import { stripVTControlCharacters } from "node:util";
 import { IMAGE } from "./db-ssh.mjs";
 
 /** 돌아야 하는 시험 수. 내리면 리뷰에서 거절한다. */
-export const FLOOR = 8;
+export const FLOOR = 10;
 const SHELLS = ["ash", "dash", "bash", "zsh", "fish"];
 
 /** nextest 의 요약 줄에서 돈 시험 수. CI 는 `CARGO_TERM_COLOR=always` 라 수와 글 사이에 색 코드가 낀다. */

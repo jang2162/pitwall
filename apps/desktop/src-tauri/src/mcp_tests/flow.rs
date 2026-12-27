@@ -15,6 +15,9 @@ use super::run_exec::{
 };
 use super::{ToolHost, ToolSession, text};
 
+#[cfg(unix)]
+pub(super) mod wide;
+
 const ON: &str = "[mcp.groups]\nflow = true\n";
 const LITE: &str = "schema = 1\nname = \"lite\"\ndriver = \"sqlite\"\npath = \"app.db\"\n";
 /// 앞 단계의 값에 넣는 것. 셸이나 SQL 이 읽으면 표가 난다.
@@ -102,7 +105,8 @@ impl Env {
     }
 
     async fn ended(&self, run: &str) -> Value {
-        self.until(run, &["done", "failed", "stopped"]).await
+        self.until(run, &["done", "failed", "stopped", "unknown"])
+            .await
     }
 
     async fn answer(&self, run: &str, ask: &Value, allow: bool) -> Result<Value, Value> {
@@ -589,21 +593,21 @@ async fn a_changed_or_newer_file_is_not_rewritten() {
 async fn flows_and_records_of_a_later_version_are_kept_and_do_not_run() {
     const LATER: [(&str, &str); 6] = [
         (
-            "ssh",
-            "[[steps]]\nid = \"up\"\ntype = \"ssh\"\nhost = \"staging\"\nscript = \"uptime\"\nargs = [\"a\"]\n",
+            "wait",
+            "[[steps]]\nid = \"up\"\ntype = \"wait\"\nhost = \"staging\"\nscript = \"uptime\"\nargs = [\"a\"]\n",
         ),
         // 칸은 모두 아는 것이고 종류만 모른다.
         (
             "kind",
-            "[[steps]]\nid = \"up\"\ntype = \"ssh\"\nargs = [\"a\"]\n",
+            "[[steps]]\nid = \"up\"\ntype = \"wait\"\nargs = [\"a\"]\n",
         ),
         (
             "inner",
-            "[[steps]]\nid = \"in\"\ntype = \"flow\"\nflow = \"read\"\ninputs = { month = \"1\" }\n",
+            "[[steps]]\nid = \"in\"\ntype = \"each\"\nflow = \"read\"\ninputs = { month = \"1\" }\n",
         ),
         (
             "second",
-            "[[steps]]\nid = \"touch\"\ntype = \"command\"\nprogram = \"touch\"\nargs = [\"ran\"]\n[[steps]]\nid = \"in\"\ntype = \"flow\"\nneeds = [\"touch\"]\nflow = \"read\"\n",
+            "[[steps]]\nid = \"touch\"\ntype = \"command\"\nprogram = \"touch\"\nargs = [\"ran\"]\n[[steps]]\nid = \"in\"\ntype = \"each\"\nneeds = [\"touch\"]\nflow = \"read\"\n",
         ),
         (
             "field",

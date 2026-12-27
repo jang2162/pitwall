@@ -206,6 +206,13 @@ flow-problem-valueInSql = {"${"}…{"}"} cannot be used in SQL. Write :name and 
 flow-problem-noProgram = Enter the program to run.
 flow-problem-circle = Steps wait for each other. Remove one of the connections.
 flow-problem-secretName = “{ $names }” looks like the name of a secret. Do not write secrets in a flow.
+flow-problem-valueInScript = {"${"}…{"}"} cannot be used in a script. Pass the value as an argument, read it as "$1", and write shell variables as $name.
+flow-problem-noFlow = There is no flow “{ $names }”.
+flow-problem-flowProblem = The flow “{ $names }” has problems. Open it and fix them.
+flow-problem-flowCircle = Calling the flow “{ $names }” would make this flow call itself. Choose another flow.
+flow-problem-flowTooDeep = Flows can call flows up to { $names } levels deep.
+flow-problem-flowTooLarge = A flow and the flows it calls can have up to { $names } steps together.
+flow-problem-missingInput = Choose a value for input “{ $names }” of the flow this step calls.
 flow-problem-adviseConfirm = This changes the database directly from an earlier result. Consider adding a confirm step in between.
 flow-problem-adviseOneWrite = Several steps change a database. If one fails, the changes of earlier steps stay.
 flow-problem-adviseWriteLast = Other steps run after this one changes the database. If they fail, the changes stay.
@@ -273,7 +280,7 @@ flow-plan-values = Inputs
 
 ## Run view
 
-# $state: waiting, running, done, skipped, failed, stopped, asking
+# $state: waiting, running, done, skipped, failed, stopped, asking, unknown
 flow-state =
     { $state ->
         [running] Running
@@ -282,6 +289,7 @@ flow-state =
         [failed] Failed
         [stopped] Stopped
         [asking] Needs confirmation
+        [unknown] Unknown
        *[waiting] Waiting
     }
 flow-result = Result
@@ -312,6 +320,9 @@ flow-reason-exited =
        *[other] The command failed (exit code { $code }).
     }
 flow-reason-connection = The database could not be reached. Check the connection settings.
+flow-reason-server = The remote host could not be reached. The command did not run.
+flow-reason-mayStillRun = The connection was lost while the command ran. It may still be running on the remote host. Check there before you run it again.
+flow-reason-commitUnknown = The connection was lost while the changes were being saved. They may have been saved. Check the database before you run it again.
 flow-reason-rowsDiffer =
     { $got ->
         [none] The number of changed rows is not known, so this step was rolled back. Expected rows: { $expected }.
@@ -323,6 +334,7 @@ flow-no-result = Nothing to show
 flow-result-cut = Only the beginning is shown.
 flow-run-gone = This run can no longer be shown
 flow-ended = “{ $name }” finished
+flow-unknown = The result of “{ $name }” is not known
 flow-failed = “{ $name }” failed
 
 ## Confirm steps and values passed to a command

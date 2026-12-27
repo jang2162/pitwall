@@ -10,6 +10,7 @@ struct Fake {
     queries: Queries,
     commands: Commands,
     confirms: Vec<Vec<(String, Value)>>,
+    calls: Vec<FlowCall>,
     answer: Result<(), StepFailure>,
     /// 이만큼 본 뒤에 바뀐다.
     changes_after: Option<usize>,
@@ -31,6 +32,7 @@ impl Default for Fake {
             queries: Box::new(|_, call| Ok(QueryDone::Changed(call.items.len() as u64))),
             commands: Box::new(|_| said("")),
             confirms: Vec::new(),
+            calls: Vec::new(),
             answer: Ok(()),
             changes_after: None,
             looked: 0,
@@ -68,6 +70,27 @@ impl Machinery for Fake {
         self.log.push(format!("command {step} {:?}", call.args));
         (self.commands)(&call)
     }
+    async fn ssh(
+        &mut self,
+        step: usize,
+        call: CommandCall,
+        _: Option<Duration>,
+    ) -> Result<CommandDone, StepFailure> {
+        self.log.push(format!("ssh {step} {:?}", call.args));
+        (self.commands)(&call)
+    }
+    fn flow(
+        &mut self,
+        step: usize,
+        call: FlowCall,
+    ) -> BoxFuture<'_, Result<Map<String, Value>, StepFailure>> {
+        self.log.push(format!(
+            "flow {step} {}",
+            Value::Object(call.inputs.clone())
+        ));
+        self.calls.push(call);
+        Box::pin(async { Ok(Map::from_iter([("n".to_owned(), json!(7))])) })
+    }
     async fn confirm(
         &mut self,
         step: usize,
@@ -93,7 +116,21 @@ impl Fake {
 async fn go(text: &str, inputs: Value, fake: &mut Fake) -> FlowEnd {
     let flow = parse(text).unwrap_or_else(|e| panic!("{e}\n{text}"));
     let inputs = inputs.as_object().unwrap().clone();
-    run(&flow, &inputs, fake, &CancellationToken::new()).await
+    with(&flow, &inputs, fake, &CancellationToken::new()).await
+}
+
+async fn with(
+    flow: &Flow,
+    inputs: &Map<String, Value>,
+    fake: &mut Fake,
+    cancel: &CancellationToken,
+) -> FlowEnd {
+    let given = Given {
+        inputs,
+        unseen: &BTreeSet::new(),
+        done: &Done::new(),
+    };
+    run(flow, given, fake, cancel).await
 }
 
 fn message(end: &FlowEnd) -> &str {
@@ -362,8 +399,86 @@ async fn stopping_ends_it_between_steps_and_while_it_waits_to_try_again() {
         ..Fake::default()
     };
     assert_eq!(
-        run(&flow_, &inputs, &mut fake, &cancel).await,
+        with(&flow_, &inputs, &mut fake, &cancel).await,
         FlowEnd::Stopped
     );
     assert_eq!(fake.log.len(), 1);
+}
+
+/// 되었는지 모르는 단계는 두 번 해도 된다고 적었어도 다시 하지 않고, 흐름의 끝도 실패가 아니다.
+#[tokio::test(start_paused = true)]
+async fn a_step_that_may_have_happened_is_never_tried_again() {
+    let text = flow(
+        "[[steps]]\nid = \"s\"\ntype = \"ssh\"\nhost = \"box\"\nscript = \"x\"\nretry = 3\nidempotent = true\n[[steps]]\nid = \"after\"\ntype = \"command\"\nprogram = \"x\"\nneeds = [\"s\"]\n",
+    );
+    let mut fake = Fake {
+        commands: Box::new(|_| {
+            Err(StepFailure::Unknown {
+                message: "lost".to_owned(),
+                reason: StepReason::MayStillRun,
+            })
+        }),
+        ..Fake::default()
+    };
+    let end = go(&text, json!({}), &mut fake).await;
+    assert!(
+        matches!(&end, FlowEnd::Unknown { step, .. } if step == "s"),
+        "{end:?}"
+    );
+    assert_eq!(fake.log.len(), 1, "{:?}", fake.log);
+    assert_eq!(fake.state("s"), StepState::Unknown);
+    assert_eq!(fake.last["s"].reason, Some(StepReason::MayStillRun));
+}
+
+#[tokio::test]
+async fn a_called_flow_learns_which_inputs_came_from_a_step() {
+    let text = flow(
+        "[inputs.a]\ntype = \"string\"\n[[steps]]\nid = \"q\"\ntype = \"query\"\nconnection = \"local-pg\"\nsql = \"select 1\"\n[[steps]]\nid = \"f\"\ntype = \"flow\"\nflow = \"x\"\nneeds = [\"q\"]\ninputs = { plain = \"${inputs.a}\", filled = \"n${steps.q.affected_rows}\", fixed = 3 }\n[outputs]\nn = \"${steps.f.outputs.n}\"\n",
+    );
+    let mut fake = Fake::default();
+    let end = go(&text, json!({ "a": "A" }), &mut fake).await;
+    assert!(
+        matches!(&end, FlowEnd::Done { outputs } if outputs["n"] == 7),
+        "{end:?}"
+    );
+    assert_eq!(
+        Value::Object(fake.calls[0].inputs.clone()),
+        json!({ "plain": "A", "filled": "n1", "fixed": 3 })
+    );
+    assert_eq!(fake.calls[0].unseen, BTreeSet::from(["filled".to_owned()]));
+}
+
+/// 이어서 하기: 끝난 단계는 부르지 않고 그 결과를 쓴다. 건너뛴 것은 건너뛴 채다.
+#[tokio::test]
+async fn finished_steps_are_not_run_again() {
+    let flow_ = parse(REISSUE).unwrap();
+    let inputs = json!({ "month": "2026-11" }).as_object().unwrap().clone();
+    let done = Done::from([
+        (
+            "failed".to_owned(),
+            Some(json!({ "rows": [], "row_count": 1 })),
+        ),
+        (
+            "render".to_owned(),
+            Some(json!({ "json": { "files": [{ "id": 1, "path": "p" }] } })),
+        ),
+    ]);
+    let mut fake = Fake::default();
+    let given = Given {
+        inputs: &inputs,
+        unseen: &BTreeSet::new(),
+        done: &done,
+    };
+    let end = run(&flow_, given, &mut fake, &CancellationToken::new()).await;
+    assert!(matches!(end, FlowEnd::Done { .. }), "{end:?}");
+    assert_eq!(fake.log, [r#"query 2 [{"id":1,"path":"p"}]"#]);
+    let done = Done::from([("failed".to_owned(), None)]);
+    let mut fake = Fake::default();
+    let given = Given {
+        inputs: &inputs,
+        unseen: &BTreeSet::new(),
+        done: &done,
+    };
+    run(&flow_, given, &mut fake, &CancellationToken::new()).await;
+    assert_eq!(fake.log, [""; 0]);
 }

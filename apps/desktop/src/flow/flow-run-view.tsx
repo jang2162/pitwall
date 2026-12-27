@@ -201,7 +201,9 @@ export function StepResult({
           {agentBlock(said).text}
         </pre>
       )}
-      {step.state === "failed" && <p className="break-keep">{F.run.notUndone}</p>}
+      {(step.state === "failed" || step.state === "unknown") && (
+        <p className="break-keep">{F.run.notUndone}</p>
+      )}
       {shown?.rows && <RowsTable rows={shown.rows} />}
       {shown?.text != null && (
         <pre className="max-h-96 overflow-auto rounded-sm border border-ui-border bg-ui-background p-2 font-mono text-ui-sm break-all whitespace-pre-wrap select-text">

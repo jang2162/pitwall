@@ -27,6 +27,15 @@ impl Known for Project {
             .then_some(())
             .ok_or_else(|| format!("there is no run configuration `{id}`"))
     }
+    fn ssh_config(&self, id: &str, _: Option<&str>) -> Result<(), String> {
+        (id == "disk")
+            .then_some(())
+            .ok_or_else(|| format!("there is no run configuration `{id}`"))
+    }
+    fn flow(&self, id: &str) -> Result<Flow, String> {
+        let text = called(id).ok_or_else(|| format!("flow `{id}` does not exist"))?;
+        parse(&text).map_err(|e| e.to_string())
+    }
 }
 
 /// 확인 단계를 권하는 것은 뺀다 — 설계의 예에 늘 붙는다.
@@ -38,6 +47,7 @@ fn problems(text: &str) -> Vec<Problem> {
 
 fn every_problem(text: &str) -> Vec<Problem> {
     check(
+        Some("me"),
         &parse(text).unwrap_or_else(|e| panic!("{e}\n{text}")),
         &Project,
     )
@@ -364,4 +374,134 @@ fn steps_run_in_file_order_once_what_they_need_is_done() {
     let mut turned = flow;
     turned.steps.reverse();
     assert_eq!(run_order(&turned), Some(vec![2, 1, 0]));
+}
+
+/// 부를 수 있는 흐름들.
+fn called(id: &str) -> Option<String> {
+    let calls = |to: &str| format!("[[steps]]\nid = \"c\"\ntype = \"flow\"\nflow = \"{to}\"\n");
+    let steps = match id {
+        "invoices" => return Some(REISSUE.to_owned()),
+        "back" => calls("me"),
+        "self" => calls("self"),
+        "deep1" => calls("deep2"),
+        "deep2" => calls("deep3"),
+        "deep3" => calls("deep4"),
+        "deep4" => "[[steps]]\nid = \"q\"\ntype = \"query\"\nconnection = \"local-pg\"\nsql = \"select 1\"\n".to_owned(),
+        "broken" => "[[steps]]\nid = \"q\"\ntype = \"query\"\nconnection = \"gone\"\nsql = \"select 1\"\n".to_owned(),
+        "wide" => (0..60)
+            .map(|i| format!("[[steps]]\nid = \"w{i}\"\ntype = \"command\"\nprogram = \"true\"\n"))
+            .collect(),
+        _ => return None,
+    };
+    Some(format!("schema = 1\nname = \"{id}\"\n{steps}"))
+}
+
+fn steps(text: &str) -> Vec<Problem> {
+    every_problem(&format!("schema = 1\nname = \"me\"\n{text}"))
+}
+
+/// 막는 첫 문제의 갈래.
+fn blocks(text: &str) -> Option<ProblemCode> {
+    steps(text).into_iter().find(|p| p.blocks).map(|p| p.code)
+}
+
+fn calling(flow: &str, more: &str) -> String {
+    format!("[[steps]]\nid = \"call\"\ntype = \"flow\"\nflow = \"{flow}\"\n{more}")
+}
+
+#[test]
+fn a_flow_that_would_call_itself_is_refused_however_far_the_circle_goes() {
+    use ProblemCode as C;
+    assert_eq!(blocks(&calling("me", "")), Some(C::FlowCircle));
+    assert_eq!(blocks(&calling("back", "")), Some(C::FlowCircle));
+    assert_eq!(blocks(&calling("self", "")), Some(C::FlowCircle));
+    // 세 겹까지다.
+    assert_eq!(blocks(&calling("deep2", "")), None);
+    assert_eq!(blocks(&calling("deep1", "")), Some(C::FlowTooDeep));
+    assert_eq!(blocks(&calling("gone", "")), Some(C::NoFlow));
+    assert_eq!(blocks(&calling("broken", "")), Some(C::FlowProblem));
+    assert_eq!(blocks(&calling("${inputs.x}", "")), Some(C::Other));
+    let wide = |n: usize| -> String {
+        (0..n)
+            .map(|i| calling("wide", "").replace("\"call\"", &format!("\"c{i}\"")))
+            .collect()
+    };
+    assert_eq!(blocks(&wide(3)), None);
+    assert_eq!(blocks(&wide(4)), Some(C::FlowTooLarge));
+}
+
+#[test]
+fn the_inputs_and_outputs_of_a_called_flow_are_checked() {
+    use ProblemCode as C;
+    let call = |inputs: &str| calling("invoices", inputs);
+    assert_eq!(blocks(&call("inputs = { month = \"2026-11\" }\n")), None);
+    assert_eq!(blocks(&call("")), Some(C::MissingInput));
+    assert_eq!(
+        blocks(&call("inputs = { month = \"November\" }\n")),
+        Some(C::Other)
+    );
+    assert_eq!(
+        blocks(&call("inputs = { month = \"2026-11\", moon = 1 }\n")),
+        Some(C::NoInput)
+    );
+    let ok = call("inputs = { month = \"2026-11\" }\n");
+    assert_eq!(blocks(&format!("{ok}timeout = \"5m\"\n")), Some(C::Other));
+    let reads = |what: &str| format!("{ok}[outputs]\nn = \"${{steps.call.{what}}}\"\n");
+    assert_eq!(blocks(&reads("outputs.updated")), None);
+    assert_eq!(blocks(&reads("outputs.nope")), Some(C::Other));
+    assert_eq!(blocks(&reads("rows")), Some(C::Other));
+}
+
+/// 앞 결과가 안쪽 흐름의 쓰기로 가면 바깥에서도 권한다.
+#[test]
+fn a_write_inside_a_called_flow_gets_the_same_advice() {
+    let advice = |more: &str| -> Vec<ProblemCode> {
+        let read = "[[steps]]\nid = \"m\"\ntype = \"query\"\nconnection = \"local-pg\"\nsql = \"select 1 as m\"\n";
+        let text = format!(
+            "{read}{}needs = [\"m\"]\ninputs = {{ month = \"${{steps.m.rows.0.m}}\" }}\n{more}",
+            calling("invoices", "")
+        );
+        steps(&text).into_iter().map(|p| p.code).collect()
+    };
+    assert_eq!(advice(""), [ProblemCode::AdviseConfirm]);
+    let after =
+        "[[steps]]\nid = \"z\"\ntype = \"command\"\nprogram = \"true\"\nneeds = [\"call\"]\n";
+    assert!(advice(after).contains(&ProblemCode::AdviseWriteLast));
+}
+
+#[test]
+fn an_ssh_step_takes_values_only_as_arguments_and_environment() {
+    use ProblemCode as C;
+    let ssh = |host: &str, script: &str, more: &str| {
+        format!(
+            "[inputs.dir]\ntype = \"string\"\n[[steps]]\nid = \"s\"\ntype = \"ssh\"\nhost = \"{host}\"\nscript = '{script}'\n{more}"
+        )
+    };
+    let fine = ssh(
+        "box",
+        "df \"$1\"",
+        "args = [\"${inputs.dir}\"]\ntimeout = \"1h\"\n",
+    );
+    assert_eq!(steps(&fine), []);
+    assert_eq!(
+        blocks(&ssh("box", "df ${inputs.dir}", "")),
+        Some(C::ValueInScript)
+    );
+    for bad in [
+        ssh("-oProxyCommand=x", "df", ""),
+        ssh("${inputs.dir}", "df", ""),
+        ssh("box", " ", ""),
+        ssh("box", "df", "timeout = \"2h\"\n"),
+        ssh("box", "df", "retry = 1\n"),
+    ] {
+        assert_eq!(blocks(&bad), Some(C::Other), "{bad}");
+    }
+    assert_eq!(
+        blocks(&ssh("box", "df", "env = { API_TOKEN = \"x\" }\n")),
+        Some(C::SecretName)
+    );
+    // 저장한 구성은 종류를 본다.
+    let saved = |id: &str| format!("[[steps]]\nid = \"s\"\ntype = \"ssh\"\nrun = \"{id}\"\n");
+    assert_eq!(blocks(&saved("disk")), None);
+    assert_eq!(blocks(&saved("render")), Some(C::Other));
 }

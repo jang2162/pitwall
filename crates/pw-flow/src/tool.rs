@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use pw_core::BoxFuture;
 use pw_core::registry::agent::agent_grant;
 use pw_core::registry::plan::{PlanChange, PlanRules, Planned, Remember, ToolPlan, WithClient};
 use pw_db::flow_step::StepStatement;
@@ -23,8 +24,8 @@ use crate::file::{Flow, StepKind};
 use crate::host::{FlowPlan, Flows, Target, Who, blocking, read, seen_key};
 use crate::methods::{FlowFile, FlowList, FlowParams, too_large};
 use crate::run::{
-    CommandCall, CommandDone, FlowEnd, Machinery, QueryCall, QueryDone, StepFailure, StepReport,
-    StepState, reports, run,
+    CommandCall, CommandDone, Done, FlowCall, FlowEnd, Given, Machinery, QueryCall, QueryDone,
+    StepFailure, StepReport, StepState, reports, run,
 };
 use crate::store::digest;
 
@@ -85,6 +86,9 @@ pub struct FlowToolTextParams {
     pub worktree: Option<String>,
     /// The whole flow file (TOML).
     pub text: String,
+    /// The id it will be saved under. With it, flows that would call themselves are found too.
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -131,11 +135,11 @@ pub struct FlowToolPreview {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FlowToolPreviewStep {
-    /// `query`, `command` or `confirm`.
+    /// `query`, `command`, `confirm`, `ssh` or `flow`.
     pub kind: String,
     /// Changes a database.
     pub writes: bool,
-    /// Not run here: a command, a write, a confirmation, or a step that waits for one.
+    /// Not run here: a command, a write, a confirmation, another flow, or a step that waits for one.
     pub not_run: bool,
     pub report: StepReport,
     /// The first rows it read (up to 20).
@@ -280,8 +284,10 @@ rpc_method! {
 
     /// Run a saved flow. The person sees every step (SQL, commands with their arguments, input values) and approves it in
     /// Pitwall first: every time when it writes to a database, and otherwise when it has a command and they have not seen
-    /// exactly this content. Returns at once with a `runId`. A command that gets values from earlier steps is shown to the
-    /// person again, filled in, before it runs. If the flow or anything it uses changes while it runs, it stops before the
+    /// exactly this content. An `ssh` step also follows the rule the person chose for that server. The steps of flows it
+    /// calls are shown and approved with it. Returns at once with a `runId`. A command that gets values from earlier steps
+    /// is shown to the person again, filled in, before it runs. An outcome of `unknown` means a command may still run on a
+    /// server or a change may have been saved: do not run the flow again before the person has looked. If the flow or anything it uses changes while it runs, it stops before the
     /// next step. The log has step names, states, row counts and exit codes only.
     pub FlowToolRunMethod: "flow.tool.run" {
         params: WithClient<Planned<FlowToolRunParams>>,
@@ -353,8 +359,10 @@ fn unchanged_since(edit: &RunConfigEdit, before: Option<&str>) -> Result<(), Rpc
 fn approval(plan: &FlowPlan, p: &FlowToolRunParams, saw: bool) -> ToolPlan {
     let (tier, unasked) = if plan.writes() {
         (Tier::Dangerous, false)
-    } else if plan.commands() {
-        (Tier::Exec, saw)
+    } else if plan.commands() || plan.sends() {
+        // 명령은 사람이 본 흐름이어야 하고, 서버는 저마다의 방식을 따른다. 둘 다 맞아야 묻지 않는다.
+        let commands = !plan.commands() || saw;
+        (Tier::Exec, commands && plan.servers_unasked(saw))
     } else {
         (Tier::Read, true)
     };
@@ -370,7 +378,13 @@ fn approval(plan: &FlowPlan, p: &FlowToolRunParams, saw: bool) -> ToolPlan {
             }
         ))
         .target("flow", &plan.hash())
+        // 기다리는 사이에 서버의 방식이 바뀌면 다시 정한다.
+        .target("servers", &plan.rules())
         .rules(PlanRules {
+            // 서버의 허락이지 흐름의 허락이 아니다 — `ssh_run` 과 같은 열쇠다.
+            remember: plan
+                .session_server()
+                .map_or(Remember::Never, |key| Remember::Server { key }),
             // 운영 연결을 묻고 쓰는 설정이면 읽기도 매번 묻는다.
             policy_auto: unasked && !plan.needs_approval(),
             ..NEVER
@@ -396,7 +410,7 @@ impl Flows {
         agent(self, scope, &p.project_id)?;
         too_large(&p.text)?;
         let (store, project) = self.project(&p.project_id, p.worktree.as_deref())?;
-        let flow = project.sound(&p.text)?;
+        let flow = project.sound(Some(&p.id), &p.text)?;
         let edit = store.flow_edit(&p.id, Some(p.text.clone()))?;
         unchanged_since(&edit, p.before.as_deref())?;
         self.keep_unknown(&edit)?;
@@ -422,7 +436,7 @@ impl Flows {
         Ok(FlowToolSaved {
             id: p.id.clone(),
             hash: Some(hash),
-            problems: project.problems(&p.text).1,
+            problems: project.problems(Some(&p.id), &p.text).1,
             audit,
         })
     }
@@ -465,7 +479,13 @@ impl Flows {
             id: p.id.clone(),
         };
         let mut plan = self.plan(&who, &target, &p.inputs).await?;
-        let audit = format!("flow={} content={}", p.id, plan.hash());
+        // `ssh host=` 는 서버에 보낸 명령을 요청 이력에서 늘 보이게 하는 머리다(`pw_mcp::audit`).
+        let servers: String = plan
+            .servers()
+            .iter()
+            .map(|host| format!(" ssh host={}", serde_json::json!(host)))
+            .collect();
+        let audit = format!("flow={} content={}{servers}", p.id, plan.hash());
         let saw = plan.seen().is_some_and(|hash| {
             self.host()
                 .is_ok_and(|h| h.projects.human_saw(&p.project_id, &seen_key(&p.id), &hash))
@@ -569,7 +589,13 @@ impl Flows {
                 reports: &mut seen,
                 room: SHOWN_BYTES,
             };
-            let running = run(&only, plan.inputs(), &mut machine, &cancel);
+            let (unseen, done) = (BTreeSet::new(), Done::new());
+            let given = Given {
+                inputs: plan.inputs(),
+                unseen: &unseen,
+                done: &done,
+            };
+            let running = run(&only, given, &mut machine, &cancel);
             error = match tokio::time::timeout(PREVIEW_WAIT, running).await {
                 Ok(FlowEnd::Failed { step, message }) => Some(match step {
                     Some(step) => format!("{step}: {message}"),
@@ -587,7 +613,7 @@ impl Flows {
             .into_iter()
             .map(|at| FlowToolPreviewStep {
                 kind: flow.steps[at].kind.type_name().to_owned(),
-                writes: matches!(&flow.steps[at].kind, StepKind::Query(q) if q.write),
+                writes: plan.step_writes(at),
                 not_run: !run_reads
                     || matches!(seen[at].state, StepState::Waiting | StepState::Running),
                 report: seen[at].clone(),
@@ -596,7 +622,7 @@ impl Flows {
             .collect();
         Ok(FlowToolPreview {
             steps,
-            asks: plan.writes() || plan.commands(),
+            asks: plan.writes() || plan.commands() || !plan.servers_unasked(false),
             error,
         })
     }
@@ -680,6 +706,29 @@ impl Machinery for Reads<'_> {
         ))
     }
 
+    async fn ssh(
+        &mut self,
+        _: usize,
+        _: CommandCall,
+        _: Option<Duration>,
+    ) -> Result<CommandDone, StepFailure> {
+        Err(StepFailure::Final(
+            "a preview does not send commands to a server".to_owned(),
+        ))
+    }
+
+    fn flow(
+        &mut self,
+        _: usize,
+        _: FlowCall,
+    ) -> BoxFuture<'_, Result<Map<String, Value>, StepFailure>> {
+        Box::pin(async {
+            Err(StepFailure::Final(
+                "a preview does not run other flows".to_owned(),
+            ))
+        })
+    }
+
     async fn confirm(
         &mut self,
         _: usize,
@@ -750,7 +799,7 @@ pub(crate) fn register(router: &mut Router, flows: &Flows) {
                 agent(&f, &scope, &p.project_id)?;
                 too_large(&p.text)?;
                 let (_, project) = f.project(&p.project_id, p.worktree.as_deref())?;
-                let problems = project.problems(&p.text).1;
+                let problems = project.problems(p.id.as_deref(), &p.text).1;
                 Ok(FlowToolValidated {
                     ok: !crate::check::blocked(&problems),
                     problems,

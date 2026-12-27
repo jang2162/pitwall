@@ -2,7 +2,7 @@
 //!
 //! **푼 값은 다시 읽지 않는다** — 앞 단계의 결과에 `${…}` 라는 글자가 있어도 글자다.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -118,6 +118,14 @@ impl Template {
         self.references().any(|r| !matches!(r, Reference::Input(_)))
     }
 
+    /// 시작할 때 사람이 보지 못한 값이 드는가: 앞 단계의 결과이거나, 바깥 흐름이 앞 단계의 결과로 채운 입력이다.
+    pub fn unseen(&self, scope: &Scope<'_>) -> bool {
+        self.references().any(|r| match r {
+            Reference::Input(name) => scope.unseen.contains(name),
+            _ => true,
+        })
+    }
+
     /// 칸 전체가 값 하나인가. 그러면 꼴이 그대로 간다.
     pub fn whole(&self) -> Option<&Reference> {
         match self.0.as_slice() {
@@ -192,6 +200,8 @@ fn text(reference: &Reference, value: &Value) -> Result<String, String> {
 #[derive(Debug, Clone, Copy)]
 pub struct Scope<'a> {
     pub inputs: &'a Map<String, Value>,
+    /// 바깥 흐름이 앞 단계의 결과로 채운 입력들.
+    pub unseen: &'a BTreeSet<String>,
     /// 끝난 단계의 결과.
     pub steps: &'a BTreeMap<String, Value>,
     pub item: Option<&'a Value>,
@@ -231,6 +241,7 @@ mod tests {
         let item = json!({"id": 9, "path": "-x"});
         f(&Scope {
             inputs: inputs.as_object().unwrap(),
+            unseen: &BTreeSet::from(["dash".to_owned()]),
             steps: &steps,
             item: Some(&item),
         })
@@ -262,6 +273,16 @@ mod tests {
             resolved("<${steps.failed.rows.0.name}>").unwrap(),
             json!("<가 ${inputs.month}>")
         );
+    }
+
+    /// 앞 단계의 값은 입력으로 이름을 바꿔도 못 본 값이다.
+    #[test]
+    fn an_input_filled_from_a_step_counts_as_not_seen() {
+        with(|s| {
+            let unseen = |t: &str| Template::parse(t).unwrap().unseen(s);
+            assert!(unseen("${steps.failed.row_count}") && unseen("a ${inputs.dash}"));
+            assert!(!unseen("${inputs.month}") && !unseen("dash"));
+        });
     }
 
     #[test]

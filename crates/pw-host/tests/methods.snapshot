@@ -99,6 +99,8 @@ flow.get Unary Read {Owner}
 flow.list Unary Read {Owner}
 flow.plan Unary Read {Owner}
 flow.result Unary Read {Owner}
+flow.resume Unary Exec {Owner}
+flow.resumePlan Unary Read {Owner}
 flow.run Unary Exec {Owner}
 flow.save Unary Write {Owner}
 flow.saveLayout Unary Write {Owner}

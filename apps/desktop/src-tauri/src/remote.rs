@@ -101,10 +101,12 @@ pub fn attach_commands(
     paths: AppPaths,
 ) {
     let askpass = RemoteAskpass::new(askpass.clone(), remote.prompts().clone());
-    let servers = Arc::new(pw_remote::ssh::commands::SavedServers::new(
-        paths,
-        Some(Arc::new(askpass)),
-    ));
+    #[cfg(test)]
+    let env = tests::ssh_env(&paths);
+    let servers = pw_remote::ssh::commands::SavedServers::new(paths, Some(Arc::new(askpass)));
+    #[cfg(test)]
+    let servers = servers.with_env(env);
+    let servers = Arc::new(servers);
     runs.attach_ssh(servers.clone());
     db.attach_servers(servers);
 }
@@ -133,6 +135,17 @@ fn backend(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 시험의 ssh: 사람의 `~/.ssh` 와 ssh 에이전트를 모르고, `<설정 폴더>/test-bin/ssh` 가 있으면 그것을 쓴다.
+    pub(super) fn ssh_env(paths: &AppPaths) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
+        let real = std::env::var_os("PATH").unwrap_or_default();
+        let path =
+            std::iter::once(paths.config.join("test-bin")).chain(std::env::split_paths(&real));
+        vec![
+            ("PATH".into(), std::env::join_paths(path).unwrap()),
+            ("HOME".into(), paths.config.clone().into()),
+        ]
+    }
     use pw_link::DeviceKeyStore as _;
 
     /// 메모리 기기 키는 측정 번들(feature)과 측정 모드(변수)가 **둘 다** 있을 때만이다 — 하나만으로는 키체인(18-m7-plan M7-26 메인

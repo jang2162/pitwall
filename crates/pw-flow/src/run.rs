@@ -5,7 +5,7 @@
 //! - 값은 단계가 도는 그때 한 번 푼다. 앞 단계의 값은 SQL 에는 매개변수로만, 명령에는 인자 하나로만 간다.
 //! - 실패하면 거기서 멈춘다. 끝난 단계는 되돌리지 않는다.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -13,7 +13,12 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::check::run_order;
-use crate::file::{CommandSource, CommandStep, Flow, Output, Param, QueryStep, Step, StepKind};
+use pw_core::BoxFuture;
+
+use crate::file::{
+    CommandSource, CommandStep, Flow, FlowStep, Output, Param, QueryStep, SshSource, SshStep, Step,
+    StepKind,
+};
 use crate::value::{Scope, Template};
 
 /// 단계 하나의 결과가 넘지 못하는 크기.
@@ -45,8 +50,14 @@ pub enum StepFailure {
     Unanswered,
     /// 도는 사이에 흐름이나 그것이 쓰는 것이 바뀌었다.
     Changed(String),
-    /// 다시 하지 않는다 — 바뀌었는지 알 수 없는 커밋, 도는 사이에 바뀐 파일.
+    /// 다시 하지 않는다.
     Final(String),
+    /// 했는지 하지 않았는지 모른다 — 도는 중에 끊긴 SSH 명령, 답을 받지 못한 커밋. 실패로도 성공으로도 적지 않고, 어느 단계든 저절로
+    /// 다시 하지 않는다.
+    Unknown {
+        message: String,
+        reason: StepReason,
+    },
 }
 
 /// 화면이 제 언어로 말할 수 있는 실패의 갈래.
@@ -57,6 +68,8 @@ pub enum FailureKind {
     Exited(String),
     /// DB 에 연결하지 못했다. DB 나 터널이 준 글.
     Connection(String),
+    /// 서버에 연결하지 못했다 — 아무것도 돌지 않았다. ssh 가 준 글.
+    Server(String),
     RowsDiffer(RowsDiffer),
 }
 
@@ -85,6 +98,14 @@ pub struct CommandCall {
     pub stdin: Option<String>,
     /// 인자 · 환경 · 입력에 앞 단계의 값이 들었다 — 시작할 때의 허락이 덮지 못한 내용이다.
     pub from_steps: bool,
+}
+
+/// 풀린 흐름 단계.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlowCall {
+    pub inputs: Map<String, Value>,
+    /// 앞 단계의 값이 든 입력들. 안쪽에서 이 입력을 쓰는 명령도 사람이 보지 못한 명령이다.
+    pub unseen: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -122,6 +143,21 @@ pub trait Machinery: Send {
         timeout: Option<Duration>,
     ) -> impl Future<Output = Result<CommandDone, StepFailure>> + Send;
 
+    /// 저장한 서버에 보낸다. `call.stdin` 은 없다.
+    fn ssh(
+        &mut self,
+        step: usize,
+        call: CommandCall,
+        timeout: Option<Duration>,
+    ) -> impl Future<Output = Result<CommandDone, StepFailure>> + Send;
+
+    /// 다른 흐름을 돌리고 그 `[outputs]` 를 받는다. 다시 [`run`] 을 부르므로 상자에 담는다.
+    fn flow(
+        &mut self,
+        step: usize,
+        call: FlowCall,
+    ) -> BoxFuture<'_, Result<Map<String, Value>, StepFailure>>;
+
     /// 사람에게 묻는다. `shown` 은 (적힌 글, 값)이다.
     fn confirm(
         &mut self,
@@ -149,12 +185,15 @@ pub enum StepState {
     Skipped,
     Failed,
     Stopped,
+    /// It may or may not have happened: the connection was lost while it ran.
+    Unknown,
 }
 
 /// What one step did. Results, SQL, and input values are never here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct StepReport {
+    /// `outer/inner` for a step of a flow that the step `outer` calls.
     pub id: String,
     pub name: String,
     pub state: StepState,
@@ -169,6 +208,9 @@ pub struct StepReport {
     pub exit_code: Option<i32>,
     /// The separate database user it read with, if there is one.
     pub db_user: Option<String>,
+    /// The saved server an `ssh` step sent its command to.
+    #[serde(default)]
+    pub server: Option<String>,
     /// How many times it ran.
     pub tries: u32,
     /// Why it failed. Kept in memory only: it can quote values.
@@ -196,6 +238,12 @@ pub enum StepReason {
     Exited,
     /// The database could not be reached.
     Connection,
+    /// The server could not be reached. Nothing ran there.
+    Server,
+    /// With `unknown`: the command may still run on the server.
+    MayStillRun,
+    /// With `unknown`: the database did not say whether the change was saved.
+    CommitUnknown,
     /// Another number of rows changed than the step expects. The step was rolled back.
     RowsDiffer,
 }
@@ -215,7 +263,7 @@ pub struct RowsDiffer {
 }
 
 impl StepReport {
-    fn new(step: &Step) -> Self {
+    pub(crate) fn new(step: &Step) -> Self {
         Self {
             id: step.id.clone(),
             name: step.title().to_owned(),
@@ -225,6 +273,7 @@ impl StepReport {
             affected_rows: None,
             exit_code: None,
             db_user: None,
+            server: None,
             tries: 0,
             error: None,
             reason: None,
@@ -246,6 +295,26 @@ pub enum FlowEnd {
         message: String,
     },
     Stopped,
+    /// 마지막 단계가 되었는지 모른다.
+    Unknown {
+        step: String,
+        message: String,
+        reason: StepReason,
+    },
+}
+
+/// 앞 실행에서 끝난 단계들. 건너뛴 단계면 값이 없다.
+pub type Done = BTreeMap<String, Option<Value>>;
+
+/// 한 번의 실행에 주는 것.
+#[derive(Clone, Copy)]
+pub struct Given<'a> {
+    /// [`crate::check::input_values`] 를 지난 값.
+    pub inputs: &'a Map<String, Value>,
+    /// [`FlowCall::unseen`].
+    pub unseen: &'a BTreeSet<String>,
+    /// 다시 하지 않고 결과를 쓰는 단계들(이어서 하기).
+    pub done: &'a Done,
 }
 
 /// 처음 상태 — 파일에 적힌 차례다.
@@ -253,13 +322,14 @@ pub fn reports(flow: &Flow) -> Vec<StepReport> {
     flow.steps.iter().map(StepReport::new).collect()
 }
 
-/// `inputs` 는 [`crate::check::input_values`] 를 지난 값이고, `flow` 는 [`crate::check::check`] 를 지난 흐름이다.
+/// `flow` 는 [`crate::check::check`] 를 지난 흐름이다.
 pub async fn run(
     flow: &Flow,
-    inputs: &Map<String, Value>,
+    given: Given<'_>,
     machinery: &mut impl Machinery,
     cancel: &CancellationToken,
 ) -> FlowEnd {
+    let (inputs, unseen) = (given.inputs, given.unseen);
     let Some(order) = run_order(flow) else {
         return FlowEnd::Failed {
             step: None,
@@ -270,12 +340,24 @@ pub async fn run(
     let mut skipped: Vec<&str> = Vec::new();
     for at in order {
         let step = &flow.steps[at];
+        match given.done.get(&step.id) {
+            Some(Some(value)) => {
+                results.insert(step.id.clone(), value.clone());
+                continue;
+            }
+            Some(None) => {
+                skipped.push(&step.id);
+                continue;
+            }
+            None => {}
+        }
         let mut report = StepReport::new(step);
         if cancel.is_cancelled() {
             return FlowEnd::Stopped;
         }
         let scope = Scope {
             inputs,
+            unseen,
             steps: &results,
             item: None,
         };
@@ -315,6 +397,7 @@ pub async fn run(
     }
     let scope = Scope {
         inputs,
+        unseen,
         steps: &results,
         item: None,
     };
@@ -355,6 +438,17 @@ fn failed(machinery: &mut impl Machinery, mut report: StepReport, why: StepFailu
             machinery.report(&report);
             return FlowEnd::Stopped;
         }
+        StepFailure::Unknown { message, reason } => {
+            report.state = StepState::Unknown;
+            report.reason = Some(reason);
+            report.error = Some(message.clone());
+            machinery.report(&report);
+            return FlowEnd::Unknown {
+                step: report.id,
+                message,
+                reason,
+            };
+        }
         StepFailure::Failed {
             message,
             exit_code,
@@ -365,6 +459,7 @@ fn failed(machinery: &mut impl Machinery, mut report: StepReport, why: StepFailu
                 FailureKind::Other => (None, None),
                 FailureKind::Exited(said) => (Some(StepReason::Exited), Some(said)),
                 FailureKind::Connection(said) => (Some(StepReason::Connection), Some(said)),
+                FailureKind::Server(said) => (Some(StepReason::Server), Some(said)),
                 FailureKind::RowsDiffer(rows) => {
                     report.rows_differ = Some(rows);
                     (Some(StepReason::RowsDiffer), None)
@@ -400,7 +495,9 @@ async fn tries(
     // 다시 해도 되는 단계만 — 파일의 검사와 겹으로 본다.
     let again = match &step.kind {
         StepKind::Query(q) if !q.write => step.retry,
-        StepKind::Query(_) | StepKind::Command(_) if step.idempotent => step.retry,
+        StepKind::Query(_) | StepKind::Command(_) | StepKind::Ssh(_) if step.idempotent => {
+            step.retry
+        }
         _ => 0,
     };
     loop {
@@ -460,15 +557,23 @@ async fn once(
         StepKind::Command(c) => {
             let call = command_call(c, scope).map_err(StepFailure::Final)?;
             let done = machinery.command(at, call, step.timeout).await?;
-            report.exit_code = Some(done.exit_code);
-            if done.exit_code != 0 {
-                return Err(StepFailure::Failed {
-                    message: format!("the command ended with exit code {}", done.exit_code),
-                    exit_code: Some(done.exit_code),
-                    kind: FailureKind::Exited(String::new()),
-                });
+            finished(c.output, done, report)
+        }
+        StepKind::Ssh(s) => {
+            let call = ssh_call(s, scope).map_err(StepFailure::Final)?;
+            let done = machinery.ssh(at, call, step.timeout).await?;
+            finished(s.output, done, report)
+        }
+        StepKind::Flow(f) => {
+            let call = flow_call(f, scope).map_err(StepFailure::Final)?;
+            let outputs = Value::Object(machinery.flow(at, call).await?);
+            if weight(&outputs) > MAX_BYTES {
+                return Err(StepFailure::failed(format!(
+                    "the outputs of the flow are larger than {} MiB",
+                    MAX_BYTES >> 20
+                )));
             }
-            output(c.output, done)
+            Ok(json!({ "outputs": outputs }))
         }
         StepKind::Confirm(c) => {
             let shown = c
@@ -481,6 +586,58 @@ async fn once(
             Ok(Value::Object(Map::new()))
         }
     }
+}
+
+fn finished(
+    kind: Output,
+    done: CommandDone,
+    report: &mut StepReport,
+) -> Result<Value, StepFailure> {
+    report.exit_code = Some(done.exit_code);
+    if done.exit_code != 0 {
+        return Err(StepFailure::Failed {
+            message: format!("the command ended with exit code {}", done.exit_code),
+            exit_code: Some(done.exit_code),
+            kind: FailureKind::Exited(String::new()),
+        });
+    }
+    output(kind, done)
+}
+
+/// 값이 메모리에서 차지하는 어림(바이트).
+pub(crate) fn weight(value: &Value) -> usize {
+    match value {
+        Value::String(s) => s.len() + 24,
+        Value::Array(items) => 24 + items.iter().map(weight).sum::<usize>(),
+        Value::Object(map) => {
+            24 + map
+                .iter()
+                .map(|(k, v)| k.len() + 24 + weight(v))
+                .sum::<usize>()
+        }
+        _ => 24,
+    }
+}
+
+/// 흐름 단계의 입력을 푼다.
+pub fn flow_call(f: &FlowStep, scope: &Scope<'_>) -> Result<FlowCall, String> {
+    let mut call = FlowCall {
+        inputs: Map::new(),
+        unseen: BTreeSet::new(),
+    };
+    for (name, param) in &f.inputs {
+        let value = match param {
+            Param::Literal(v) => v.clone(),
+            Param::Template(t) => {
+                if t.unseen(scope) {
+                    call.unseen.insert(name.clone());
+                }
+                t.resolve(scope).map_err(|why| format!("`{name}`: {why}"))?
+            }
+        };
+        call.inputs.insert(name.clone(), value);
+    }
+    Ok(call)
 }
 
 /// 쿼리 단계의 값을 푼다.
@@ -530,41 +687,10 @@ pub fn command_call(c: &CommandStep, scope: &Scope<'_>) -> Result<CommandCall, S
         args: Vec::new(),
         env: BTreeMap::new(),
         stdin: None,
-        from_steps: c.stdin.as_ref().is_some_and(Template::from_steps),
-    };
-    let clean = |what: &str, text: String| {
-        if text.contains('\0') {
-            Err(format!("{what} has a NUL character"))
-        } else {
-            Ok(text)
-        }
+        from_steps: c.stdin.as_ref().is_some_and(|t| t.unseen(scope)),
     };
     if let CommandSource::Program { args, env, .. } = &c.what {
-        for (i, arg) in args.iter().enumerate() {
-            let what = format!("args[{i}]");
-            if !c.allow_leading_dash
-                && arg
-                    .dash_from_value(scope)
-                    .map_err(|e| format!("{what}: {e}"))?
-            {
-                return Err(format!(
-                    "{what} starts with `-`, which the program would read as an option; set `allow_leading_dash = true` on this step if that is meant"
-                ));
-            }
-            let text = arg
-                .resolve_text(scope)
-                .map_err(|e| format!("{what}: {e}"))?;
-            call.args.push(clean(&what, text)?);
-            call.from_steps |= arg.from_steps();
-        }
-        for (name, value) in env {
-            let what = format!("env.{name}");
-            let text = value
-                .resolve_text(scope)
-                .map_err(|e| format!("{what}: {e}"))?;
-            call.env.insert(name.clone(), clean(&what, text)?);
-            call.from_steps |= value.from_steps();
-        }
+        fill(&mut call, (args, env), c.allow_leading_dash, scope)?;
     }
     if let Some(stdin) = &c.stdin {
         let text = match stdin.resolve(scope).map_err(|e| format!("stdin: {e}"))? {
@@ -574,6 +700,61 @@ pub fn command_call(c: &CommandStep, scope: &Scope<'_>) -> Result<CommandCall, S
         call.stdin = Some(text);
     }
     Ok(call)
+}
+
+/// SSH 단계의 값을 푼다. 값은 원격 스크립트의 인자와 환경 변수로만 간다.
+pub fn ssh_call(s: &SshStep, scope: &Scope<'_>) -> Result<CommandCall, String> {
+    let mut call = CommandCall {
+        args: Vec::new(),
+        env: BTreeMap::new(),
+        stdin: None,
+        from_steps: false,
+    };
+    if let SshSource::Script { args, env, .. } = &s.what {
+        fill(&mut call, (args, env), s.allow_leading_dash, scope)?;
+    }
+    Ok(call)
+}
+
+fn fill(
+    call: &mut CommandCall,
+    (args, env): (&[Template], &BTreeMap<String, Template>),
+    allow_leading_dash: bool,
+    scope: &Scope<'_>,
+) -> Result<(), String> {
+    let clean = |what: &str, text: String| {
+        if text.contains('\0') {
+            Err(format!("{what} has a NUL character"))
+        } else {
+            Ok(text)
+        }
+    };
+    for (i, arg) in args.iter().enumerate() {
+        let what = format!("args[{i}]");
+        if !allow_leading_dash
+            && arg
+                .dash_from_value(scope)
+                .map_err(|e| format!("{what}: {e}"))?
+        {
+            return Err(format!(
+                "{what} starts with `-`, which the program would read as an option; set `allow_leading_dash = true` on this step if that is meant"
+            ));
+        }
+        let text = arg
+            .resolve_text(scope)
+            .map_err(|e| format!("{what}: {e}"))?;
+        call.args.push(clean(&what, text)?);
+        call.from_steps |= arg.unseen(scope);
+    }
+    for (name, value) in env {
+        let what = format!("env.{name}");
+        let text = value
+            .resolve_text(scope)
+            .map_err(|e| format!("{what}: {e}"))?;
+        call.env.insert(name.clone(), clean(&what, text)?);
+        call.from_steps |= value.unseen(scope);
+    }
+    Ok(())
 }
 
 fn output(kind: Output, done: CommandDone) -> Result<Value, StepFailure> {
