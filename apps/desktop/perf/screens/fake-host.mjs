@@ -206,7 +206,9 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
         return (window.__opens ?? []).splice(0);
       case "path_kind":
         return "missing";
-      // 에디터 탭의 새 창의 label.
+      // 에디터 탭의 새 창을 메뉴로 열 자리와, 그 창의 label.
+      case "tab_window_beside":
+        return { left: 88, top: 138, width: args.width, height: args.height };
       case "tab_window_claim":
         return `popout-${++windows}`;
       case "tabs_drag_move":

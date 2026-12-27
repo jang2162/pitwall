@@ -21,7 +21,7 @@ use tauri::{
     WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
-use super::{Tabs, contract, later, on_main, warn_err};
+use super::{Bounds, Tabs, contract, later, on_main, warn_err};
 use crate::windows;
 
 const LABEL_PREFIX: &str = "popout-";
@@ -197,12 +197,82 @@ pub(super) fn claim<R: Runtime>(app: &AppHandle<R>, owner: &str) -> Option<Strin
 
 /// 페이지가 창을 열며 청한 상자(화면 좌표). WebKitGTK 는 `window.open` 의 크기 · 자리를 앱에 넘기지 않아 페이지가 따로 알린다. Wayland 는 자리를
 /// 받지 않는다.
-#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize, serde::Serialize)]
 pub struct Place {
-    left: f64,
-    top: f64,
-    width: f64,
-    height: f64,
+    pub(super) left: f64,
+    pub(super) top: f64,
+    pub(super) width: f64,
+    pub(super) height: f64,
+}
+
+/// 메뉴로 여는 새 창의 상자: `window`(지금 창의 왼쪽 위)에서 비껴, `area`(그 창이 있는 화면에서 메뉴 막대 · Dock 을 뺀 자리) 안에 제목 줄부터 아래
+/// 끝까지 들게. `taken` 은 이미 떠 있는 새 창들의 왼쪽 위다 — 꼭 포개지지 않게 한다.
+pub(super) fn aside(
+    window: (f64, f64),
+    area: Bounds,
+    size: (f64, f64),
+    taken: &[(f64, f64)],
+) -> Place {
+    const ASIDE: f64 = 48.;
+    const STEP: f64 = 28.;
+    /// 크기는 창 안쪽의 것이고 자리는 바깥의 것이다. OS 마다 다른 제목 줄이 들 만큼 비운다.
+    const TITLE: f64 = 40.;
+    let (x, y) = (f64::from(area.x), f64::from(area.y));
+    let (across, down) = (f64::from(area.width), f64::from(area.height) - TITLE);
+    let (width, height) = (size.0.min(across), size.1.min(down));
+    let fit = |left: f64, top: f64| {
+        (
+            left.min(x + across - width).max(x),
+            top.min(y + down - height).max(y),
+        )
+    };
+    let mut at = fit(window.0 + ASIDE, window.1 + ASIDE);
+    let near = |a: &(f64, f64), b: &(f64, f64)| (a.0 - b.0).abs() < 1. && (a.1 - b.1).abs() < 1.;
+    while taken.iter().any(|t| near(t, &at)) {
+        let next = fit(at.0 + STEP, at.1 + STEP);
+        // 화면의 오른쪽 아래 끝까지 찼다.
+        if near(&next, &at) {
+            break;
+        }
+        at = next;
+    }
+    Place {
+        left: at.0,
+        top: at.1,
+        width,
+        height,
+    }
+}
+
+/// 탭 `owner` 가 메뉴로 여는 새 창의 상자. 탭이 그 탭의 새 창 `from` 에 있으면 그 창 옆이다. 페이지에 맡기지 않는다 — macOS 의 웹뷰는 제 창이
+/// 어디 있는지 모른다.
+fn beside<R: Runtime>(
+    app: &AppHandle<R>,
+    owner: &str,
+    from: Option<&str>,
+    size: (f64, f64),
+) -> tauri::Result<Option<Place>> {
+    let tabs = app.state::<Tabs>();
+    let label = match from.filter(|w| owner_of(app, w).as_deref() == Some(owner)) {
+        Some(window) => Some(window.to_owned()),
+        None => tabs.window_label_of(owner),
+    };
+    let Some(window) = label.and_then(|label| app.get_window(&label)) else {
+        return Ok(None);
+    };
+    let corner = |window: &tauri::Window<R>| -> tauri::Result<(f64, f64)> {
+        let at = window.outer_position()?.to_logical(window.scale_factor()?);
+        Ok((at.x, at.y))
+    };
+    let Some(area) = super::work_area_of(&window)? else {
+        return Ok(None);
+    };
+    let open: Vec<String> = tabs.popouts().open.keys().cloned().collect();
+    let taken: Vec<_> = open
+        .iter()
+        .filter_map(|label| corner(&app.get_window(label)?).ok())
+        .collect();
+    Ok(Some(aside(corner(&window)?, area, size, &taken)))
 }
 
 /// 그 OS 창이 에디터 탭의 새 창이면 연 탭의 웹뷰 label. 새 창에는 제 스크립트가 없어 메뉴 · 알림은 이 웹뷰가 받는다.
@@ -345,6 +415,24 @@ fn destroy<R: Runtime>(app: &AppHandle<R>, labels: Vec<String>) {
         "closing the window of an editor tab",
         destroyed.and_then(|r| r),
     );
+}
+
+#[tauri::command]
+pub async fn tab_window_beside<R: Runtime>(
+    webview: Webview<R>,
+    from: Option<String>,
+    width: f64,
+    height: f64,
+) -> Result<Option<Place>, String> {
+    let owner = webview.label().to_owned();
+    super::commands::blocking(&webview, move |app| {
+        on_main(app, move |app| {
+            beside(app, &owner, from.as_deref(), (width, height))
+        })
+        .and_then(|place| place)
+        .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]

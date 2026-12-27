@@ -89,6 +89,7 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("tabs_set_visible", TABS),
     ("tabs_reload", TABS),
     // 에디터 탭의 새 창(src/layout/tab-windows.ts, tabs/popout.rs).
+    ("tab_window_beside", &[Project]),
     ("tab_window_claim", &[Project]),
     ("tab_window_close", &[Project]),
     ("tab_window_raise", &[Project]),
@@ -229,6 +230,7 @@ mod tests {
                 "write_clipboard",
                 "mcp_approval_notify",
                 "debug_stopped_attention",
+                "tab_window_beside",
                 "tab_window_claim",
                 "tab_window_close",
                 "tab_window_raise"

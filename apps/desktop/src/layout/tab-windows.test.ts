@@ -65,6 +65,51 @@ const skeleton = () =>
     api.groups.some((g) => g.id === id && g.api.location.type === "grid"),
   );
 
+describe("where it opens", () => {
+  const places = () =>
+    opened.features.map((f) =>
+      ["left", "top"].map((k) => Number(new RegExp(`${k}=(-?\\d+)`).exec(f)?.[1])),
+    );
+
+  // macOS 의 웹뷰는 제 창이 어디 있든 0 과 화면의 높이를 준다.
+  it("asks the app instead of trusting the page", async () => {
+    vi.spyOn(window, "screenX", "get").mockReturnValue(0);
+    vi.spyOn(window, "screenY", "get").mockReturnValue(1080);
+    expect(await tabWindows.open(file("a"))).toBe(true);
+    expect([places(), opened.besides]).toEqual([[[88, 138]], [null]]);
+  });
+
+  it("opens beside the window the tab is in", async () => {
+    await tabWindows.open(file("a"));
+    const b = file("b");
+    b.api.moveTo({ group: api.groups.find(isTabWindowGroup)! });
+    await tabWindows.open(b);
+    expect(opened.besides).toEqual([null, "popout-1"]);
+  });
+
+  it("does not ask when the tab is dropped somewhere", async () => {
+    await tabWindows.open(file("a"), BOX);
+    expect([places(), opened.besides]).toEqual([[[BOX.left, BOX.top]], []]);
+  });
+
+  it("still opens when the app cannot answer", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    opened.answersBeside(() => Promise.reject(new Error("no")));
+    expect(await tabWindows.open(file("a"))).toBe(true);
+  });
+
+  it("opens nothing when the tab closed while asking", async () => {
+    const a = file("a");
+    opened.answersBeside(async (_from, size) => {
+      a.api.close();
+      return { left: 0, top: 0, ...size };
+    });
+    expect(await tabWindows.open(a)).toBe(false);
+    expect(opened.windows).toEqual([]);
+    expect(await tabWindows.open(file("b"), BOX)).toBe(true);
+  });
+});
+
 describe("opening", () => {
   it("moves the tab with its content and learns the label of the window", async () => {
     file("a");

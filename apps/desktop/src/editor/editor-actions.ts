@@ -20,7 +20,7 @@ import type { Action } from "@pitwall/keymap";
 
 import { isTabWindowGroup } from "../layout/dock-groups";
 import type { ProjectStrings } from "../layout/strings";
-import { besideWindow, type TabWindows } from "../layout/tab-windows";
+import type { TabWindows } from "../layout/tab-windows";
 import {
   isFileTab,
   otherTabs,
@@ -75,7 +75,7 @@ export function editorActions(deps: {
             return group !== undefined && !(isTabWindowGroup(group) && tabWindows.isAlone(group));
           },
           run: withTab(async (panel) => {
-            if (await tabWindows.open(panel, besideWindow(panel))) workspace.focus(panel.id);
+            if (await tabWindows.open(panel)) workspace.focus(panel.id);
             else deps.onWindowFailed?.();
           }),
         },

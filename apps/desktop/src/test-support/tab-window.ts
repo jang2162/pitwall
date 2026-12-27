@@ -12,12 +12,21 @@ export function fakeTabWindows() {
   const claimed: string[] = [];
   const closed: string[] = [];
   const raised: string[] = [];
+  /** 옆에 열 자리를 물은 것: 탭이 든 새 창(본 창이면 `null`). */
+  const besides: (string | null)[] = [];
+  const features: string[] = [];
+  let answerBeside: TabWindowsNative["beside"] = async (_from, size) => ({
+    left: 88,
+    top: 138,
+    ...size,
+  });
   let mode: "open" | "refuse" | "hang" = "open";
   const real = window.open.bind(window);
-  vi.spyOn(window, "open").mockImplementation((url, target, features) => {
+  vi.spyOn(window, "open").mockImplementation((url, target, wanted) => {
     asked.push(String(url));
+    features.push(String(wanted));
     if (mode === "refuse") return null;
-    const made = real("about:blank", target, features)!;
+    const made = real("about:blank", target, wanted)!;
     windows.push(made);
     // 닫힌 창의 문서도 쥔 쪽에는 그대로 남는다. happy-dom 의 `close` 는 요소까지 허문다.
     let shut = false;
@@ -33,6 +42,10 @@ export function fakeTabWindows() {
   });
   let tellClosing: (label: string) => void = () => {};
   const native: TabWindowsNative = {
+    beside: (from, size) => {
+      besides.push(from);
+      return answerBeside(from, size);
+    },
     claim: async () => {
       const label = `popout-${windows.length}`;
       claimed.push(label);
@@ -58,6 +71,10 @@ export function fakeTabWindows() {
     vanishes: (at: number) => windows[at]!.close(),
     windows,
     asked,
+    besides,
+    /** 연 창마다 청한 크기와 자리(`window.open` 의 셋째 인자). */
+    features,
+    answersBeside: (answer: TabWindowsNative["beside"]) => (answerBeside = answer),
     claimed,
     /** 앱에 없애 달라고 한 창. */
     closed,

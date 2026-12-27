@@ -2,7 +2,7 @@
 
 use std::sync::atomic::AtomicBool;
 
-use super::super::popout::{admits, build, is_page, page_for};
+use super::super::popout::{Place, admits, aside, build, is_page, page_for};
 use super::*;
 
 const PAGE: &str = "tauri://localhost/index.html";
@@ -163,6 +163,76 @@ fn a_page_learns_and_closes_only_its_own_windows() {
     assert!(destroyed(&first) && !destroyed(&second));
     // 이미 닫힌 창이면 할 것이 없다.
     close(&a, &first).unwrap();
+}
+
+/// 메뉴로 여는 새 창은 지금 창에서 비껴, 그 창이 있는 화면 안에 온전히 든다.
+#[test]
+fn a_window_opened_from_the_menu_stays_on_the_screen() {
+    let screen = |x, y, width, height| Bounds {
+        x,
+        y,
+        width,
+        height,
+    };
+    // 메뉴 막대 24, Dock 85.
+    let main = screen(0, 24, 1920, 971);
+    let size = (480., 415.);
+    let at = |window, area, size, taken: &[(f64, f64)]| {
+        let Place {
+            left,
+            top,
+            width,
+            height,
+        } = aside(window, area, size, taken);
+        let (x, y) = (f64::from(area.x), f64::from(area.y));
+        let (right, bottom) = (x + f64::from(area.width), y + f64::from(area.height));
+        // 제목 줄(macOS 28, Windows 31)까지 화면 안이다.
+        assert!(left >= x && top >= y, "{left},{top}");
+        assert!(left + width <= right && top + height + 31. <= bottom);
+        (left, top, width, height)
+    };
+    assert_eq!(at((40., 90.), main, size, &[]), (88., 138., 480., 415.));
+    // 본 창이 전체 화면이다.
+    assert_eq!(at((0., 0.), main, size, &[]), (48., 48., 480., 415.));
+    // 본 창이 오른쪽 아래 끝에 있거나 화면 밖으로 나가 있다.
+    assert_eq!(at((1700., 900.), main, size, &[]).0, 1440.);
+    assert_eq!(at((-600., 90.), main, size, &[]).0, 0.);
+    // 새 창이 화면보다 크다.
+    let small = screen(0, 24, 800, 500);
+    assert_eq!(
+        at((40., 90.), small, (1100., 900.), &[]),
+        (0., 24., 800., 460.)
+    );
+    // 본 창이 왼쪽 · 아래 모니터에 있다.
+    let left = screen(-1440, 0, 1440, 900);
+    assert_eq!(at((-1400., 50.), left, size, &[]).0, -1352.);
+    let below = screen(0, 1080, 1440, 900);
+    assert_eq!(at((40., 1100.), below, size, &[]).1, 1148.);
+    // 이미 있는 새 창과 꼭 포개지지 않는다. 자리가 다 찼으면 포갠다.
+    let first = at((40., 90.), main, size, &[(88., 138.)]);
+    assert_eq!((first.0, first.1), (116., 166.));
+    let corner = (1440., 540.);
+    let last = at((1700., 900.), main, size, &[corner]);
+    assert_eq!((last.0, last.1), corner);
+}
+
+#[test]
+fn a_page_asks_where_to_open_a_window() {
+    let f = fixture();
+    number_from(&f, 500);
+    let (a, b) = (f.open("alpha"), f.open("beta"));
+    let ask = |tab: &str, from: Value| {
+        let args = json!({ "from": from, "width": 480., "height": 415. });
+        f.invoke(tab, "tab_window_beside", args).unwrap()
+    };
+    let place = ask(&a, Value::Null);
+    assert_eq!(
+        (&place["width"], &place["height"]),
+        (&json!(480.), &json!(415.))
+    );
+    // 남의 창을 대면 제 탭의 창 옆이다.
+    let theirs = open(&f, &b);
+    assert_eq!(ask(&a, json!(theirs)), ask(&a, Value::Null));
 }
 
 /// 그릴 페이지가 사라진 창은 남지 않는다. 다른 탭의 창은 그대로다.

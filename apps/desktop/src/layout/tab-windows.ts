@@ -42,6 +42,14 @@ export interface TabWindowBox {
 }
 
 export interface TabWindowsNative {
+  /**
+   * 메뉴로 여는 새 창의 상자: 지금 창 옆, 그 창이 있는 화면 안. `from` 은 탭이 든 새 창의 label(본 창이면 없다). 페이지의 `screenX` · `screenY` 로
+   * 정하지 않는다 — macOS 의 웹뷰는 제 창의 자리를 몰라 0 과 화면의 높이를 준다.
+   */
+  beside(
+    from: string | null,
+    size: { width: number; height: number },
+  ): Promise<TabWindowBox | null>;
   /** 이 페이지가 방금 연 창의 label. `place` 는 연 상자다 — Linux 의 웹뷰는 앱에 그것을 알려 주지 않는다. */
   claim(place: TabWindowBox): Promise<string | null>;
   /** 이 페이지가 닫은 창을 없앤다. */
@@ -53,6 +61,7 @@ export interface TabWindowsNative {
 }
 
 export const tauriTabWindows: TabWindowsNative = {
+  beside: (from, size) => invoke<TabWindowBox | null>("tab_window_beside", { from, ...size }),
   claim: (place) => invoke<string | null>("tab_window_claim", { place }),
   close: (window) => invoke("tab_window_close", { window }),
   raise: (window) => invoke("tab_window_raise", { window }),
@@ -93,25 +102,26 @@ const DROP_MARK = "data-window-drop";
 
 /** 새 창의 크기. 편집기 하나를 읽고 고치기 좋은 만큼. */
 const SIZE = { min: { width: 480, height: 320 }, max: { width: 1100, height: 900 } };
-/** 메뉴로 열 때 지금 창에서 비켜 두는 거리. */
-const ASIDE = 48;
 /** 놓은 자리가 탭 줄의 첫 탭 위가 되게 한다. */
 const GRIP = { x: 60, y: 14 };
 
-/** 탭이 있던 그룹만 한 상자를 지금 창 옆에, `at`(화면 좌표)이 있으면 그 자리에. */
-export function besideWindow(panel: IDockviewPanel, at?: { x: number; y: number }): TabWindowBox {
-  const { element } = panel.group;
-  const { width, height } = element.getBoundingClientRect();
-  const win = element.ownerDocument.defaultView!;
+/** 탭이 있던 그룹만 한 크기. */
+function sizeFor(panel: IDockviewPanel) {
+  const { width, height } = panel.group.element.getBoundingClientRect();
   const fit = (value: number, min: number, max: number) =>
     Math.round(Math.min(max, Math.max(min, value)));
   return {
-    left: Math.round(at ? at.x - GRIP.x : win.screenX + ASIDE),
-    top: Math.round(at ? at.y - GRIP.y : win.screenY + ASIDE),
     width: fit(width, SIZE.min.width, SIZE.max.width),
     height: fit(height, SIZE.min.height, SIZE.max.height),
   };
 }
+
+/** 탭을 놓은 자리(화면 좌표)의 상자. */
+const boxAt = (panel: IDockviewPanel, at: ScreenPoint): TabWindowBox => ({
+  left: Math.round(at.x - GRIP.x),
+  top: Math.round(at.y - GRIP.y),
+  ...sizeFor(panel),
+});
 
 export function createTabWindows(
   api: DockviewApi,
@@ -258,22 +268,40 @@ export function createTabWindows(
         return;
       }
       if (isTabWindowGroup(panel.group) && self.isAlone(panel.group)) return;
-      void self.open(panel, besideWindow(panel, at)).then((ok) => onMoved?.(panel, ok));
+      void self.open(panel, boxAt(panel, at)).then((ok) => onMoved?.(panel, ok));
     },
   });
+
+  /** 지금 창 옆의 상자. 앱이 답하지 못하면 창은 뜨되 자리는 어림이다. */
+  async function besideNow(panel: IDockviewPanel): Promise<TabWindowBox> {
+    const size = sizeFor(panel);
+    const doc = panel.group.element.ownerDocument;
+    const known = [...windows.values()].find((w) => w.document === doc);
+    try {
+      const box = await native.beside((await known?.label) ?? null, size);
+      if (box) return box;
+    } catch (error) {
+      console.warn("[tab-windows] cannot ask where to open a window", error);
+    }
+    return { left: 0, top: 0, ...size };
+  }
 
   const self = {
     /**
      * 에디터 탭을 새 창으로 옮긴다. 옮겼으면 `true`. 열지 못했으면(다른 창을 여는 중이거나 앱이 거절했다) 탭은 있던 자리에 있다. 사람의
-     * 손짓을 처리하는 자리에서 기다림 없이 부른다(머리 주석).
+     * 손짓을 처리하는 자리에서 바로 부른다. `box` 가 없으면 지금 창 옆이다.
      */
-    async open(panel: IDockviewPanel, position: TabWindowBox): Promise<boolean> {
+    async open(panel: IDockviewPanel, box?: TabWindowBox): Promise<boolean> {
       if (opening || !isEditorPanel(panel)) return false;
       opening = true;
       const from = panel.group.id;
       let window: Window | undefined;
-      const limit = setTimeout(() => window?.close(), limitMs);
+      let limit: ReturnType<typeof setTimeout> | undefined;
       try {
+        const position = box ?? (await besideNow(panel));
+        // 자리를 묻는 동안 탭이 닫혔다.
+        if (api.getPanel(panel.id) !== panel) return false;
+        limit = setTimeout(() => window?.close(), limitMs);
         const opened = await api.addPopoutGroup(panel, {
           popoutUrl: TAB_WINDOW_PAGE,
           position,

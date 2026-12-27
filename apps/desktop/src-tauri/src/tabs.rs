@@ -447,28 +447,44 @@ fn screen_bounds<R: Runtime>(
     app: &AppHandle<R>,
     area: impl Fn(&Monitor) -> (PhysicalPosition<i32>, PhysicalSize<u32>),
 ) -> Vec<Bounds> {
-    let bounds = |m: &Monitor| {
-        let (position, size) = area(m);
-        let position = position.to_logical::<i32>(m.scale_factor());
-        let size = size.to_logical::<u32>(m.scale_factor());
-        Bounds {
-            x: position.x,
-            y: position.y,
-            width: size.width,
-            height: size.height,
-        }
-    };
     // mock 은 모니터를 모른다.
     if cfg!(test) {
-        return vec![Bounds {
-            x: 0,
-            y: 0,
-            width: 1440,
-            height: 900,
-        }];
+        return vec![TEST_SCREEN];
     }
     let monitors = app.available_monitors().unwrap_or_default();
+    let bounds = |m: &Monitor| {
+        let (position, size) = area(m);
+        logical_bounds(position, size, m.scale_factor())
+    };
     monitors.iter().map(bounds).collect()
+}
+
+const TEST_SCREEN: Bounds = Bounds {
+    x: 0,
+    y: 0,
+    width: 1440,
+    height: 900,
+};
+
+fn logical_bounds(position: PhysicalPosition<i32>, size: PhysicalSize<u32>, scale: f64) -> Bounds {
+    let position = position.to_logical::<i32>(scale);
+    let size = size.to_logical::<u32>(scale);
+    Bounds {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    }
+}
+
+/// 그 창이 있는 화면에서 메뉴 막대 · Dock 을 뺀 자리.
+fn work_area_of<R: Runtime>(window: &Window<R>) -> tauri::Result<Option<Bounds>> {
+    if cfg!(test) {
+        return Ok(Some(TEST_SCREEN));
+    }
+    let monitor = window.current_monitor()?;
+    Ok(monitor
+        .map(|m| logical_bounds(m.work_area().position, m.work_area().size, m.scale_factor())))
 }
 
 /// 창의 지금 자리 · 크기를 적는다. 전체 화면 · 최소화 · (macOS 밖의) 최대화 동안의 값은 되살릴 자리가 아니라 건너뛴다.

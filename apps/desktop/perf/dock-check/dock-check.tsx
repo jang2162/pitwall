@@ -74,6 +74,7 @@ function Page() {
     let opened = 0;
     const tabWindows = createTabWindows(api, {
       native: {
+        beside: async (_from, size) => ({ left: 88, top: 138, ...size }),
         claim: async () => `popout-${++opened}`,
         close: async (w) => void closed.push(w),
         raise: async () => {},

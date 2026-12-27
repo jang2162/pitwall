@@ -242,6 +242,7 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::tabs::commands::tabs_drag_slots,
             crate::tabs::commands::tabs_set_visible,
             crate::tabs::commands::tabs_reload,
+            crate::tabs::popout::tab_window_beside,
             crate::tabs::popout::tab_window_claim,
             crate::tabs::popout::tab_window_close,
             crate::tabs::popout::tab_window_raise,
