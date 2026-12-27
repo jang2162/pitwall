@@ -99,12 +99,22 @@ const lines = (paths: readonly string[]) => paths.map(baseName).join("\n");
 
 /** 확인 창에 보이는 이름의 수. */
 const NAMES_MAX = 12;
-/** 지울 것의 이름. 여럿이면 줄마다 하나이고, 넘치면 끝에 `…` 를 둔다(전체 수는 문장에 있다). */
-const names = (paths: readonly string[]) =>
-  lines(paths.slice(0, NAMES_MAX)) + (paths.length > NAMES_MAX ? "\n…" : "");
 
 export function fileOps(deps: FileOpsDeps) {
   const { strings: T } = deps;
+
+  /** 프로젝트 기준의 경로. 이름만 보이면 한 줄로 이은 폴더(`docs/guides`)의 어느 폴더에 하는 일인지 알 수 없다. */
+  const shown = (path: string) => {
+    const root = deps.model.getRoot();
+    if (root === undefined || path === root || !isWithin(path, root)) return baseName(path);
+    return path
+      .slice(root.length)
+      .replace(/^[/\\]+/, "")
+      .replaceAll("\\", "/");
+  };
+  /** 지울 것의 경로. 여럿이면 줄마다 하나이고, 넘치면 끝에 `…` 를 둔다(전체 수는 문장에 있다). */
+  const names = (paths: readonly string[]) =>
+    paths.slice(0, NAMES_MAX).map(shown).join("\n") + (paths.length > NAMES_MAX ? "\n…" : "");
 
   /** 조작 실패를 알린다. 겹치는 이름이면 그 이름으로. */
   function failed(e: unknown, name: string, title: (message: string) => string) {
@@ -142,7 +152,7 @@ export function fileOps(deps: FileOpsDeps) {
     async create(dir: string, kind: "file" | "dir"): Promise<string | undefined> {
       const name = await askName({
         title: kind === "file" ? T.name.newFile : T.name.newFolder,
-        hint: T.name.in(baseName(dir)),
+        hint: T.name.in(shown(dir)),
         initial: "",
       });
       if (!name) return undefined;
@@ -163,7 +173,12 @@ export function fileOps(deps: FileOpsDeps) {
       const parent = parentOf(path);
       if (parent === undefined) return undefined;
       const current = baseName(path);
-      const name = await askName({ title: T.name.rename, initial: current, selectStem: true });
+      const name = await askName({
+        title: T.name.rename,
+        hint: T.name.renameOf(shown(path)),
+        initial: current,
+        selectStem: true,
+      });
       if (!name || name === current) return undefined;
       try {
         const moved = await deps.rpc.rename(path, joinPath(parent, name));

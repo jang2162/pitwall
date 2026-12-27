@@ -167,18 +167,31 @@ function TreeRowView({
         ? FileSymlink
         : File;
   const at = query ? matchAt(row.name, query) : -1;
-  const name: ReactNode =
-    at < 0 ? (
-      row.name
-    ) : (
+  /** `row.name` 의 `from` 부터 `to` 앞까지. 찾은 곳을 칠한다. */
+  const part = (from: number, to: number): ReactNode => {
+    const start = Math.max(from, at);
+    const end = Math.min(to, at + (query?.length ?? 0));
+    if (at < 0 || start >= end) return row.name.slice(from, to);
+    return (
       <>
-        {row.name.slice(0, at)}
-        <mark className="bg-ui-match text-ui-accent-foreground">
-          {row.name.slice(at, at + query!.length)}
-        </mark>
-        {row.name.slice(at + query!.length)}
+        {row.name.slice(from, start)}
+        <mark className="bg-ui-match text-ui-accent-foreground">{row.name.slice(start, end)}</mark>
+        {row.name.slice(end, to)}
       </>
     );
+  };
+  // 이은 줄에서는 바깥 폴더를 흐리게 둔다 — 또렷한 맨 안쪽 폴더가 동작이 닿는 폴더다.
+  const inner = row.name.length - entry.name.length;
+  const name = (
+    <>
+      {row.through.length > 0 && (
+        <span data-joined="" className="text-ui-muted-foreground">
+          {part(0, inner)}
+        </span>
+      )}
+      {part(row.through.length > 0 ? inner : 0, row.name.length)}
+    </>
+  );
   const git = useGitDecoration(entry.path);
   // git 상태 색이 흐림보다 앞선다 — 벤더 파일도 바뀌었으면 바뀐 색이다. ignore 된 항목은 git.ignored 색에 기울임(색이 아닌 표지)이다.
   const tone = git

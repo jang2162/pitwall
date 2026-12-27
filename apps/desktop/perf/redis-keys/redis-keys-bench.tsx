@@ -190,7 +190,7 @@ async function main() {
   // 2) 그룹 k(100만 키)를 펼친다.
   const group = document.querySelector<HTMLElement>("[data-group='k:']")!;
   const e0 = performance.now();
-  group.click();
+  group.querySelector<SVGElement>("svg")!.parentElement!.click();
   await until("the first key row", () => document.querySelector("[data-key='k:0']") !== null);
   await nextFrame();
   const expandMs = performance.now() - e0;

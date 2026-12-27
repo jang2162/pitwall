@@ -232,10 +232,11 @@ body {
   --dv-drag-over-background-color: color-mix(in srgb, var(--pw-ui-accent) 25%, transparent);
 }
 
-/* 선은 두 가지다(docs/design/10-ui.md 「구분선」): 창과 창 사이는 진하게, 한 창 안은 옅게. macOS 의 「대비 증가」 에서는 둘 다 글자의 색이다. */
+/* 선의 색은 두 가지다(docs/design/10-ui.md 「카드와 구분선」): 카드의 테두리 · 두 문서 사이 · 카드로 나누지 않는 창의 칸 사이, 그리고 한 창 안. macOS 의
+   「대비 증가」 에서는 둘 다 글자의 색이다. */
 :root {
   --app-window-line: var(--pw-ui-windowBorder);
-  /* 창 사이의 선의 두께. ui/split.tsx 의 `WINDOW_LINE` 과 같다. 창 안의 선은 1px 이다. */
+  /* 두 문서 사이와, 카드로 나누지 않는 창의 칸 사이. ui/split.tsx 의 `WINDOW_LINE` 과 같다. 카드의 테두리와 창 안의 선은 1px 이다. */
   --app-window-line-width: 2px;
   --app-inner-line: var(--pw-ui-innerBorder);
   /* 트리의 세로 안내선. */
@@ -250,7 +251,7 @@ body {
   }
 }
 
-/* 창 안의 것이 창 사이의 선 위로 올라오지 않는다 — 굴러가지 않는 표 머리(`sticky` 의 `z-10`)가 선을 가렸다. */
+/* 창 안의 것이 카드의 테두리와 손잡이 위로 올라오지 않는다 — 굴러가지 않는 표 머리(`sticky` 의 `z-10`)가 선을 가렸다. */
 [data-tool-window] {
   isolation: isolate;
 }

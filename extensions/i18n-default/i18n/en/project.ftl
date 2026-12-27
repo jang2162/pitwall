@@ -365,8 +365,10 @@ file-ops-menu-open-in-terminal = Open in Terminal
 file-ops-name-new-file = New File
 file-ops-name-new-folder = New Folder
 file-ops-name-rename = Rename
-# $folder: the name of the folder it goes into
+# $folder: the path of the folder it goes into, from the project root
 file-ops-name-in = In “{ $folder }”
+# $path: the path of the item, from the project root
+file-ops-name-rename-of = Renames “{ $path }”
 file-ops-name-label = Name
 file-ops-name-empty = Enter a name
 file-ops-name-separator = A name cannot contain / or \

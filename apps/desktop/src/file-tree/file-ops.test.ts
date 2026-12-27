@@ -127,6 +127,28 @@ describe("remove", () => {
   });
 });
 
+describe("the questions", () => {
+  // 한 줄로 이은 폴더(`docs/guides`)에서 어느 폴더에 하는 일인지 이름만으로는 알 수 없다.
+  it("name the item by its path from the project root", async () => {
+    const t = setup();
+    await t.deps.model.setRoot("/r");
+    await t.ops.create("/r/docs/guides", "file");
+    await t.ops.create("/r", "dir");
+    await t.ops.rename("/r/docs/guides");
+    await t.ops.remove(["/r/docs/guides"]);
+    await t.ops.remove(["/r/docs/guides", "/r/src/guides"]);
+    expect(vi.mocked(t.deps.askName).mock.calls.map(([q]) => q.hint)).toEqual([
+      T.name.in("docs/guides"),
+      T.name.in("r"),
+      T.name.renameOf("docs/guides"),
+    ]);
+    const asked = vi.mocked(t.deps.confirm).mock.calls.map(([q]) => JSON.stringify(q));
+    expect(asked[0]).toContain("docs/guides");
+    expect(asked[1]).toContain("docs/guides");
+    expect(asked[1]).toContain("src/guides");
+  });
+});
+
 describe("importDrop", () => {
   it("reports taken names, skipped special files and a cancelled copy", async () => {
     const importDrop = vi.fn(async () => ({

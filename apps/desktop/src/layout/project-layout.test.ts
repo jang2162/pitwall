@@ -513,6 +513,52 @@ describe("dock sizes", () => {
     expect(dockSizes(api).left).toBe(300);
   });
 
+  it("keeps the sizes over restarts, folds and a window that shrinks and grows, with a gap", async () => {
+    let storage = memoryStorage();
+    // 앱의 차례다: 되살린 뒤에 크기를 지키기 시작한다(project-window.tsx 의 ProjectDock).
+    const start = () => {
+      const element = document.createElement("div");
+      document.body.append(element);
+      const api = createDockview(element, {
+        ...DOCK_DRAG,
+        createComponent: () => ({ element: document.createElement("div"), init: () => {} }),
+        createTabComponent: () => ({ element: document.createElement("div"), init: () => {} }),
+        theme: { ...themeLight, gap: 6 },
+      });
+      api.layout(WIDTH, HEIGHT);
+      restoreLayout(api, storage);
+      trackHiddenPanels(api);
+      trackDockLayout(api, element, 6);
+      return api;
+    };
+    let api = start();
+    dragSash(api, "leftTop", { x: 40 });
+    dragSash(api, "leftTop", { y: 30 });
+    dragSash(api, "bottom", { y: -60 }, { before: true });
+    await settle();
+    const kept = { ...dockSizes(api) };
+    const drawn = docksOf(api);
+    for (let i = 0; i < 6; i++) {
+      collapseDock(api, "bottom");
+      collapseDock(api, "leftBottom");
+      expandDock(api, "leftBottom");
+      expandDock(api, "bottom");
+      api.layout(500, 300);
+      await settle();
+      api.layout(1700, 1000);
+      await settle();
+      api.layout(WIDTH, HEIGHT);
+      await settle();
+      expect(docksOf(api)).toEqual(drawn);
+      storage = memoryStorage();
+      saveLayout(api, storage);
+      api = start();
+      await settle();
+      expect(dockSizes(api)).toEqual(kept);
+      expect(docksOf(api)).toEqual(drawn);
+    }
+  });
+
   it("changes only what the dragged divider moves", async () => {
     const api = dockview();
     buildDefaultLayout(api);

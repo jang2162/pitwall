@@ -257,6 +257,43 @@ it("speed-searches the visible rows by typing", async () => {
   expect(selectedPath()).toBe("/r/main.rs");
 });
 
+it("dims the outer folders of a joined row, and finds and moves over it as one row", async () => {
+  const model = modelOf({
+    "/r": [dir("docs"), file("a.md")],
+    "/r/docs": [dir("guides")],
+    "/r/docs/guides": [file("x.md")],
+  });
+  model.setJoinsFolders(true);
+  await model.setRoot("/r");
+  await render(model);
+  await act(async () => model.expand("/r/docs"));
+  await settle();
+  const joined = () => row("/r/docs/guides")!;
+  expect(row("/r/docs")).toBeNull();
+  expect(joined().querySelector("[data-joined]")!.textContent).toBe("docs/");
+  expect(joined().textContent).toContain("docs/guides");
+
+  tree().focus();
+  await mouse(row("/r/docs/guides/x.md")!, "click");
+  await key(tree(), "ArrowLeft"); // 부모는 이은 줄 하나다
+  expect(selectedPath()).toBe("/r/docs/guides");
+  await key(tree(), "ArrowDown");
+  expect(selectedPath()).toBe("/r/docs/guides/x.md");
+
+  // 찾은 글이 두 폴더에 걸쳐도 이름은 그대로다.
+  await key(tree(), "s");
+  const input = document.querySelector<HTMLInputElement>("input[aria-label]")!;
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    setter.call(input, "s/gui");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+  expect(selectedPath()).toBe("/r/docs/guides");
+  expect([...joined().querySelectorAll("mark")].map((m) => m.textContent)).toEqual(["s/", "gui"]);
+  expect(joined().textContent).toContain("docs/guides");
+});
+
 it("shows a link that points outside the root as such, and never expands or opens it", async () => {
   const model = modelOf({
     "/r": [

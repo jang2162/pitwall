@@ -352,8 +352,10 @@ file-ops-menu-open-in-terminal = 터미널에서 열기
 file-ops-name-new-file = 새 파일
 file-ops-name-new-folder = 새 폴더
 file-ops-name-rename = 이름 바꾸기
-# $folder: 만들 자리의 폴더 이름
+# $folder: 만들 폴더의 경로(프로젝트 기준)
 file-ops-name-in = ‘{ $folder }’ 폴더에 만듭니다
+# $path: 바꿀 항목의 경로(프로젝트 기준)
+file-ops-name-rename-of = ‘{ $path }’의 이름을 바꿉니다
 file-ops-name-label = 이름
 file-ops-name-empty = 이름을 입력하세요
 file-ops-name-separator = 이름에 /와 \는 사용할 수 없습니다
@@ -361,7 +363,7 @@ file-ops-name-dots = 사용할 수 없는 이름입니다
 file-ops-ok = 확인
 file-ops-cancel = 취소
 file-ops-delete-title = 휴지통으로 이동할까요?
-# $count: 항목 수, $name: 이름(여럿이면 줄마다 하나)
+# $count: 항목 수, $name: 경로(프로젝트 기준, 여럿이면 줄마다 하나)
 file-ops-delete-body =
     { $count ->
         [1] { $name }
@@ -457,7 +459,7 @@ task-title-git-branch-create = 브랜치 만드는 중
 task-title-git-branch-rename = 브랜치 이름 변경하는 중
 task-title-git-branch-delete = 브랜치 삭제하는 중
 task-title-git-tag-create = 태그 만드는 중
-task-title-git-fetch = fetch 하는 중
+task-title-git-fetch = 원격을 가져오는 중
 task-title-git-pull = pull 하는 중
 task-title-git-push = push 하는 중
 action-task-demo = 데모 작업 실행
@@ -812,8 +814,8 @@ branch-tree-as-of-fetch = 마지막으로 가져온(fetch) 때 기준입니다
 branch-tree-gone = 원격에서 삭제된 브랜치: { $name }
 branch-tree-no-upstream = 연결된 원격 브랜치가 없습니다
 # $ago: 지난 시간(「3시간 전」)
-branch-tree-fetched = fetch { $ago }
-branch-tree-never-fetched = fetch 기록 없음
+branch-tree-fetched = { $ago } 가져옴
+branch-tree-never-fetched = 가져온 적 없음
 branch-tree-tools = 브랜치 도구
 branch-tree-expand-all = 모두 펼치기
 branch-tree-collapse-all = 모두 접기

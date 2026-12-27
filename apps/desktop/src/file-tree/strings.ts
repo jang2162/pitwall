@@ -40,6 +40,7 @@ export function fileTreeStrings(t: Translate) {
         newFolder: t("file-ops-name-new-folder"),
         rename: t("file-ops-name-rename"),
         in: (folder: string) => t("file-ops-name-in", { folder }),
+        renameOf: (path: string) => t("file-ops-name-rename-of", { path }),
         label: t("file-ops-name-label"),
         empty: t("file-ops-name-empty"),
         separator: t("file-ops-name-separator"),
