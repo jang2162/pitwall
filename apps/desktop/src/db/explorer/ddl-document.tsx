@@ -24,7 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDbAccessPrompt } from "../safety/access-prompt";
 
 import { useEditorFont } from "../../editor/editor-font";
-import { openTab, tabParams } from "../../editor/editor-tabs";
+import { openTab, showTab, tabParams } from "../../editor/editor-tabs";
 import type { EditorWorkspace } from "../../editor/editor-workspace";
 import type { EditorFont } from "../../editor/extensions";
 import { fontTheme } from "../../editor/extensions/operations";
@@ -73,7 +73,7 @@ export function openDdlDocument(
     return db?.kind === "ddl" && db.connectionId === connectionId && sameObject(db.object, object);
   });
   if (existing) {
-    existing.api.setActive();
+    showTab(existing);
     return existing;
   }
   const spec: DdlSpec = { kind: "ddl", tabId: newDbTabId(), connectionId, object };

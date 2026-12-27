@@ -10,7 +10,7 @@ import type { Action } from "@pitwall/keymap";
 import { useEffect, useMemo, useRef } from "react";
 import { createStore } from "zustand";
 
-import { openTab, tabParams } from "../../editor/editor-tabs";
+import { openTab, showTab, tabParams } from "../../editor/editor-tabs";
 import type { EditorWorkspace } from "../../editor/editor-workspace";
 import { useRegisterActions } from "../../keymap/keymap-provider";
 import { useNotify } from "../../notifications/notifications";
@@ -53,7 +53,7 @@ export function openRedisDocument(
     );
   });
   if (existing) {
-    existing.api.setActive();
+    showTab(existing);
     return existing;
   }
   const spec: RedisSpec = { kind: "redis", tabId: newDbTabId(), connectionId, database };

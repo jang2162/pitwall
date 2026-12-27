@@ -66,6 +66,7 @@ import {
   type RecentTabs,
   tabParams,
   trackRecentTabs,
+  showTab,
 } from "./editor-tabs";
 import { qualifyOpen } from "../open-with/active-worktree";
 import { machineOf } from "../checkout/checkout";
@@ -403,7 +404,7 @@ export function createEditorWorkspace(deps: EditorWorkspaceDeps) {
       );
       if (!panel) return false;
     }
-    panel.api.setActive();
+    showTab(panel);
     // 고른 팝업(최근 위치 · 줄로 이동 · 검색)이 닫히며 포커스를 이전 자리로 돌려놓은 뒤에도 에디터에 둔다.
     const id = panel.id;
     requestAnimationFrame(() => focus(id));

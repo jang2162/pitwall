@@ -58,6 +58,12 @@ export function tabParams(panel: IDockviewPanel): EditorTabParams {
   return (panel.params ?? { path: "" }) as unknown as EditorTabParams;
 }
 
+/** 이미 열린 탭을 앞에 세우고, 다른 창에 있으면 그 창도 앞으로 가져온다. `api.setActive` 만 부르면 다른 창의 탭은 눌러도 보이지 않는다. */
+export function showTab(panel: IDockviewPanel) {
+  panel.api.setActive();
+  raiseWindowOf(panel.group.element.ownerDocument);
+}
+
 /** git 문서 탭인가(파일 문서가 아니다). */
 export function isGitTab(panel: IDockviewPanel): boolean {
   return tabParams(panel).git !== undefined;
@@ -188,9 +194,9 @@ export function openTab(
   const existing = findTab(api, path, { group: known, recent });
   if (existing) {
     if (!preview) keepTab(existing);
-    existing.api.setActive();
-    // 다른 창에 열려 있다. 훑어보는 것(미리보기)이면 창을 바꾸지 않는다.
-    if (!preview) raiseWindowOf(existing.group.element.ownerDocument);
+    // 다른 창에 열려 있을 수 있다. 훑어보는 것(미리보기)이면 창을 바꾸지 않는다.
+    if (preview) existing.api.setActive();
+    else showTab(existing);
     return { panel: existing, created: false };
   }
   const group = known ?? newEditorGroup(api);

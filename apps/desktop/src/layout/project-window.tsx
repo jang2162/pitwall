@@ -67,7 +67,13 @@ import { PaneSizesProvider } from "../ui/split";
 import { ViewStatesProvider } from "../ui/view-state";
 import { Toasts } from "../ui/toast";
 import { EditorTabHeader } from "../editor/editor-tab";
-import { EDITOR_PANEL, EDITOR_TAB_HEADER, editorPanels, tabParams } from "../editor/editor-tabs";
+import {
+  EDITOR_PANEL,
+  EDITOR_TAB_HEADER,
+  editorPanels,
+  showTab,
+  tabParams,
+} from "../editor/editor-tabs";
 import {
   createEditorWorkspace,
   type EditorWorkspace,
@@ -1295,7 +1301,7 @@ function ProjectWindowBody({
           run: () => {
             const tab = workspace.activeTab();
             if (!tab) return;
-            tab.api.setActive();
+            showTab(tab);
             workspace.focus(tab.id);
           },
         },

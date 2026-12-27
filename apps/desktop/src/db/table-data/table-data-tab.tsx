@@ -5,7 +5,7 @@
 import type { ObjectRef } from "@pitwall/rpc-client";
 import { useCallback } from "react";
 
-import { openTab, tabParams } from "../../editor/editor-tabs";
+import { openTab, showTab, tabParams } from "../../editor/editor-tabs";
 import { type EditorWorkspace, useEditorWorkspace } from "../../editor/editor-workspace";
 import type { DbDocumentProps } from "../documents/db-document-panel";
 import { type DbDocumentSpec, dbDocumentKey, newDbTabId } from "../documents/spec";
@@ -54,7 +54,7 @@ export function openTableDataTab(
     );
   });
   if (existing) {
-    existing.api.setActive();
+    showTab(existing);
     workspace.focus(existing.id);
     return existing.id;
   }

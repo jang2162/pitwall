@@ -11,7 +11,7 @@ import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { dbDocumentDetail } from "../db/documents/spec";
 import { gitDocumentDetail } from "../git/documents/spec";
-import { baseName, isEditorPanel, tabParams } from "./editor-tabs";
+import { baseName, isEditorPanel, showTab, tabParams } from "./editor-tabs";
 import type { EditorWorkspace } from "./editor-workspace";
 import { listenEverywhere } from "../window/app-windows";
 import { OverWindow } from "../window/overlay-window";
@@ -47,7 +47,7 @@ export function useTabSwitcher(workspace: EditorWorkspace): {
       const id = s.ids[s.index];
       const panel = id === undefined ? undefined : workspace.api()?.getPanel(id);
       if (!panel) return;
-      panel.api.setActive();
+      showTab(panel);
       workspace.view(panel.id)?.focus();
     },
     [workspace, update],

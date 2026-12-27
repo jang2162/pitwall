@@ -149,6 +149,7 @@ it("opens one tab per object and remembers that it was opened here", async () =>
   const existing = {
     params: { path: "db:ddl:old", db: { ...SPEC, tabId: "old" } },
     api: { setActive: vi.fn() },
+    group: { element: document.body },
   } as unknown as IDockviewPanel;
   const other = {
     params: {
