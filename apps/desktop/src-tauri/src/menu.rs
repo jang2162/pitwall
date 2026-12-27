@@ -47,7 +47,8 @@
 //! 처리한 키는 메뉴로 오지 않는다), 다른 OS 에서는 메뉴에 단축키를 걸지 않는다([`shows_key`]).
 
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use pw_i18n::{FluentArgs, I18n, Localizer};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
@@ -246,7 +247,35 @@ pub fn relabel<R: Runtime>(app: &AppHandle<R>, l: &Localizer) -> Result<(), Stri
 /// 바꾼다) 메인 스레드에서 잡지 않는다 — [`KeymapMenuItems`] 도 같다.
 struct MoveMenu<R: Runtime> {
     submenu: Submenu<R>,
-    applied: Mutex<Option<Moves>>,
+    applied: Latest<Option<Moves>>,
+}
+
+/// 마지막 상태만 남기면 되는 일의 차례. 도는 것 하나와 그 뒤에 기다리는 것 하나까지만 둔다. 부를 때마다 스레드에서 기다리게 하면 창의 포커스
+/// 사건이 몰릴 때(Windows) 블로킹 스레드가 다 차서 파일 읽기까지 멈춘다.
+struct Latest<T> {
+    waiting: AtomicBool,
+    value: Mutex<T>,
+}
+
+impl<T> Latest<T> {
+    const fn new(value: T) -> Self {
+        Self {
+            waiting: AtomicBool::new(false),
+            value: Mutex::new(value),
+        }
+    }
+
+    /// 일을 하나 띄워야 하는가. 아니면 기다리는 것이 지금의 상태까지 본다.
+    fn ask(&self) -> bool {
+        !self.waiting.swap(true, Ordering::AcqRel)
+    }
+
+    /// 띄운 일의 차례. 상태는 이 뒤에 읽는다.
+    fn turn(&self) -> MutexGuard<'_, T> {
+        let value = self.value.lock().unwrap_or_else(PoisonError::into_inner);
+        self.waiting.store(false, Ordering::Release);
+        value
+    }
 }
 
 /// 옮기기 항목들의 상태.
@@ -260,14 +289,17 @@ struct Moves {
 
 /// 옮기기 항목들을 지금의 창 · 탭에 맞춘다. 어느 스레드에서 불러도 되고 기다리지 않는다. 시험 앱에는 메뉴가 없다.
 pub fn refresh_moves<R: Runtime>(app: &AppHandle<R>) {
-    if app.try_state::<MoveMenu<R>>().is_none() {
+    if !app
+        .try_state::<MoveMenu<R>>()
+        .is_some_and(|menu| menu.applied.ask())
+    {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let menu = app.state::<MoveMenu<R>>();
         // 잠금 안에서 읽는다 — 겹쳐 불리면 나중에 읽은 것이 남는다.
-        let mut applied = menu.applied.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut applied = menu.applied.turn();
         let (to_new_window, targets) = {
             let focused = tabs::focused_window(&app);
             app.state::<Tabs>().moves_from(focused.as_deref())
@@ -753,7 +785,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     app.manage(MenuLabels { entries: labels });
     app.manage(MoveMenu {
         submenu: move_to_window,
-        applied: Mutex::new(None),
+        applied: Latest::new(None),
     });
 
     #[cfg(target_os = "macos")]
@@ -932,6 +964,26 @@ fn send_action<R: Runtime>(app: &AppHandle<R>, webview: &str, action: &str) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 도는 동안 몇 번을 청해도 하나만 더 기다리고, 그것이 마지막 상태를 본다.
+    #[test]
+    fn a_burst_of_requests_waits_as_one() {
+        let latest = Latest::new(0);
+        assert!(latest.ask());
+        let running = latest.turn();
+        let mut state = 0;
+        let asked = (0..1000)
+            .filter(|n| {
+                state = *n;
+                latest.ask()
+            })
+            .count();
+        assert_eq!(asked, 1);
+        drop(running);
+        *latest.turn() = state;
+        assert_eq!(*latest.turn(), 999);
+        assert!(latest.ask());
+    }
 
     /// 누르고 있는 키가 되풀이해 온 것은 키맵 액션과 「종료」 만 버린다. 키가 없는 항목은 마우스로만 고른다.
     #[test]
