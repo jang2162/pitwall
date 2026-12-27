@@ -1,7 +1,7 @@
 {
   "version": 3,
   "revisions": {
-    "default": 68
+    "default": 69
   },
   "sources": {
     "default:mcp/codegraph": "8ac143155467a0e5d254026b1543abed9100c46229b0172102d16ef1d746e041",
@@ -32,7 +32,7 @@
     "default:rules/browser/03-cdp.md": "1fa684076cd604721cf0c080e751ed03bd8266e916a294f3b7c8f82bf4a190ef",
     "default:rules/browser/04-shared-profile.md": "5f306b8212cff5572c7e8d1f2e012cd6ce7bd80e9ae0b1f985d61593635473d5",
     "default:rules/browser/05-page-scripts.md": "f4cd5fd94a30564e33a552a810dc453c75ffa0b59370a2ab821358d31670d3f7",
-    "default:rules/capturebound/00-captures-feedback.md": "2c51fd5685bd21961de910ae97cf36f6187ccb75c4f431c8eea4295daed3d4fb",
+    "default:rules/capturebound/00-captures-feedback.md": "193ae59349eae71270e61dacf738a3f54dfd4c134e0d6cf0461f7fe76814a298",
     "default:rules/capturebound/SETUP.md": "df6f0b149e7499fac19f9252ca2599298df2ac6de95699628c611e037f872faa",
     "default:rules/codegraph/00-index.md": "dfb04e418ad4e592a161c6cc0d895ba534c7191106b3945d91f4c29dde211f8e",
     "default:rules/codegraph/01-orca-setup.md": "4a7e292e43511c21672e3303568cf86e1778fccc3595598d3c692ace7a2cb20f",
@@ -52,7 +52,7 @@
     "default:rules/github-release/macos/01-notarization.md": "ed50f5bfadc08d8c599c5992d1aaccaa6adf46e2c9a3fa4faf698d0ccaf7bd87",
     "default:rules/github-release/macos/02-artifact-checks.md": "42d5dcff40a73266317bb3b422b4d7b6ae4b57aa9c48c3b8b2d955d32caca461",
     "default:rules/github-release/macos/03-release.md": "0036f77dd0a457c478e144447aea1dbbfe6b881d94243b16b0c2c78707eb5e93",
-    "default:rules/github-release/macos/04-channels.md": "4b27cb7d2898e4c850af96a4cd0535b4bfd526c492edaf0c52dbcbd3a608501e",
+    "default:rules/github-release/macos/04-channels.md": "26bdf66132f20fed175b87e0881da04ca8e14f4cf18c646f08d19bfcaadec360",
     "default:rules/github-release/macos/SETUP.md": "e3a3ccdae2e3ff481c2a89058c8d1c02f122aed05ec486e086c787cb04d413f9",
     "default:rules/github-release/macos/tauri/00-bundler.md": "91856068b76cb251a1c3f4118903fa211d6785f4aae1c096c09482a38bfd7eef",
     "default:rules/github-release/macos/tauri/01-updater.md": "4972d9124093b8215bf7eacaa25d9d458e23c6a870ec64cdf0768016ccf73e83",
@@ -308,7 +308,7 @@
       "items": [
         "default:rules/capturebound/00-captures-feedback.md"
       ],
-      "hash": "2c51fd5685bd21961de910ae97cf36f6187ccb75c4f431c8eea4295daed3d4fb"
+      "hash": "193ae59349eae71270e61dacf738a3f54dfd4c134e0d6cf0461f7fe76814a298"
     },
     {
       "path": ".guideline/rules/capturebound/SETUP.md",
@@ -448,7 +448,7 @@
       "items": [
         "default:rules/github-release/macos/04-channels.md"
       ],
-      "hash": "4b27cb7d2898e4c850af96a4cd0535b4bfd526c492edaf0c52dbcbd3a608501e"
+      "hash": "26bdf66132f20fed175b87e0881da04ca8e14f4cf18c646f08d19bfcaadec360"
     },
     {
       "path": ".guideline/rules/github-release/macos/SETUP.md",

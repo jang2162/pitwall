@@ -24,7 +24,7 @@ when: "화면 캡처를 올리거나 캡처 스크립트와 파일 이름을 정
 ## 같은 화면은 늘 같은 그림이 나오게 찍는다
 
 - **Why:** 그림이 조금이라도 다르면 새 버전이 된다. 시각, 난수, 움직임이 섞이면 고치지 않은 화면까지 매번 바뀐 것으로 나와, 사람이 무엇을 봐야 하는지 알 수 없다.
-- **How to apply:** 캡처 스크립트에서 시각과 자료를 고정하고 애니메이션을 끄고 글꼴이 다 온 뒤에 찍는다. 코드를 바꾸지 않고 두 번 올려 바뀐 화면이 0 인지 본다. Chromium 은 `--disable-partial-raster --num-raster-threads=1 --disable-gpu` 를 주면 글자 가장자리의 흔들림이 없어진다.
+- **How to apply:** 캡처 스크립트에서 시각과 자료를 고정하고 애니메이션을 끄고 글꼴이 다 온 뒤에 찍는다. 시각은 `Date` 만 고정한다. Playwright 의 `page.clock.setFixedTime` 은 `requestAnimationFrame` 까지 바꿔서, 열린 창이 투명한 채 찍힐 수 있고 오류도 나지 않는다. 코드를 바꾸지 않고 두 번 올려 바뀐 화면이 0 인지 본다. Chromium 은 `--disable-partial-raster --num-raster-threads=1 --disable-gpu` 를 주면 글자 가장자리의 흔들림이 없어진다.
 
 ## 반영완료에는 내가 올린 캡처의 ID 를 붙이고, 닫는 것은 사람에게 맡긴다
 
