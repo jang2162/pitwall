@@ -10,7 +10,7 @@ import type { NotificationInput } from "../../notifications/notifications";
 import type { GitConfirm } from "./git-dialogs";
 import { undoOfferArgs } from "./git-remote-feature";
 import { gitDialogStrings } from "./strings";
-import { NOT_MERGED, canUndo, offerUndo, undoMove } from "./undo";
+import { canUndo, NOT_MERGED, offerUndo, restoreBranches, undoMove } from "./undo";
 
 const T = gitDialogStrings(bundledTranslator("ko"));
 
@@ -179,4 +179,27 @@ it("checks git.undo.offer's arguments and puts the button only where an undo is 
   expect(notes[0]!.title).toBe(T.undo.moved("main", "pppppppp", "cccccccc"));
   expect(notes[0]!.action?.label).toBe(T.undo.button);
   expect(notes[1]!.action).toBeUndefined();
+});
+
+it("restores several branches each at its own commit, and tells which one it could not", async () => {
+  const { deps, calls, notes } = depsWith((_method, params) => {
+    if ((params as { name: string }).name === "b") throw new Error("b already exists");
+    return {};
+  });
+  const gone = (name: string) => ({
+    refName: `refs/heads/${name}`,
+    previous: name.repeat(40),
+    current: null,
+  });
+  await restoreBranches(deps, [gone("a"), gone("b"), gone("c")]);
+  expect(calls.map((c) => [c.method, c.params])).toEqual(
+    ["a", "b", "c"].map((name) => [
+      "git.branch.create",
+      { projectId: "p1", worktree: "/wt", name, start: name.repeat(40), checkout: false },
+    ]),
+  );
+  expect(notes.map((n) => [n.level, n.title, n.body])).toEqual([
+    ["info", deps.strings.undo.restoredMany(2), undefined],
+    ["error", deps.strings.undo.failed, "b: b already exists"],
+  ]);
 });

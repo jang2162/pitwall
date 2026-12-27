@@ -10,6 +10,7 @@ import {
   commitRows,
   groupEntries,
   itemCheck,
+  itemsOf,
   templateUnedited,
   toggleTargets,
   unstagePaths,
@@ -79,6 +80,21 @@ it("stages what is left of a mixed selection, and only then unstages it", () => 
   expect(toggleTargets(all).map((i) => i.path)).toEqual(["b", "c"]);
   expect(toggleTargets(g.staged).map((i) => i.path)).toEqual(["a"]);
   expect(toggleTargets([])).toEqual([]);
+});
+
+it("reaches from a folder only the files inside it, in the group it was picked in", () => {
+  const g = groupEntries(
+    porcelainEntries("M  src/a\nMM src/both\n M src/b\n M src2/c\n M srcx\n?? src/new"),
+  );
+  const of = (...picked: string[]) => itemsOf(g, picked).map((i) => i.key);
+  expect(of("folder:changes:src")).toEqual(["changes:src/b", "changes:src/both"]);
+  expect(of("folder:staged:src")).toEqual(["staged:src/a", "staged:src/both"]);
+  // 폴더와 그 안의 파일을 함께 골라도 한 번이다.
+  expect(of("folder:changes:src", "changes:src/b", "changes:srcx")).toEqual([
+    "changes:src/b",
+    "changes:src/both",
+    "changes:srcx",
+  ]);
 });
 
 it("drops only the template's untouched comment lines", () => {
