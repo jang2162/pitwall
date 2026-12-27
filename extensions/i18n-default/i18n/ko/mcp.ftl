@@ -141,6 +141,7 @@ mcp-approval-locked = 실수로 허용하지 않도록 잠시 잠겨 있습니�
 mcp-approval-deny = 거부
 mcp-approval-once = 이번만 허용
 mcp-approval-session = 이 세션 동안 허용
+mcp-approval-session-server = ‘이 세션 동안 허용’은 ‘{ $host }’에 대한 허용입니다. 이 에이전트가 세션 동안 ‘{ $host }’에 보내는 다른 명령도 묻지 않고 실행합니다.
 mcp-approval-window = 이 프로젝트 탭이 열려 있는 동안 CLI 허용
 mcp-approval-allow-machine = 이 세션 동안 { $machine } 허용
 mcp-approval-allow-machine-cli = 이 프로젝트 탭이 열려 있는 동안 { $machine }에서 CLI 허용

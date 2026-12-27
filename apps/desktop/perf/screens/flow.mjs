@@ -8,6 +8,7 @@
 import { join } from "node:path";
 
 import { openWindow, playwright, runAction, serve } from "./browser.mjs";
+import { APPROVAL } from "./data.mjs";
 
 const [dir, engine = "webkit", shots] = process.argv.slice(2);
 if (!dir) throw new Error("지은 앱 폴더를 준다");
@@ -98,7 +99,7 @@ const drag = async (page, [x, y], [tx, ty], during) => {
 };
 const node = (page, name) => page.locator(".react-flow__node", { hasText: name });
 const palette = (page, name) =>
-  page.getByRole("complementary", { name: "단계 추가" }).getByRole("button", { name });
+  page.getByRole("complementary", { name: "단계 추가" }).getByRole("button", { name, exact: true });
 const handle = (page, name) => page.getByRole("separator", { name });
 const tab = (page, name) => page.locator(".dv-tab", { hasText: name });
 const count = (page, what) => page.evaluate((k) => window[k].length, what);
@@ -116,7 +117,101 @@ const splitRight = async (page, name, over) => {
   await page.waitForTimeout(500);
 };
 
+/** 세 단계 깊이로 부르는 단계 200개. */
+function longPlan() {
+  const base = { writes: false, when: null, retry: 0, batch: null, params: [], expectRows: null };
+  const step = (id, inside, stepKind, more = {}) => ({
+    kind: "flowStep",
+    id,
+    name: id,
+    stepKind,
+    inside,
+    command: null,
+    message: null,
+    show: [],
+    ...base,
+    ...more,
+  });
+  const ssh = {
+    host: "files",
+    address: "deploy@files.example.com:22",
+    production: false,
+    timeoutSecs: 60,
+    script: 'cd /srv\n./publish.sh "$1"',
+    args: ["a b"],
+    env: [],
+    secretLooking: false,
+  };
+  return Array.from({ length: 40 }, (_, i) => `a${i + 1}`).flatMap((a) => [
+    step(a, [], "flow", { flow: "one" }),
+    step("b", [a], "flow", { flow: "two" }),
+    step("c", [a, "b"], "flow", { flow: "three" }),
+    step("d", [a, "b", "c"], "ssh", { ssh }),
+    step("e", [a, "b", "c"], "confirm", { message: "계속할까요?" }),
+  ]);
+}
+/** 긴 승인 창: 단추는 늘 창 안에 있고, 끝까지 보기 전에는 허용할 수 없다. */
+async function longApproval(page) {
+  await page.waitForTimeout(400);
+  const request = {
+    ...APPROVAL,
+    tool: "flow_run",
+    tier: "dangerous",
+    answers: ["deny", "once"],
+    plan: {
+      ...APPROVAL.plan,
+      tier: "dangerous",
+      changes: longPlan(),
+    },
+  };
+  const took = await page.evaluate(async (r) => {
+    const at = performance.now();
+    window.__stream("mcp.approvals", {
+      kind: "open",
+      request: { ...r, expiresAt: Date.now() + 271_000 },
+    });
+    while (!document.querySelector('[data-testid="flow-plan-step"]'))
+      await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return performance.now() - at;
+  }, request);
+  expect("긴 승인: 1초 안에 뜬다", took < 1000, took);
+  await page.waitForTimeout(1300);
+  const dialog = page.getByTestId("mcp-approval-dialog");
+  expect("긴 승인: 단계 200개", (await dialog.getByTestId("flow-plan-step").count()) === 200, 0);
+  const { width, height } = page.viewportSize();
+  const once = dialog.locator('[data-answer="once"]');
+  const inside = async () => {
+    for (const which of ["deny", "once"]) {
+      const b = await dialog.locator(`[data-answer="${which}"]`).boundingBox();
+      const ok = b && b.x >= 0 && b.y >= 0 && b.x + b.width <= width && b.y + b.height <= height;
+      expect(`긴 승인: ${which} 단추가 창 안에 있다`, ok, { b, width, height });
+    }
+  };
+  await inside();
+  expect("긴 승인: 끝까지 보기 전에는 허용할 수 없다", await once.isDisabled(), false);
+  const more = dialog.getByTestId("read-on").getByRole("button");
+  const last = dialog.getByTestId("flow-plan-step").last();
+  let presses = 0;
+  while ((await more.count()) > 0 && presses < 200) {
+    await more.press("Enter");
+    presses++;
+    await page.waitForTimeout(20);
+  }
+  const [b, box] = [await last.boundingBox(), await dialog.boundingBox()];
+  expect("긴 승인: 키보드로 끝까지 간다", presses > 5 && b.y + b.height <= box.y + box.height, {
+    presses,
+    b,
+    box,
+  });
+  await page.waitForTimeout(1300);
+  await inside();
+  expect("긴 승인: 끝을 본 뒤에는 허용할 수 있다", await once.isEnabled(), false);
+}
+
 const SCENES = {
+  long: longApproval,
+  longNarrow: longApproval,
   // 양쪽 손잡이를 끄는 동안 그림의 자리와 배율이 그대로다. 크기는 탭을 오가도 남고, 두 번 누르면 처음으로 돌아간다.
   async panes(page) {
     await openFlow(page);
@@ -294,7 +389,12 @@ const SCENES = {
     }
   },
 };
-const SIZES = { narrow: [700, 860], large: [2560, 1440], beside: [1920, 1000] };
+const SIZES = {
+  narrow: [700, 860],
+  longNarrow: [620, 480],
+  large: [2560, 1440],
+  beside: [1920, 1000],
+};
 
 const server = await serve(dir);
 const browser = await playwright()[engine].launch({ headless: true });

@@ -167,6 +167,7 @@ mcp-approval-locked = Locked for a moment to prevent accidental approval
 mcp-approval-deny = Deny
 mcp-approval-once = Allow once
 mcp-approval-session = Allow for this session
+mcp-approval-session-server = “Allow for this session” applies to “{ $host }”. Other commands this agent sends to “{ $host }” during the session also run without asking.
 mcp-approval-window = Allow the CLI while this project tab is open
 mcp-approval-allow-machine = Allow { $machine } for this session
 mcp-approval-allow-machine-cli = Allow the CLI on { $machine } while this project tab is open

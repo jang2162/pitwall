@@ -4,6 +4,7 @@
 // 값은 글로만 그린다 — 링크 · HTML 로 만들지 않고, 보이지 않는 글자는 표지로 드러낸다.
 
 import type { FlowStepResult, JsonValue, StepReport } from "@pitwall/rpc-client";
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { agentBlock, agentLine } from "../mcp/agent-text";
@@ -136,7 +137,25 @@ export function StepResult({
   onOpenAsk(): void;
 }) {
   const F = useFlowStrings();
-  const step = run.status.steps.find((s) => s.id === stepId) ?? run.status.steps[0];
+  const [inner, setInner] = useState<string>();
+  const [outerOf, setOuterOf] = useState(stepId);
+  if (outerOf !== stepId) {
+    setOuterOf(stepId);
+    setInner(undefined);
+  }
+  const at = inner ?? stepId;
+  const step =
+    run.status.steps.find((s) => s.id === at) ??
+    run.status.steps.find((s) => at !== undefined && s.id.startsWith(`${at}/`)) ??
+    run.status.steps[0];
+  const inside = step
+    ? run.status.steps.filter(
+        (s) => s.id.startsWith(`${step.id}/`) && !s.id.slice(step.id.length + 1).includes("/"),
+      )
+    : [];
+  const outer = step?.id.includes("/")
+    ? run.status.steps.find((s) => s.id === step.id.slice(0, step.id.lastIndexOf("/")))
+    : undefined;
   const [result, setResult] = useState<{ of: string; value: FlowStepResult | null }>();
   const id = step?.id;
   const done = step?.state === "done";
@@ -170,9 +189,21 @@ export function StepResult({
       role="group"
       aria-label={F.run.result}
     >
+      {outer && (
+        <Button className="self-start" onClick={() => setInner(outer.id)}>
+          <ArrowLeft size={11} aria-hidden />
+          <span className="truncate">{agentLine(outer.name)}</span>
+        </Button>
+      )}
       <h2 className="font-semibold break-words">{agentLine(step.name)}</h2>
       <StateText state={state} note={stepNote(step, F)} />
       {step.tries > 1 && <p className="text-ui-sm">{F.run.tries(step.tries)}</p>}
+      {step.server != null && (
+        <p className="text-ui-sm text-ui-muted-foreground">{F.run.host(agentLine(step.server))}</p>
+      )}
+      {run.status.kept?.includes(step.id) && (
+        <p className="text-ui-sm text-ui-muted-foreground">{F.resume.keptStep}</p>
+      )}
       {step.dbUser !== null && (
         <p className="text-ui-sm text-ui-muted-foreground">
           {F.run.dbUser(agentLine(step.dbUser))}
@@ -204,6 +235,26 @@ export function StepResult({
       {(step.state === "failed" || step.state === "unknown") && (
         <p className="break-keep">{F.run.notUndone}</p>
       )}
+      {inside.length > 0 && (
+        <ol
+          aria-label={F.run.inside}
+          data-testid="flow-inside"
+          className="flex flex-col rounded-sm border border-ui-border bg-ui-background"
+        >
+          {inside.map((s) => (
+            <li key={s.id} className="border-b border-ui-border last:border-b-0">
+              <button
+                type="button"
+                onClick={() => setInner(s.id)}
+                className="flex w-full flex-col items-start gap-0.5 px-2 py-1.5 text-left hover:bg-ui-hover"
+              >
+                <span className="max-w-full truncate">{agentLine(s.name)}</span>
+                <StateText state={shownState(run, s)} note={stepNote(s, F)} />
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
       {shown?.rows && <RowsTable rows={shown.rows} />}
       {shown?.text != null && (
         <pre className="max-h-96 overflow-auto rounded-sm border border-ui-border bg-ui-background p-2 font-mono text-ui-sm break-all whitespace-pre-wrap select-text">
@@ -213,7 +264,9 @@ export function StepResult({
       {(shown?.cut || (shown?.rows?.length ?? 0) > SHOWN_ROWS) && (
         <p className="text-ui-sm text-ui-muted-foreground">{F.run.cut}</p>
       )}
-      {shown === null && <p className="text-ui-muted-foreground">{F.run.noResult}</p>}
+      {shown === null && inside.length === 0 && (
+        <p className="text-ui-muted-foreground">{F.run.noResult}</p>
+      )}
       {step.state === "running" && state !== "asking" && <RunLog hub={hub} runId={run.runId} />}
       <p className="text-ui-sm break-keep text-ui-muted-foreground">{F.run.memory}</p>
     </div>

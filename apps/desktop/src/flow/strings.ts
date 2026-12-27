@@ -65,6 +65,9 @@ const REASONS: Record<StepReason, true> = {
 export function flowStrings(t: Translate) {
   return {
     flows: t("flow-flows"),
+    flow: t("flow-flow"),
+    below: t("flow-below"),
+    showBelow: t("flow-show-below"),
     cancel: t("flow-cancel"),
     retry: t("flow-retry"),
     none: t("flow-none"),
@@ -122,6 +125,7 @@ export function flowStrings(t: Translate) {
       add: t("flow-add"),
       addHint: t("flow-add-hint"),
       configs: t("flow-configs"),
+      otherFlows: t("flow-other-flows"),
       settings: t("flow-settings"),
       graph: t("flow-graph"),
       list: t("flow-list"),
@@ -163,6 +167,14 @@ export function flowStrings(t: Translate) {
       outputKind: (kind: "text" | "json" | "none") => t("flow-output-kind", { kind }),
       timeout: t("flow-timeout"),
       timeoutHint: t("flow-timeout-hint"),
+      timeoutSsh: t("flow-timeout-ssh"),
+      host: t("flow-host"),
+      productionHost: (name: string) => t("flow-host-production", { name }),
+      script: t("flow-script"),
+      scriptHint: t("flow-script-hint"),
+      scriptHere: t("flow-script-here"),
+      callHint: t("flow-call-hint"),
+      openFlow: t("flow-open-flow"),
       message: t("flow-message"),
       show: t("flow-show"),
       remove: t("flow-remove"),
@@ -195,6 +207,8 @@ export function flowStrings(t: Translate) {
           return t("flow-value-changed", { step: say.step });
         case "exit":
           return t("flow-value-exit", { step: say.step });
+        case "output":
+          return t("flow-value-output", { step: say.step, field: say.field });
         case "field":
           return t("flow-value-field", { step: say.step, field: say.field });
         case "item":
@@ -222,6 +236,7 @@ export function flowStrings(t: Translate) {
       batch: t("flow-pick-batch"),
       show: t("flow-pick-show"),
       param: (name: string) => t("flow-pick-param", { name }),
+      input: (name: string) => t("flow-pick-input", { name }),
       to: t("flow-pick-to"),
       connect: t("flow-connect"),
       circle: t("flow-circle"),
@@ -269,7 +284,35 @@ export function flowStrings(t: Translate) {
       show: t("flow-plan-show"),
       download: t("flow-plan-download"),
       secret: t("flow-plan-secret"),
+      production: t("flow-plan-production"),
+      calls: t("flow-plan-calls"),
       values: t("flow-plan-values"),
+    },
+    resume: {
+      open: t("flow-resume"),
+      restart: t("flow-restart"),
+      title: (name: string) => t("flow-resume-title", { name }),
+      from: (step: string) => t("flow-resume-from", { step }),
+      kept: t("flow-resume-kept"),
+      keptAge: (minutes: number) => t("flow-resume-kept-age", { minutes }),
+      keptStep: t("flow-resume-kept-step"),
+      changed: (count: number) => t("flow-resume-changed", { count }),
+      changedMark: t("flow-resume-changed-mark"),
+      checked: (step: string) => t("flow-resume-checked", { step }),
+      checkedHint: t("flow-resume-checked-hint"),
+      blocked: t("flow-resume-blocked"),
+      doneChanged: (steps: string) => t("flow-resume-done-changed", { steps }),
+      removed: (steps: string) => t("flow-resume-removed", { steps }),
+      cannotRun: t("flow-resume-cannot-run"),
+      quoted: (name: string) => t("flow-resume-quoted", { name }),
+      values: t("flow-resume-values"),
+      hidden: (length: number) => t("flow-resume-value-hidden", { length }),
+      length: (length: number) => t("flow-resume-value-length", { length }),
+      cut: (shown: number, length: number) => t("flow-resume-value-cut", { shown, length }),
+      more: t("flow-resume-value-more"),
+      less: t("flow-resume-value-less"),
+      gone: t("flow-resume-gone"),
+      go: t("flow-resume-go"),
     },
     run: {
       state: (state: ShownState) => t("flow-state", { state }),
@@ -281,6 +324,8 @@ export function flowStrings(t: Translate) {
       rowsChanged: (count: number) => t("flow-rows-changed", { count }),
       exit: (code: number) => t("flow-exit", { code }),
       tries: (count: number) => t("flow-tries", { count }),
+      host: (host: string) => t("flow-run-host", { host }),
+      inside: t("flow-run-inside"),
       dbUser: (user: string) => t("flow-db-user", { user }),
       notUndone: t("flow-not-undone"),
       /** 이 언어로 적은 까닭. 갈래를 모르면 없다(Host 의 글을 보인다). */

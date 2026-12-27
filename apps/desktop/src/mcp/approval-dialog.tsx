@@ -35,10 +35,12 @@ import { ConnectionNameField } from "../db/safety/name-confirm";
 import { ARM_DELAY_MS, useArmed, useJustRevealed } from "../ui/armed";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { ReadOn, useReadToEnd } from "../flow/read-to-end";
 import { AgentLine } from "./agent-view";
 import { clock } from "./clock";
 import { Changes, SUMMARY_CHARS } from "./plan-changes";
 import { answeredWith, type Press, repeatsAnswer } from "./repeat-press";
+import { agentLine } from "./agent-text";
 import { useMcpStrings } from "./strings";
 
 /** 셋째 단추의 답 — 없으면 `undefined`. */
@@ -71,6 +73,15 @@ export function namesRequired(plan: ToolPlan): string[] {
     if (!names.includes(change.connection.name)) names.push(change.connection.name);
   }
   return names;
+}
+
+/** 「세션 동안」 이 허락하는 원격 호스트. */
+function serverOf(plan: ToolPlan): string {
+  for (const c of plan.changes) {
+    if (c.kind === "ssh") return agentLine(c.host);
+    if (c.kind === "flowStep" && c.ssh) return agentLine(c.ssh.host);
+  }
+  return "";
 }
 
 /** 잠긴 단추의 자물쇠. 풀리면 사라지므로 누름은 단추가 받는다(git-prompts.tsx 의 `AnswerButton`). */
@@ -130,6 +141,12 @@ export function ApprovalDialog({
   const namesOk = required.every((name) => typed[name] === name);
   const body = useRef<HTMLDivElement>(null);
   const armed = useArmed(armDelayMs, epoch, undefined, body);
+  const reading = useReadToEnd(
+    body,
+    epoch,
+    plan.changes.some((c) => c.kind === "flowStep"),
+  );
+  const open = armed && namesOk && reading.whole;
   const justRevealed = useJustRevealed(armDelayMs, body);
   /** 잠금이 풀린 뒤 포인터가 내려간 허용 단추 — 포인터로 누른 허용은 이 단추여야 받는다. */
   const pressed = useRef<McpApprovalAnswer | undefined>(undefined);
@@ -138,10 +155,10 @@ export function ApprovalDialog({
     if (!armed) pressed.current = undefined;
   }, [armed]);
   const press = (answer: McpApprovalAnswer) => {
-    pressed.current = armed ? answer : undefined;
+    pressed.current = open ? answer : undefined;
   };
   const allow = (answer: McpApprovalAnswer, event: Press) => {
-    if (!armed || !namesOk) return;
+    if (!open) return;
     // `detail` 이 0 이면 키보드(Enter · Space)나 프로그램의 누름이다. 포인터 누름은 풀린 뒤에 이 단추에서 시작했어야 한다.
     if (event.detail > 0 && pressed.current !== answer) return;
     answeredWith(event);
@@ -192,6 +209,12 @@ export function ApprovalDialog({
               ))}
             </div>
           )}
+          <ReadOn reading={reading} />
+          {third === "session" && plan.rules.remember.kind === "server" && (
+            <p data-testid="mcp-approval-session-server" className="text-ui-sm break-keep">
+              {T.sessionServer(serverOf(plan))}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span
               data-testid="mcp-approval-remaining"
@@ -219,7 +242,7 @@ export function ApprovalDialog({
                 size="md"
                 data-answer="once"
                 data-locked={armed ? undefined : "true"}
-                disabled={!armed || !namesOk}
+                disabled={!open}
                 title={armed ? undefined : T.locked}
                 onPointerDown={() => press("once")}
                 onClick={(e) => allow("once", e)}
@@ -233,7 +256,7 @@ export function ApprovalDialog({
                 size="md"
                 data-answer={third}
                 data-locked={armed ? undefined : "true"}
-                disabled={!armed || !namesOk}
+                disabled={!open}
                 title={armed ? undefined : T.locked}
                 onPointerDown={() => press(third)}
                 onClick={(e) => allow(third, e)}
@@ -248,7 +271,7 @@ export function ApprovalDialog({
                 className="max-w-full"
                 data-answer="machine"
                 data-locked={armed ? undefined : "true"}
-                disabled={!armed || !namesOk}
+                disabled={!open}
                 title={armed ? undefined : T.locked}
                 onPointerDown={() => press("machine")}
                 onClick={(e) => allow("machine", e)}

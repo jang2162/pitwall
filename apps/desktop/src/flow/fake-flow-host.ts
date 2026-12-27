@@ -5,6 +5,7 @@ import {
   ERROR_CODE,
   type FlowConfirm,
   type FlowEdit,
+  type FlowResumePlan,
   type FlowStatus,
   type FlowStepResult,
   type JsonValue,
@@ -104,6 +105,8 @@ export class FakeFlowHost {
     changes: [],
     known: false,
   };
+  /** `flow.resumePlan` 의 답. */
+  resume: FlowResumePlan | undefined;
   statuses = new Map<string, FlowStatus>();
   results = new Map<string, FlowStepResult>();
   runs: Partial<RunInfo>[] = [];
@@ -169,6 +172,10 @@ export class FakeFlowHost {
               steps: flow.steps.length,
               writes: flow.steps.some((s) => s.access === "write"),
               commands: true,
+              servers: flow.steps.some((s) => s.type === "ssh"),
+              calls: flow.steps.flatMap((s) => (s.type === "flow" ? [s.flow] : [])),
+              inputs: flow.inputs ?? {},
+              outputs: Object.keys((flow.outputs as Table | undefined) ?? {}),
               problem: null,
               problemCode: null,
               problemLine: null,
@@ -210,6 +217,17 @@ export class FakeFlowHost {
       case "flow.run":
         if (p.confirmed !== this.plan.hash) throw refused(7201, this.plan as unknown as JsonValue);
         this.status({ runId: "r1" });
+        return this.runs.at(-1);
+      case "flow.resumePlan":
+        if (!this.resume) throw refused(ERROR_CODE.NOT_FOUND);
+        return this.resume;
+      case "flow.resume":
+        // 진짜 Host 처럼 한 번만 잇는다.
+        if (!this.resume?.confirm) throw refused(ERROR_CODE.CONFLICT);
+        if (p.confirmed !== this.resume.confirm.hash) throw refused(7201);
+        if (this.resume.unknown !== null && p.checked !== true) throw refused(-32602);
+        this.resume = { ...this.resume, problem: "gone", confirm: null };
+        this.status({ runId: "r2" });
         return this.runs.at(-1);
       case "flow.status": {
         const status = this.statuses.get(p.runId as string);

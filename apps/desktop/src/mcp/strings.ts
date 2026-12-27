@@ -155,6 +155,7 @@ export function mcpStrings(t: Translate) {
       deny: t("mcp-approval-deny"),
       once: t("mcp-approval-once"),
       session: t("mcp-approval-session"),
+      sessionServer: (host: string) => t("mcp-approval-session-server", { host }),
       window: t("mcp-approval-window"),
       machine: t("mcp-approval-machine"),
       machineNote: t("mcp-approval-machine-note"),

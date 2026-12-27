@@ -14,6 +14,7 @@ import { Changes } from "../mcp/plan-changes";
 import { useMcpStrings } from "../mcp/strings";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { ReadOn, useReadToEnd } from "./read-to-end";
 import { errorText } from "./flow-draft";
 import type { InputModel } from "./flow-model";
 import { useGuard } from "./guard";
@@ -74,6 +75,7 @@ export function FlowRunDialog({
   const body = useRef<HTMLDivElement>(null);
   const described = useId();
   const guard = useGuard(body, epoch, armDelayMs);
+  const reading = useReadToEnd(body, epoch);
 
   const target = useMemo(
     () => ({ projectId, worktree: worktree ?? null, id: flowId }),
@@ -87,6 +89,8 @@ export function FlowRunDialog({
     setError(undefined);
   };
 
+  /** 다시 그려지기 전에 잇달아 누른 것도 한 번만 보낸다. */
+  const sending = useRef(false);
   const first = useRef(true);
   useEffect(() => {
     if (sent.wrong.length > 0) return;
@@ -113,13 +117,15 @@ export function FlowRunDialog({
   const names = plan?.typeNames ?? [];
   const ready =
     fresh &&
+    reading.whole &&
     !busy &&
     error === undefined &&
     sent.wrong.length === 0 &&
     names.every((n) => typed[n] === n);
 
   const run = async () => {
-    if (!plan) return;
+    if (!plan || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setChanged(false);
     try {
@@ -138,6 +144,7 @@ export function FlowRunDialog({
         setTyped({});
         setChanged(true);
       } else setError(errorText(e));
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -151,6 +158,7 @@ export function FlowRunDialog({
       onClose={onClose}
       footer={
         <div className="flex w-full flex-col gap-3">
+          {plan && fresh && <ReadOn reading={reading} />}
           {names.length > 0 && (
             <div className="flex max-h-[25vh] flex-col gap-2 overflow-y-auto">
               {names.map((n) => (
@@ -180,7 +188,7 @@ export function FlowRunDialog({
               data-locked={guard.armed ? undefined : "true"}
               disabled={!ready || !guard.armed}
               title={guard.armed ? undefined : T.locked}
-              onPointerDown={guard.press}
+              onPointerDown={() => ready && guard.press()}
               onClick={(e) => {
                 if (ready && guard.allows(e)) void run();
               }}

@@ -7,7 +7,7 @@ import { memo, type ReactNode, useMemo } from "react";
 import { ConnectionMark } from "../db/safety/connection-mark";
 import { useDbSafetyStrings } from "../db/safety/strings";
 import { FlowChange, isFlowFile } from "../flow/flow-change";
-import { FlowInputsView, FlowStepView, stepNames } from "../flow/plan-step";
+import { FlowInputsView, FlowStepView, type ResumeView, stepNames } from "../flow/plan-step";
 import { useFlowStrings } from "../flow/strings";
 import { DiffView } from "../git/diff/diff-view";
 import { useRunStrings } from "../run/strings";
@@ -211,8 +211,10 @@ function Change({
   T,
   phrases,
   steps,
+  resume,
 }: {
   change: PlanChange;
+  resume?: ResumeView;
   T: Strings;
   phrases: Record<string, string>;
   /** 흐름의 단계 id 와 이름. */
@@ -235,7 +237,7 @@ function Change({
     case "flowInputs":
       return <FlowInputsView values={change.values} />;
     case "flowStep":
-      return <FlowStepView change={change} steps={steps} />;
+      return <FlowStepView change={change} steps={steps} resume={resume} />;
     default: {
       // 새 갈래를 더하는 행이 여기를 채운다 — 빠뜨리면 타입 검사가 실패한다.
       const unknown: never = change;
@@ -252,13 +254,23 @@ export const Changes = memo(function Changes({
   changes,
   T,
   phrases,
+  resume,
 }: {
+  /** 이어서 하는 실행의 확인이면. */
+  resume?: ResumeView;
   changes: readonly PlanChange[];
   T: Strings;
   phrases: Record<string, string>;
 }) {
   const content = useFlowStrings().confirm.content;
   const steps = useMemo(() => stepNames(changes), [changes]);
+  // 쿼리 단계의 SQL 은 그 단계와 같은 깊이다.
+  const depths: number[] = [];
+  let depth = 0;
+  for (const c of changes) {
+    if (c.kind === "flowStep") depth = c.inside?.length ?? 0;
+    depths.push(depth);
+  }
   if (changes.length === 0)
     return <p className="text-ui-sm text-ui-muted-foreground">{T.noChanges}</p>;
   return (
@@ -273,7 +285,19 @@ export const Changes = memo(function Changes({
       )}
       {changes.map((change, i) => (
         // 변경은 자리가 곧 순서다.
-        <Change key={i} change={change} T={T} phrases={phrases} steps={steps} />
+        <div
+          key={i}
+          className={
+            change.kind === "sql" && depths[i]! > 0 ? "border-l-2 border-ui-border pl-3" : undefined
+          }
+          style={
+            change.kind === "sql" && depths[i]! > 1
+              ? { marginLeft: (depths[i]! - 1) * 14 }
+              : undefined
+          }
+        >
+          <Change {...{ change, T, phrases, steps, resume }} />
+        </div>
       ))}
     </section>
   );

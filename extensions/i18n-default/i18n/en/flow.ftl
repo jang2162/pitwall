@@ -79,6 +79,8 @@ flow-kind =
     { $kind ->
         [query] Query
         [command] Command
+        [ssh] SSH command
+        [flow] Flow
         [unknown] Unknown step
        *[confirm] Confirm
     }
@@ -396,3 +398,58 @@ flow-mark =
         [removed] Removed
        *[changed] Changed
     }
+
+## Other flows and SSH commands
+
+flow-flow = Flow
+flow-other-flows = Other flows
+flow-timeout-ssh = For example 30s or 5m. 60 seconds when empty.
+flow-host = Remote host
+flow-host-production = { $name } (production server)
+flow-script = Script
+flow-script-hint = Pass values as arguments and read them as "$1" and "$2" in the script.
+flow-script-here = Write a script here
+flow-call-hint = The steps of this flow are also shown before it runs.
+flow-open-flow = Open flow
+flow-run-host = Remote host: { $host }
+flow-run-inside = Steps of this flow
+flow-plan-production = Production server
+flow-plan-calls = Runs another flow. Its steps follow below.
+flow-value-output = { $step }: { $field }
+
+## Resume
+
+flow-resume = Resume…
+flow-restart = Run from the start…
+flow-resume-title = Resume “{ $name }”
+flow-resume-from = It runs from the step “{ $step }”.
+flow-resume-kept = Steps that do not run again
+flow-resume-kept-age = Uses the results from { $minutes } minutes ago. Data that changed since then is not included.
+flow-resume-kept-step = This is the result of the earlier run. The step did not run again.
+flow-resume-changed =
+    { $count ->
+        [one] { $count } step changed after the earlier run. It is marked “Changed” below.
+       *[other] { $count } steps changed after the earlier run. They are marked “Changed” below.
+    }
+flow-resume-changed-mark = Changed
+flow-resume-checked = I checked that the step “{ $step }” did not run
+flow-resume-checked-hint = The connection was lost, so the result is not known. If it already ran, it will run twice. Check the remote host or the database first.
+flow-resume-blocked = The flow cannot be resumed
+flow-resume-done-changed = Finished steps changed: { $steps }. The earlier results cannot be used, so run the flow from the start.
+flow-resume-gone = The results of the earlier run are gone. Run the flow from the start.
+flow-resume-go = Resume
+flow-resume-removed = Steps removed after the earlier run: { $steps }
+flow-resume-cannot-run = The flow cannot run as it is now. Fix the problems in the editor and try again.
+flow-resume-quoted = “{ $name }”
+flow-resume-values = Values from the earlier run
+flow-resume-value-hidden = Hidden because it goes into an environment variable with a secret name ({ $length } characters)
+flow-resume-value-length = { $length } characters
+flow-resume-value-cut = First { $shown } of { $length } characters
+flow-resume-value-more = Show all
+flow-resume-value-less = Show less
+
+## Long confirmations
+
+flow-below = There is more below. Read to the end before you allow it.
+flow-show-below = Show more
+flow-pick-input = Input “{ $name }”

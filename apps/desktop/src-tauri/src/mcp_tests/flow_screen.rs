@@ -1,7 +1,7 @@
 //! 프로젝트 창의 화면(Vitest — `apps/desktop/src/flow/flow.host.test.tsx`)을 앱과 같은 Host, 진짜 DB, 진짜 프로세스에 이어 흐름 하나를 만들고
 //! 돌린다(25-flow-plan.md 「화면」). 화면만의 시험은 Host 를, Host 의 시험은 화면을 흉내 내므로 둘 사이의 어긋남을 보지 못한다.
 //!
-//! SQLite 는 늘 돈다. 다른 DB 는 `PW_TEST_FLOW_DB` 에 연결 파일의 글을 주고 `--ignored` 로 돌린다.
+//! SQLite 는 늘 돈다. 다른 DB 는 `PW_TEST_FLOW_DB` 에 연결 파일의 글을 주고 `--ignored` 로 돌린다. 같은 표를 쓰므로 `--test-threads 1` 이다.
 #![cfg(unix)] // Windows 에서 node 를 띄우는 길은 확인하지 못했다.
 
 use std::path::{Path, PathBuf};
@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pw_core::{Connection, HostRouter, Target};
+use pw_remote::{Backend, ConnectError, HostEntry, Link, Progress, RemoteHostSource};
 use pw_rpc::{Caller, Role};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -24,6 +25,8 @@ struct Screen {
     router: HostRouter,
     id: String,
     root: PathBuf,
+    /// 원격에 없으면 SSH 단계가 한 번 실패하는 파일.
+    marker: String,
 }
 
 impl Screen {
@@ -38,6 +41,7 @@ impl Screen {
         let s = Self {
             host,
             router,
+            marker: root.join("marker").display().to_string(),
             id,
             root,
         };
@@ -100,7 +104,7 @@ impl Screen {
     async fn control(&self, command: &str) -> Value {
         let read = |name: &str| std::fs::read_to_string(self.root.join(name)).ok();
         match command {
-            "project" => json!({ "projectId": self.id, "nasty": NASTY }),
+            "project" => json!({ "projectId": self.id, "nasty": NASTY, "marker": self.marker }),
             "files" => json!({
                 "flow": read(".pitwall/flow/reissue.toml"),
                 "layout": read(".pitwall/flow/reissue.layout.toml"),
@@ -163,8 +167,108 @@ impl Screen {
     }
 }
 
+/// 화면의 목록에 `box` 를 보인다. 진짜 백엔드는 사람의 `~/.ssh/config` 도 읽는다. 명령을 보내는 길(`SavedServers`)은 이것과 무관하게 진짜다.
+struct Listed;
+
+impl Backend for Listed {
+    fn hosts(&self, _settings: Option<&Value>) -> (Vec<HostEntry>, Vec<String>) {
+        let entry = HostEntry {
+            name: "box".into(),
+            host: "box".into(),
+            user: None,
+            port: None,
+            source: RemoteHostSource::Settings,
+            ssh_args: Vec::new(),
+            direct: None,
+            ssh: true,
+            access: Default::default(),
+        };
+        (vec![entry], Vec::new())
+    }
+
+    fn connect<'a>(
+        &'a self,
+        _entry: &'a HostEntry,
+        _expect: Option<&'a str>,
+        _progress: &'a (dyn Fn(Progress) + Send + Sync),
+    ) -> pw_core::BoxFuture<'a, Result<Link, ConnectError>> {
+        unreachable!("the flow does not use a link")
+    }
+
+    fn check<'a>(&'a self, _entry: &'a HostEntry) -> pw_core::BoxFuture<'a, Option<bool>> {
+        Box::pin(async { None })
+    }
+}
+
+/// 부르는 흐름 하나와 서버 하나를 더 둔다. `live` 는 진짜 sshd 의 설정이 든 폴더다.
+fn servers(screen: &mut Screen, live: Option<&Path>) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let config = &screen.host.paths.config;
+    let bin = config.join("test-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let (ssh, options, host) = match live {
+        Some(dir) => {
+            screen.marker = format!("/tmp/pw-screen-{}", std::process::id());
+            let ssh = "#!/bin/sh\nexec /usr/bin/ssh \"$@\"\n";
+            (ssh, dir.join("config"), "box-dash")
+        }
+        None => {
+            let options = config.join("ssh_config");
+            std::fs::write(&options, "Host *\n  IdentityAgent none\n").unwrap();
+            (super::flow::wide::FAKE, options, "box.example.com")
+        }
+    };
+    std::fs::write(bin.join("ssh"), ssh).unwrap();
+    std::fs::set_permissions(bin.join("ssh"), PermissionsExt::from_mode(0o700)).unwrap();
+    screen.host.global_settings(&format!(
+        "[[remote_hosts]]\nnickname = \"box\"\nhost = \"{host}\"\nssh_args = [\"-F\", {options:?}]\n"
+    ));
+    screen.host.remote.attach_backend(Arc::new(Listed));
+    std::fs::write(screen.root.join("nasty.txt"), NASTY).unwrap();
+    let flows = screen.root.join(".pitwall/flow");
+    std::fs::create_dir_all(&flows).unwrap();
+    std::fs::write(flows.join("inner.toml"), INNER).unwrap();
+}
+
+/// 다시 돌면 `x` 가 둘이 된다.
+const INNER: &str = r#"schema = 1
+name = "Inner"
+[inputs]
+id = { type = "integer", required = true }
+[[steps]]
+id = "said"
+type = "command"
+program = "cat"
+args = ["nasty.txt"]
+[[steps]]
+id = "mark"
+type = "query"
+needs = ["said"]
+connection = "db"
+access = "write"
+sql = "update invoices set status = status || 'x' where id = :id"
+params = { id = "${inputs.id}" }
+expect_rows = 1
+[outputs]
+said = "${steps.said.text}"
+"#;
+
+const MADE: &str = "goes from an empty list to changed rows";
+const RESUMED: &str = "calls a flow and a server, fails, and goes on";
+
 async fn from_the_screen(connection: &str) {
-    let screen = Arc::new(Screen::new(connection).await);
+    screen_test(Screen::new(connection).await, MADE).await;
+}
+
+async fn with_a_server(connection: &str, live: Option<&Path>) {
+    let mut screen = Screen::new(connection).await;
+    servers(&mut screen, live);
+    screen_test(screen, RESUMED).await;
+}
+
+async fn screen_test(screen: Screen, name: &str) {
+    let screen = Arc::new(screen);
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let serving = tokio::spawn({
@@ -183,7 +287,13 @@ async fn from_the_screen(connection: &str) {
     );
     let run = tokio::process::Command::new("node")
         .arg(&vitest)
-        .args(["run", "--reporter=json", "src/flow/flow.host.test.tsx"])
+        .args([
+            "run",
+            "--reporter=json",
+            "src/flow/flow.host.test.tsx",
+            "-t",
+            name,
+        ])
         .env("PW_TEST_HOST_PORT", port.to_string())
         .current_dir(desktop)
         .kill_on_drop(true)
@@ -209,9 +319,29 @@ async fn from_the_screen(connection: &str) {
     );
 }
 
+const SQLITE: &str = "schema = 1\nname = \"db\"\ndriver = \"sqlite\"\npath = \"app.db\"\n";
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_flow_made_on_the_screen_runs_to_the_end() {
-    from_the_screen("schema = 1\nname = \"db\"\ndriver = \"sqlite\"\npath = \"app.db\"\n").await;
+    from_the_screen(SQLITE).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stopped_flow_goes_on_from_the_screen() {
+    with_a_server(SQLITE, None).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs a PostgreSQL: PW_TEST_FLOW_DB is the text of a connection file"]
+async fn a_stopped_flow_goes_on_from_the_screen_on_a_server() {
+    with_a_server(&std::env::var("PW_TEST_FLOW_DB").unwrap(), None).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs the sshd of scripts/ssh-live.mjs"]
+async fn live_ssh_command_a_stopped_flow_goes_on_from_the_screen() {
+    let dir = std::env::var_os("PW_TEST_SSH_SHELLS").expect("run scripts/ssh-live.mjs");
+    with_a_server(SQLITE, Some(Path::new(&dir))).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

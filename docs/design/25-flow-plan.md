@@ -279,11 +279,11 @@ MySQL 의 표는 `crates/pw-db/tests/flow_step.rs` 가 지킨다. SQLite 는 그
 | FL-07 | SSH 단계 | `pw_run::runs::ssh_step`, `pw_flow::{file, check, host}` | 끝 |
 | FL-08 | 흐름 속 흐름 | `pw_flow::{check, host}` | 끝 |
 | FL-09 | 이어서 하기 | `pw_flow::{resume, host, methods}` | 끝 |
-| FL-10 | FL-07 ~ 09 의 화면 | `apps/desktop/src/flow` | 다음 |
+| FL-10 | FL-07 ~ 09 의 화면 | `apps/desktop/src/flow` | 끝 |
 
 ## 결정
 
-`crates/pw-remote/tests/live_flow_ssh.rs` 가 SSH 단계를 진짜 sshd 로 본다(`mise run test-ssh`). 화면에서 만든 흐름이 부르는 흐름과 SSH 단계를 지나 실패하고, 이어서 실행해 DB 까지 가는 것은 `mcp_tests/flow_screen.rs` 가 본다.
+`crates/pw-remote/tests/live_flow_ssh.rs` 가 SSH 단계를 진짜 sshd 로 본다(`mise run test-ssh`). 화면에서 만든 흐름이 부르는 흐름과 SSH 단계를 지나 실패하고, 이어서 실행해 DB 까지 가는 것은 `mcp_tests/flow_screen.rs` 가 본다. 진짜 sshd 로 하는 것은 `mise run test-ssh` 를 이 컴퓨터에서 돌릴 때만 든다. CI 의 그 잡은 앱을 짓지 못한다.
 
 노드의 종류, 파일로 저장하기, 그림 편집기, 한도는 주인이 확정한 설계다. 나머지는 만들며 정한 것이다.
 

@@ -12,8 +12,9 @@ import { clock } from "../mcp/clock";
 import { useMcpStrings } from "../mcp/strings";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
+import { ReadOn, useReadToEnd } from "./read-to-end";
 import { useGuard } from "./guard";
-import { CommandView, sayValue } from "./plan-step";
+import { CommandView, sayValue, SshView } from "./plan-step";
 import { useFlowStrings } from "./strings";
 
 const WHOLE = Number.POSITIVE_INFINITY;
@@ -42,12 +43,14 @@ export function FlowAskDialog({
   const T = useMcpStrings().approval;
   const body = useRef<HTMLDivElement>(null);
   const guard = useGuard(body, epoch, armDelayMs);
+  const reading = useReadToEnd(body, epoch);
+  const open = guard.armed && reading.whole;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const command = ask.kind === "command";
+  const command = ask.kind !== "confirm";
   return (
     <Dialog
       size="lg"
@@ -57,36 +60,39 @@ export function FlowAskDialog({
       showCloseButton={false}
       onClose={onDismiss}
       footer={
-        <div className="flex w-full items-center gap-2">
-          <span className="flex-1 text-ui-sm text-ui-muted-foreground">
-            {F.ask.left(clock(ask.expiresAt - now))}
-          </span>
-          <Button
-            size="md"
-            autoFocus
-            data-answer="stop"
-            onClick={(e) => {
-              if (guard.denies(e)) onAnswer(false);
-            }}
-          >
-            {command ? F.ask.deny : F.ask.stop}
-          </Button>
-          <Button
-            size="md"
-            data-answer="go"
-            data-locked={guard.armed ? undefined : "true"}
-            disabled={!guard.armed}
-            title={guard.armed ? undefined : T.locked}
-            onPointerDown={guard.press}
-            onClick={(e) => {
-              if (guard.allows(e)) onAnswer(true);
-            }}
-          >
-            {!guard.armed && (
-              <Lock size={12} aria-hidden className="pointer-events-none flex-none" />
-            )}
-            {command ? F.ask.allow : F.ask.proceed}
-          </Button>
+        <div className="flex w-full flex-col gap-3">
+          <ReadOn reading={reading} />
+          <div className="flex items-center gap-2">
+            <span className="flex-1 text-ui-sm text-ui-muted-foreground">
+              {F.ask.left(clock(ask.expiresAt - now))}
+            </span>
+            <Button
+              size="md"
+              autoFocus
+              data-answer="stop"
+              onClick={(e) => {
+                if (guard.denies(e)) onAnswer(false);
+              }}
+            >
+              {command ? F.ask.deny : F.ask.stop}
+            </Button>
+            <Button
+              size="md"
+              data-answer="go"
+              data-locked={guard.armed ? undefined : "true"}
+              disabled={!open}
+              title={guard.armed ? undefined : T.locked}
+              onPointerDown={() => open && guard.press()}
+              onClick={(e) => {
+                if (open && guard.allows(e)) onAnswer(true);
+              }}
+            >
+              {!guard.armed && (
+                <Lock size={12} aria-hidden className="pointer-events-none flex-none" />
+              )}
+              {command ? F.ask.allow : F.ask.proceed}
+            </Button>
+          </div>
         </div>
       }
     >
@@ -114,6 +120,7 @@ export function FlowAskDialog({
           </div>
         ))}
         {ask.command && <CommandView command={ask.command} />}
+        {ask.ssh && <SshView ssh={ask.ssh} />}
       </div>
     </Dialog>
   );

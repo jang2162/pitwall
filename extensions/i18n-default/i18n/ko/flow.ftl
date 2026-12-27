@@ -71,6 +71,8 @@ flow-kind =
     { $kind ->
         [query] 쿼리
         [command] 명령
+        [ssh] SSH 명령
+        [flow] 흐름
         [unknown] 알 수 없는 단계
        *[confirm] 확인
     }
@@ -368,3 +370,54 @@ flow-mark =
         [removed] 삭제
        *[changed] 변경
     }
+
+## 다른 흐름과 SSH 명령
+
+flow-flow = 흐름
+flow-other-flows = 다른 흐름
+flow-timeout-ssh = 예: 30s, 5m. 비우면 60초입니다.
+flow-host = 원격 호스트
+flow-host-production = { $name } (운영 서버)
+flow-script = 스크립트
+flow-script-hint = 값은 인수로 넘기고 스크립트에서 "$1", "$2"로 읽으세요.
+flow-script-here = 스크립트 직접 입력
+flow-call-hint = 이 흐름의 단계도 실행하기 전에 모두 함께 확인합니다.
+flow-open-flow = 흐름 열기
+flow-run-host = 원격 호스트: { $host }
+flow-run-inside = 이 흐름의 단계
+flow-plan-production = 운영 서버
+flow-plan-calls = 다른 흐름을 실행합니다. 그 흐름의 단계가 아래에 이어집니다.
+flow-value-output = { $step }: { $field }
+
+## 이어서 실행
+
+flow-resume = 이어서 실행…
+flow-restart = 처음부터 실행…
+flow-resume-title = ‘{ $name }’ 흐름을 이어서 실행합니다
+flow-resume-from = ‘{ $step }’ 단계부터 실행합니다.
+flow-resume-kept = 다시 실행하지 않는 단계
+flow-resume-kept-age = { $minutes }분 전 실행의 결과를 그대로 씁니다. 그동안 바뀐 데이터는 반영되지 않습니다.
+flow-resume-kept-step = 앞 실행의 결과입니다. 다시 실행하지 않았습니다.
+flow-resume-changed = 앞 실행 뒤에 바뀐 단계가 { $count }개 있습니다. 아래에 ‘바뀜’으로 표시했습니다.
+flow-resume-changed-mark = 바뀜
+flow-resume-checked = ‘{ $step }’ 단계가 실행되지 않은 것을 확인했습니다
+flow-resume-checked-hint = 연결이 끊겨 결과를 알 수 없습니다. 이미 실행되었다면 두 번 실행하게 됩니다. 원격 호스트나 DB에서 먼저 확인하세요.
+flow-resume-blocked = 이어서 실행할 수 없습니다
+flow-resume-done-changed = 끝난 단계가 바뀌었습니다: { $steps }. 앞 실행의 결과를 쓸 수 없으니 처음부터 실행하세요.
+flow-resume-gone = 앞 실행의 결과가 남아 있지 않습니다. 처음부터 실행하세요.
+flow-resume-go = 이어서 실행
+flow-resume-removed = 앞 실행 뒤에 지워진 단계: { $steps }
+flow-resume-cannot-run = 지금 흐름을 실행할 수 없습니다. 편집기에서 문제를 고친 뒤 다시 시도하세요.
+flow-resume-quoted = ‘{ $name }’
+flow-resume-values = 앞 실행의 결과로 들어갈 값
+flow-resume-value-hidden = 비밀 이름의 환경 변수에 들어가 숨겼습니다({ $length }자)
+flow-resume-value-length = 전체 { $length }자
+flow-resume-value-cut = 전체 { $length }자 가운데 앞 { $shown }자
+flow-resume-value-more = 펼치기
+flow-resume-value-less = 접기
+
+## 긴 확인 창
+
+flow-below = 아래에 내용이 더 있습니다. 끝까지 확인해야 허용할 수 있습니다.
+flow-show-below = 아래 내용 보기
+flow-pick-input = 입력값 ‘{ $name }’

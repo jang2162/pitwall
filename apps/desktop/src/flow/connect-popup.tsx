@@ -42,6 +42,8 @@ export function ConnectPopup({
         return F.pick.order;
       case "param":
         return F.pick.param(s.name);
+      case "input":
+        return F.pick.input(s.name);
       default:
         return F.pick[s.kind];
     }

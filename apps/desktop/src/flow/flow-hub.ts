@@ -11,6 +11,7 @@ import { FS_CHANGED_TOPIC, type FsChangedEvent } from "../editor/documents";
 import { errorText } from "./flow-draft";
 import type { Catalog } from "./flow-form";
 import { listenEverywhere } from "../window/app-windows";
+import { writingFlows } from "./flow-model";
 
 /** `pw_flow::host::TOPIC_FLOW_CHANGED`. */
 export const TOPIC_FLOW_CHANGED = "flow.changed";
@@ -37,7 +38,7 @@ export interface FlowHubState {
 
 export type HubClient = Pick<RpcClient, "call" | "subscribe" | "stream">;
 
-const EMPTY: Catalog = { connections: [], queries: [], configs: [] };
+const EMPTY: Catalog = { connections: [], queries: [], configs: [], flows: [], sshConfigs: [] };
 /** 단계로 쓸 수 없는 실행 구성의 종류(crates/pw-flow/src/host.rs). */
 const NOT_A_STEP = new Set(["sql", "ssh", "compound"]);
 
@@ -125,6 +126,7 @@ export class FlowHub {
           ])
         : [undefined, undefined];
       if (this.closed || mine !== this.asked) return;
+      const writing = writingFlows(list.flows);
       this.store.setState({
         list,
         failure: undefined,
@@ -145,6 +147,28 @@ export class FlowHub {
                   },
                 ]
               : [],
+          ),
+          flows: list.flows.flatMap((f) =>
+            f.name === null || f.problem !== null
+              ? []
+              : [
+                  {
+                    id: f.id,
+                    name: f.name,
+                    steps: f.steps,
+                    writes: writing.has(f.id),
+                    inputs: Object.entries(f.inputs ?? {}).map(([id, i]) => ({
+                      id,
+                      label: i.label ?? id,
+                      type: i.type,
+                      required: i.required ?? false,
+                    })),
+                    outputs: f.outputs ?? [],
+                  },
+                ],
+          ),
+          sshConfigs: (run?.configs ?? []).flatMap((c) =>
+            c.config.type === "ssh" ? [{ id: c.id, name: c.config.name }] : [],
           ),
           configs: (run?.configs ?? []).flatMap((c) =>
             NOT_A_STEP.has(c.config.type) || c.config.ready

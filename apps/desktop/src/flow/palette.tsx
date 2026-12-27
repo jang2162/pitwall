@@ -2,7 +2,7 @@
 //
 // 끌기는 포인터 이벤트로 한다. 브라우저의 끌어다 놓기는 앱의 웹뷰에서 되지 않는다(네이티브가 파일 끌기를 받는다).
 
-import { FileCode2, Play } from "lucide-react";
+import { FileCode2, Play, Workflow } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -14,7 +14,8 @@ import { useFlowStrings } from "./strings";
 export type NewStep =
   | { kind: StepKind }
   | { kind: "saved"; query: string; name: string; connection?: string }
-  | { kind: "config"; config: string; name: string };
+  | { kind: "config"; config: string; name: string }
+  | { kind: "call"; flow: string; name: string };
 
 /** 이만큼(px) 움직여야 끌기다. */
 const DRAG_PX = 4;
@@ -121,7 +122,7 @@ export function Palette({
       {name}
     </Item>
   );
-  const kinds = STEP_KINDS.map((kind) => {
+  const kinds = STEP_KINDS.filter((k) => k !== "flow").map((kind) => {
     const Icon = TYPE_ICON[kind];
     return item(kind, <Icon size={13} aria-hidden className="flex-none" />, F.kind(kind), { kind });
   });
@@ -145,6 +146,14 @@ export function Palette({
           query: q.id,
           name: q.name,
           connection: q.connection ?? undefined,
+        }),
+      )}
+      {catalog.flows.length > 0 && <h2 className={HEAD}>{F.editor.otherFlows}</h2>}
+      {catalog.flows.map((f) =>
+        item(`f:${f.id}`, <Workflow size={13} aria-hidden className="flex-none" />, f.name, {
+          kind: "call",
+          flow: f.id,
+          name: f.name,
         }),
       )}
       {catalog.configs.length > 0 && <h2 className={HEAD}>{F.editor.configs}</h2>}

@@ -10,8 +10,11 @@ import { type ReactNode, useState } from "react";
 
 import { Button } from "../ui/button";
 import { SelectField, TextField, useLocalText, ValueField } from "./fields";
+import { UnknownHost, useSavedHosts } from "../run/ssh-fields";
 import {
+  type CalledFlow,
   type FlowModel,
+  inputLiteral,
   listOf,
   sqlNames,
   type StepModel,
@@ -27,6 +30,10 @@ export interface Catalog {
   connections: { id: string; name: string; production: boolean }[];
   queries: { id: string; name: string; sql: string; connection: string | null }[];
   configs: { id: string; name: string }[];
+  /** 읽을 수 있는 흐름. 지금 흐름도 든다. */
+  flows: CalledFlow[];
+  /** 저장한 `ssh` 실행 구성. */
+  sshConfigs: { id: string; name: string }[];
 }
 
 export interface FormProps {
@@ -36,6 +43,8 @@ export interface FormProps {
   disabled: boolean;
   /** `merge` 가 같은 고침이 잇달으면 되돌리기 하나가 된다. */
   onEdit(edits: FlowEdit[], merge?: string): Promise<void>;
+  /** 부르는 흐름의 탭을 연다. */
+  onOpenFlow?(flow: { id: string; name: string }): void;
 }
 
 const OPS = [">", ">=", "<", "<=", "==", "!="] as const;
@@ -54,7 +63,10 @@ function hasField({ kind, raw, writes }: StepModel, field: string): boolean {
   if (["when", "when.value", "needs"].includes(field)) return true;
   if (kind === "unknown") return false;
   if (kind === "confirm") return ["message", "show"].includes(field);
+  if (kind === "flow") return field === "flow" || field.startsWith("inputs");
   if (field === "timeout") return true;
+  if (kind === "ssh")
+    return ["host", "script", "args", "env", "run", "profile", "output"].includes(field);
   if (kind === "command")
     return (
       ["stdin", "output"].includes(field) ||
@@ -98,6 +110,7 @@ export function StepForm({
   catalog,
   disabled,
   onEdit,
+  onOpenFlow,
   onRemove,
 }: FormProps & { step: StepModel; onRemove(): void }) {
   const F = useFlowStrings();
@@ -135,6 +148,12 @@ export function StepForm({
       <QueryFields {...{ step, flow, catalog, disabled, set, swap, text, wrong, value }} />
     ) : step.kind === "command" ? (
       <CommandFields {...{ step, flow, catalog, disabled, set, swap, text, wrong, value }} />
+    ) : step.kind === "ssh" ? (
+      <SshStepFields {...{ step, flow, catalog, disabled, set, swap, text, wrong, value }} />
+    ) : step.kind === "flow" ? (
+      <CallFields
+        {...{ step, flow, catalog, disabled, set, swap, text, wrong, value, onOpenFlow }}
+      />
     ) : step.kind === "confirm" ? (
       <ConfirmFields {...{ step, flow, catalog, disabled, set, swap, text, wrong, value }} />
     ) : null;
@@ -245,10 +264,10 @@ export function StepForm({
         </>
       )}
       {kind}
-      {step.kind !== "confirm" && (
+      {step.kind !== "confirm" && step.kind !== "flow" && (
         <TextField
           label={F.form.timeout}
-          description={F.form.timeoutHint}
+          description={step.kind === "ssh" ? F.form.timeoutSsh : F.form.timeoutHint}
           error={timeoutError}
           mono
           {...text("timeout")}
@@ -527,6 +546,162 @@ function CommandFields({ step, catalog, disabled, set, swap, text, wrong, value 
           </option>
         ))}
       </SelectField>
+    </>
+  );
+}
+
+function SshStepFields({ step, catalog, disabled, set, swap, text, wrong }: KindProps) {
+  const F = useFlowStrings();
+  const hosts = useSavedHosts();
+  const { raw } = step;
+  const saved = raw.run === undefined ? undefined : textOf(raw.run);
+  const host = textOf(raw.host);
+  const output = raw.output === "json" || raw.output === "none" ? raw.output : "text";
+  return (
+    <>
+      {(catalog.sshConfigs.length > 0 || saved !== undefined) && (
+        <SelectField
+          label={F.form.commandFrom}
+          value={saved ?? ""}
+          disabled={disabled}
+          error={wrong("run", "profile")}
+          onChange={(next) =>
+            void swap(
+              next === ""
+                ? { run: null, profile: null, host: "", script: "" }
+                : { host: null, script: null, args: null, env: null, run: next },
+            )
+          }
+        >
+          <option value="">{F.form.scriptHere}</option>
+          {catalog.sshConfigs.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+          <Unknown value={saved ?? ""} known={catalog.sshConfigs.map((c) => c.id)} />
+        </SelectField>
+      )}
+      {saved === undefined && (
+        <>
+          <SelectField
+            label={F.form.host}
+            value={host}
+            disabled={disabled}
+            error={wrong("host")}
+            onChange={(next) => void set(["host"], next)}
+          >
+            <option value="">{F.choose}</option>
+            {hosts?.map((h) => (
+              <option key={h.name} value={h.name}>
+                {h.access?.production ? F.form.productionHost(h.name) : h.name}
+              </option>
+            ))}
+            <Unknown value={host} known={hosts?.map((h) => h.name) ?? []} />
+          </SelectField>
+          {host !== "" && hosts?.every((h) => h.name !== host) && <UnknownHost />}
+          <TextField
+            label={F.form.script}
+            description={F.form.scriptHint}
+            error={wrong("script")}
+            rows={5}
+            mono
+            {...text("script", { empty: "" })}
+          />
+          <TextField
+            label={F.form.args}
+            description={F.form.argsHint}
+            error={wrong("args", "env")}
+            rows={3}
+            mono
+            disabled={disabled}
+            value={listOf(raw.args).join("\n")}
+            onCommit={(next) => set(["args"], next === "" ? null : next.split("\n"), true)}
+          />
+        </>
+      )}
+      <Switch
+        isSelected={raw.allow_leading_dash === true}
+        isDisabled={disabled}
+        onChange={(on: boolean) => void set(["allow_leading_dash"], on ? true : null)}
+      >
+        {F.form.dash}
+      </Switch>
+      <SelectField
+        label={F.form.output}
+        value={output}
+        disabled={disabled}
+        error={wrong("output")}
+        onChange={(next) => void set(["output"], next === "text" ? null : next)}
+      >
+        {(["text", "json", "none"] as const).map((k) => (
+          <option key={k} value={k}>
+            {F.form.outputKind(k)}
+          </option>
+        ))}
+      </SelectField>
+    </>
+  );
+}
+
+function CallFields({
+  step,
+  catalog,
+  disabled,
+  set,
+  swap,
+  wrong,
+  value,
+  onOpenFlow,
+}: KindProps & Pick<FormProps, "onOpenFlow">) {
+  const F = useFlowStrings();
+  const id = textOf(step.raw.flow);
+  const flow = catalog.flows.find((f) => f.id === id);
+  const inputs = tableOf(step.raw.inputs);
+  return (
+    <>
+      <SelectField
+        label={F.flow}
+        value={id}
+        disabled={disabled}
+        error={wrong("flow")}
+        // 다른 흐름의 입력은 뜻이 다르다. 남겨 두면 모르는 입력이 된다.
+        onChange={(next) => void swap({ flow: next, inputs: null })}
+      >
+        <option value="">{F.choose}</option>
+        {catalog.flows.map((f) => (
+          <option key={f.id} value={f.id}>
+            {f.name}
+          </option>
+        ))}
+        <Unknown value={id} known={catalog.flows.map((f) => f.id)} />
+      </SelectField>
+      {flow && (
+        <div className="flex flex-col items-start gap-1.5">
+          <Hint>{F.form.callHint}</Hint>
+          {onOpenFlow && <Button onClick={() => onOpenFlow(flow)}>{F.form.openFlow}</Button>}
+        </div>
+      )}
+      {flow && flow.inputs.length > 0 && (
+        <Group label={F.form.inputs}>
+          {flow.inputs.map((i) => (
+            <ValueField
+              key={i.id}
+              {...value}
+              label={i.label}
+              value={
+                typeof inputs[i.id] === "string"
+                  ? textOf(inputs[i.id])
+                  : JSON.stringify(inputs[i.id] ?? "").replace(/^""$/, "")
+              }
+              error={wrong(`inputs.${i.id}`)}
+              onCommit={(next) =>
+                set(["inputs", i.id], next === null ? null : inputLiteral(i.type, next), true)
+              }
+            />
+          ))}
+        </Group>
+      )}
     </>
   );
 }

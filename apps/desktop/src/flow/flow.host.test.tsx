@@ -117,8 +117,14 @@ const press = (el: Element | null | undefined) => {
   el!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 0 }));
 };
 /** 단계를 더하고 그 양식이 열리기를 기다린다. 고른 단계 뒤에 이어진다. */
-async function add(kind: 0 | 1 | 2, expected: string) {
-  press(document.querySelectorAll('[aria-label="flow-add"] button')[kind]);
+const KINDS = ["query", "command", "ssh", "confirm"] as const;
+async function add(kind: (typeof KINDS)[number] | { flow: string }, expected: string) {
+  const buttons = [...document.querySelectorAll('[aria-label="flow-add"] button')];
+  press(
+    typeof kind === "string"
+      ? buttons[KINDS.indexOf(kind)]
+      : buttons.find((b) => b.textContent === kind.flow),
+  );
   await soon(() => expect(id("flow-form")?.dataset.step).toBe(expected));
 }
 const enabled = (el: () => HTMLElement | null) =>
@@ -163,7 +169,8 @@ describe.runIf(port > 0)("a flow made in the window", () => {
     vi.unstubAllGlobals();
   });
 
-  it("goes from an empty list to changed rows, and values stay text", async () => {
+  /** 새 흐름의 편집기를 연다. */
+  async function make(name: string) {
     // Host 에 붙고 저장된 배치를 되살리는 동안의 누름은 되돌아간다. 켜질 때까지 누른다.
     await soon(() => {
       const tool = q('[data-tool-window-button="flow"]');
@@ -171,15 +178,25 @@ describe.runIf(port > 0)("a flow made in the window", () => {
       expect(id("flow-list")).toBeTruthy();
     });
     press(id("flow-list")!.querySelector('[aria-label="flow-new"]'));
-    await fill("flow-name", "Reissue");
-    const make = () =>
+    await fill("flow-name", name);
+    const create = () =>
       [...document.querySelectorAll<HTMLElement>('[data-testid="flow-new"] button')].find(
         (b) => b.textContent === "flow-create",
       ) ?? null;
-    await enabled(make);
-    press(make());
-
+    await enabled(create);
+    press(create());
     await soon(() => expect(id("flow-settings")).toBeTruthy());
+  }
+  async function saved() {
+    const save = () => id("flow-save");
+    await soon(() => expect(id("flow-problems")!.textContent).toContain("flow-no-problem"));
+    await enabled(save);
+    press(save());
+    await soon(() => expect(save()).toHaveProperty("disabled", true));
+  }
+
+  it("goes from an empty list to changed rows, and values stay text", async () => {
+    await make("Reissue");
     await fill("flow-input-id", "month");
     const addInput = () =>
       [...id("flow-settings")!.querySelectorAll("button")].find(
@@ -189,23 +206,23 @@ describe.runIf(port > 0)("a flow made in the window", () => {
     press(addInput());
     await soon(() => expect(q('[role="group"][aria-label="month"]')).toBeTruthy());
 
-    await add(0, "query");
+    await add("query", "query");
     await fill("flow-connection", "db");
     await fill("flow-sql", "select id from invoices where month = :month and status = 'failed'");
     await fill(":month", "${inputs.month}");
 
-    await add(1, "command");
+    await add("command", "command");
     await fill("flow-program", "sh");
     await fill("flow-args", "-c\ncat > in.json; cat out.json");
     await fill("flow-stdin", "${steps.query.rows}");
     await fill("flow-output", "json");
 
-    await add(2, "confirm");
+    await add("confirm", "confirm");
     await fill("flow-message", "Go on?");
     await fill("flow-show 1", "#json:command");
     await fill("flow-show 1: flow-value-field-name", "files");
 
-    await add(0, "query-2");
+    await add("query", "query-2");
     await fill("flow-connection", "db");
     await fill("flow-sql", "update invoices set status = 'ready', path = :path where id = :id");
     press(q('[data-testid="flow-form"] input[role="switch"]'));
@@ -217,14 +234,10 @@ describe.runIf(port > 0)("a flow made in the window", () => {
     }
     await fill("flow-expect-each", "1");
 
-    const save = () => id("flow-save");
-    await soon(() => expect(id("flow-problems")!.textContent).toContain("flow-no-problem"));
-    await enabled(save);
-    press(save());
-    await soon(() => expect(save()).toHaveProperty("disabled", true));
-    const { flow: saved } = await control("files");
-    expect(saved).toContain('batch = "${steps.command.json.files}"');
-    expect(saved).toContain('needs = ["confirm"]');
+    await saved();
+    const { flow: text } = await control("files");
+    expect(text).toContain('batch = "${steps.command.json.files}"');
+    expect(text).toContain('needs = ["confirm"]');
 
     // 자리만 옮기면 흐름 파일은 그대로다.
     press(
@@ -235,7 +248,7 @@ describe.runIf(port > 0)("a flow made in the window", () => {
     await vi.waitFor(async () => expect((await control("files")).layout).toContain("query-2"), {
       timeout: 5000,
     });
-    expect((await control("files")).flow).toBe(saved);
+    expect((await control("files")).flow).toBe(text);
 
     const go = () => id("flow-run");
     await enabled(go);
@@ -277,5 +290,59 @@ describe.runIf(port > 0)("a flow made in the window", () => {
     // 앞 단계의 행이 명령의 표준 입력으로 갔다.
     expect((await control("files")).stdin).toEqual([{ id: 17 }, { id: 18 }]);
     await soon(() => expect(id("flow-ask")).toBeNull());
+  }, 60_000);
+
+  it("calls a flow and a server, fails, and goes on without doing the finished part again", async () => {
+    const { nasty, marker } = await control("project");
+    await make("Outer");
+    await soon(() => expect(q('[aria-label="flow-add"]')!.textContent).toContain("Inner"));
+    await add({ flow: "Inner" }, "inner");
+    await fill("id", "#typed");
+    await fill("id: flow-type-value", "19");
+
+    await add("ssh", "ssh");
+    await fill("flow-host", "box");
+    // 처음에는 표시만 남기고 실패한다.
+    await fill(
+      "flow-script",
+      'if [ ! -e "$2" ]; then touch "$2"; echo not yet >&2; exit 3; fi\nprintf "%s" "$1"',
+    );
+    await fill("flow-args", `\${steps.inner.outputs.said}\n${String(marker)}`);
+
+    await add("query", "query");
+    await fill("flow-connection", "db");
+    await fill("flow-sql", "update invoices set path = :path where id = 17");
+    press(q('[data-testid="flow-form"] input[role="switch"]'));
+    await fill(":path", "${steps.ssh.text}");
+    await fill("flow-expect", "1");
+    await saved();
+
+    const steps = () => document.querySelectorAll('[data-testid="flow-plan-step"]').length;
+    await enabled(() => id("flow-run"));
+    press(id("flow-run"));
+    // 부르는 흐름의 단계 둘까지 다섯이다.
+    await soon(() => expect(steps()).toBe(5));
+    expect(id("flow-plan-address")!.textContent).toMatch(/@/);
+    await enabled(() => q('[data-answer="run"]'));
+    press(q('[data-answer="run"]'));
+
+    await enabled(() => id("flow-resume"));
+    const rows = async () => (await control("rows")).rows as unknown[][];
+    expect((await rows())[2]).toEqual([19, "readyx", null]);
+    press(id("flow-resume"));
+    await soon(() => expect(steps()).toBe(2));
+    // 끝난 흐름이 준 값이 실제로 무엇인지 보인다.
+    expect(id("flow-known-written")!.textContent).toBe("${steps.inner.outputs.said}");
+    expect(id("flow-known-text")!.textContent).toContain("drop table invoices");
+    const go = () => q('[data-answer="resume"]');
+    await enabled(go);
+    const button = go();
+    press(button);
+    press(button);
+    await vi.waitFor(async () => expect((await rows())[0]).toEqual([17, "failed", nasty]), {
+      timeout: 15_000,
+    });
+    expect((await rows())[2]).toEqual([19, "readyx", null]);
+    await soon(() => expect(id("flow-resume-confirm")).toBeNull());
   }, 60_000);
 });

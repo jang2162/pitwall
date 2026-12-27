@@ -8,9 +8,11 @@ import {
   Database,
   Hand,
   Loader,
+  Server,
   SkipForward,
   Square,
   SquareTerminal,
+  Workflow,
 } from "lucide-react";
 
 import { type ShownState, useFlowStrings } from "./strings";
@@ -19,6 +21,8 @@ export const TYPE_ICON = {
   query: Database,
   command: SquareTerminal,
   confirm: Hand,
+  ssh: Server,
+  flow: Workflow,
   unknown: CircleHelp,
 } as const;
 

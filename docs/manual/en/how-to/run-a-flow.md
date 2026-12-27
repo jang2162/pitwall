@@ -19,6 +19,8 @@ A flow passes the result of one step to the next: read rows, make files from the
 | --- | --- |
 | Query | Runs one SQL statement. It cannot change the database unless **Write to the database** is on |
 | Command | Runs a program without a shell. Each line of **Arguments** is one argument |
+| SSH command | Runs a script on a saved remote host |
+| Flow | Runs another flow of the project. Choose it under **Other flows** |
 | Confirm | Shows values and waits for you |
 
 The flow is saved in `.pitwall/flow/<name>.toml`. Moving a step changes only `<name>.layout.toml`.
@@ -31,17 +33,49 @@ In SQL, write `:name` and choose its value under **Parameters**. Values are sent
 
 To run a step for every item of a list, choose the list in **Run for each item**. Set **Rows changed per item** so that an unexpected change is rolled back.
 
+## Run a command on a remote host
+
+Add an **SSH command** step, then choose the **Remote host** and write the **Script**. Save the host first: see [Send a command to a remote host](../configuration.md#send-a-command-to-a-remote-host).
+
+Put values in **Arguments**, one per line, and read them in the script as `"$1"` and `"$2"`. A value cannot be written into the script itself, so write shell variables as `$name`, not `${name}`. The time limit is 60 seconds unless you set another one.
+
+## Use a flow inside another flow
+
+Select a flow under **Other flows** and fill in its inputs. Steps after it can use the values the flow gives in `[outputs]`:
+
+```toml
+[outputs]
+count = "${steps.failed.row_count}"
+```
+
+A flow cannot call itself, also not through other flows. Calls can go three levels deep.
+
 ## Run it
 
 1. Select **Run…**.
 2. Enter the inputs. The window shows what each step will run, what goes into it and how many rows should change.
 3. Select **Run**. The button is locked for a moment after the content appears.
 
-Flows that write to a database ask every time. If something the flow uses changes while it runs, the flow stops.
+The steps of flows it calls are listed too, numbered under the step that calls them. In a long window, scroll to the end to unlock **Run**.
+
+Flows that write to a database ask every time. So do flows that send a command to a production server. If something the flow uses changes while it runs, the flow stops.
 
 A step that fails undoes its own changes. **Steps that already finished are not rolled back**, so keep the write in one step at the end.
 
 Results stay in memory until the app closes. They are not saved in the run history.
+
+## Resume after a failure
+
+When a flow fails or stops, select **Resume…** above the results. Finished steps do not run again; their earlier results are used.
+
+The window shows how old those results are, what will run, and the actual values that go in. Steps you changed since then are marked **Changed**.
+
+You cannot resume, and have to select **Run from the start…**, when:
+
+- a finished step changed, or its connection or remote host did
+- you closed the app or the project, or ran the flow again
+
+If the connection was lost during an SSH command, or while the database saved a change, the step ends as **Unknown**. It may have run. Check the remote host or the database first, then tick the box that says it did not run. Pitwall never runs such a step again on its own.
 
 ## Save a query
 
@@ -70,6 +104,8 @@ flow = true
 ```
 
 You see the changes before an agent saves a flow, and what will run before it runs one that writes or runs commands. When a command uses the result of an earlier step, Pitwall shows the actual values and asks once more.
+
+SSH steps follow the command access you set for the remote host. An agent cannot use a host that is closed to agents, or a production server. Only you can resume a flow.
 
 ## Next
 

@@ -358,6 +358,23 @@ it("shows what will run for the typed inputs and sends the hash that was shown",
   expect(id("flow-run-confirm")).toBeNull();
 }, 10_000);
 
+it("starts one run however often it is pressed before the window is drawn again", async () => {
+  await mount();
+  await click(id("flow-run")!);
+  await type(field("대상 달"), "2026-12");
+  await settle(1500);
+  const run = q<HTMLButtonElement>('[data-answer="run"]')!;
+  expect(run.disabled).toBe(false);
+  await act(async () => {
+    for (let i = 0; i < 3; i++) {
+      run.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      run.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: i + 1 }));
+    }
+  });
+  await settle();
+  expect(host.of("flow.run")).toHaveLength(1);
+});
+
 it("cannot run while the shown content belongs to other inputs", async () => {
   await openRun();
   await type(field("대상 달"), "2026-12");
@@ -565,8 +582,8 @@ it("shows results as plain text and keeps them out of storage and logs", async (
 it("shows a step of a later version as one it does not know, and changes nothing", async () => {
   const later = structuredClone(REISSUE) as { steps: Record<string, unknown>[] };
   later.steps.push(
-    { id: "up", type: "ssh", name: "서버 확인", host: "staging", script: "uptime" },
-    { id: "in", type: "flow", name: "안쪽", flow: "other", needs: ["up"] },
+    { id: "up", type: "http", name: "서버 확인", url: "https://x.example" },
+    { id: "in", type: "loop", name: "되풀이", over: "x", needs: ["up"] },
   );
   const text = JSON.stringify(later);
   host.files.set("reissue", text);

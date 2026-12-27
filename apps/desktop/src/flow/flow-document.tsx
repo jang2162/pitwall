@@ -3,8 +3,8 @@
 // - 넓으면 단계 목록 · 그림 · 양식, 좁으면(`NARROW`) 단계 목록과 양식이다. 그림 없이도 더하기 · 잇기 · 고치기 · 실행이 모두 된다.
 // - 칸 사이의 폭은 아직 고정이다. 칸 나누기 부품(ui/split.tsx)이 들어오면 `Side` 자리에 쓴다.
 
-import type { FlowEdit, JsonValue } from "@pitwall/rpc-client";
-import { Play, Redo2, Save, Square, TriangleAlert, Undo2 } from "lucide-react";
+import type { FlowEdit, JsonValue, RunInfo } from "@pitwall/rpc-client";
+import { Play, Redo2, Save, Square, StepForward, TriangleAlert, Undo2 } from "lucide-react";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -37,11 +37,14 @@ import {
   type StepModel,
   textOf,
   valuesOf,
+  withCalls,
 } from "./flow-model";
 import { flowAsks } from "./flow-asks";
+import { FlowResumeDialog } from "./flow-resume-dialog";
 import { FlowRunDialog } from "./flow-run-dialog";
 import { shownState, StepResult, stepNote } from "./flow-run-view";
 import { draftOf } from "./open-flows";
+import { openFlow } from "./open-tab";
 import { type NewStep, Palette } from "./palette";
 import { StateText, TYPE_ICON } from "./step-look";
 import { useFlowStrings } from "./strings";
@@ -77,10 +80,14 @@ function FlowEditor({
   const s = useStore(draft.store);
   const catalog = useStore(hub.store, (h) => h.catalog);
   const runs = useStore(hub.store, (h) => h.runs);
-  const flow = useMemo(() => readFlow(s.model) ?? EMPTY, [s.model]);
+  const flow = useMemo(
+    () => withCalls(readFlow(s.model) ?? EMPTY, catalog.flows),
+    [s.model, catalog.flows],
+  );
   const [selected, setSelected] = useState<string>();
   const [viewed, setViewed] = useState<string>();
   const [asking, setAsking] = useState(false);
+  const [resuming, setResuming] = useState(false);
   const [joining, setJoining] = useState<{ from: string; to: string }>();
   const body = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -172,6 +179,11 @@ function FlowEditor({
       notify({ level: "error", title: F.editor.saveFailed, body: errorText(e) });
     }
   };
+  /** 방금 시작한 실행을 보인다. */
+  const begun = (started: RunInfo) => {
+    setSelected(undefined);
+    void hub.started(started).then(() => setViewed(started.runId));
+  };
   const stop = (r: FlowRun) =>
     void hub.client
       .call("run.stop", { runId: r.runId })
@@ -213,11 +225,17 @@ function FlowEditor({
               ? (catalog.connections.find((c) => c.id === id)?.name ?? id)
               : x.kind === "command"
                 ? textOf(x.raw.program) || textOf(x.raw.run)
-                : "",
+                : x.kind === "ssh"
+                  ? textOf(x.raw.host) || textOf(x.raw.run)
+                  : x.kind === "flow"
+                    ? x.called
+                      ? F.list.steps(x.called.steps)
+                      : textOf(x.raw.flow)
+                    : "",
           ];
         }),
       ),
-    [flow.steps, catalog.connections],
+    [flow.steps, catalog.connections, F],
   );
 
   if (s.status !== "ready")
@@ -235,6 +253,7 @@ function FlowEditor({
       </div>
     );
 
+  const others = { ...catalog, flows: catalog.flows.filter((f) => f.id !== flowId) };
   const side: ReactNode = run ? (
     <StepResult
       hub={hub}
@@ -249,6 +268,7 @@ function FlowEditor({
       problems={s.problems}
       disabled={locked}
       onEdit={edit}
+      onOpenFlow={(f) => openFlow(workspace, { flowId: f.id, name: f.name })}
       onRemove={() => remove([step.id])}
     />
   ) : (
@@ -289,7 +309,26 @@ function FlowEditor({
                 {F.editor.stop}
               </Button>
             ) : (
-              <RunButton dirty={dirty} blocked={blocked > 0} onRun={() => setAsking(true)} />
+              <>
+                {run.status.resumable && (
+                  <Button
+                    variant="primary"
+                    data-testid="flow-resume"
+                    disabled={dirty || blocked > 0}
+                    title={dirty ? F.confirm.unsaved : undefined}
+                    onClick={() => setResuming(true)}
+                  >
+                    <StepForward size={11} aria-hidden />
+                    {F.resume.open}
+                  </Button>
+                )}
+                <RunButton
+                  again={run.status.resumable === true}
+                  dirty={dirty}
+                  blocked={blocked > 0}
+                  onRun={() => setAsking(true)}
+                />
+              </>
             )}
           </>
         ) : (
@@ -351,7 +390,7 @@ function FlowEditor({
       )}
       {narrow ? (
         <div className="min-h-0 flex-1 overflow-auto">
-          {!run && <Palette narrow {...{ catalog }} disabled={locked} onAdd={add} onPlace={drop} />}
+          {!run && <Palette narrow catalog={others} disabled={locked} onAdd={add} onPlace={drop} />}
           {list}
           {side}
         </div>
@@ -371,7 +410,7 @@ function FlowEditor({
                       initial: { px: 148 },
                     },
                     children: (
-                      <Palette {...{ catalog }} disabled={locked} onAdd={add} onPlace={drop} />
+                      <Palette catalog={others} disabled={locked} onAdd={add} onPlace={drop} />
                     ),
                   },
                 ]),
@@ -422,6 +461,22 @@ function FlowEditor({
           ]}
         />
       )}
+      {resuming && run && (
+        <FlowResumeDialog
+          hub={hub}
+          run={run}
+          name={flow.name || flowId}
+          onClose={() => setResuming(false)}
+          onRestart={() => {
+            setResuming(false);
+            setAsking(true);
+          }}
+          onStarted={(next) => {
+            setResuming(false);
+            begun(next);
+          }}
+        />
+      )}
       {asking && (
         <FlowRunDialog
           calls={hub.client}
@@ -433,8 +488,7 @@ function FlowEditor({
           onClose={() => setAsking(false)}
           onStarted={(started) => {
             setAsking(false);
-            setSelected(undefined);
-            void hub.started(started).then(() => setViewed(started.runId));
+            begun(started);
           }}
         />
       )}
@@ -458,18 +512,28 @@ function Joining({
 }
 
 /** 저장한 내용이 돈다. 저장하지 않은 것을 보며 누르지 않게 끈다. */
-function RunButton({ dirty, blocked, onRun }: { dirty: boolean; blocked: boolean; onRun(): void }) {
+function RunButton({
+  dirty,
+  blocked,
+  onRun,
+  again = false,
+}: {
+  dirty: boolean;
+  blocked: boolean;
+  onRun(): void;
+  again?: boolean;
+}) {
   const F = useFlowStrings();
   return (
     <Button
-      variant="primary"
+      variant={again ? "secondary" : "primary"}
       data-testid="flow-run"
       disabled={dirty || blocked}
       title={dirty ? F.confirm.unsaved : undefined}
       onClick={onRun}
     >
       <Play size={11} aria-hidden />
-      {F.editor.run}
+      {again ? F.resume.restart : F.editor.run}
     </Button>
   );
 }

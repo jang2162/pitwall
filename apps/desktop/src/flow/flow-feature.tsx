@@ -5,42 +5,17 @@ import type { DockviewApi } from "dockview-react";
 import { useEffect, useMemo } from "react";
 import { useStore } from "zustand";
 
-import { type DbDocumentSpec, dbDocumentKey, newDbTabId } from "../db/documents/spec";
-import { openTab, tabParams } from "../editor/editor-tabs";
+import { tabParams } from "../editor/editor-tabs";
 import type { EditorWorkspace } from "../editor/editor-workspace";
 import { useRegisterActions } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
-import { activeWorktree, useActiveWorktree } from "../open-with/active-worktree";
+import { useActiveWorktree } from "../open-with/active-worktree";
 import { useHost } from "../rpc/host";
 import { FlowAsks } from "./flow-asks";
 import { FlowHub, flowHubStore, type FlowRun, isLive } from "./flow-hub";
-import { closeFlow, flowFilesChanged, newFlowText } from "./open-flows";
+import { closeFlow, flowFilesChanged } from "./open-flows";
+import { openFlow } from "./open-tab";
 import { useFlowStrings } from "./strings";
-
-/** 흐름 탭을 연다 — 같은 흐름의 탭이 있으면 그 탭을 앞으로. `fresh` 면 아직 파일이 없는 새 흐름이다. */
-export function openFlow(
-  workspace: Pick<EditorWorkspace, "api" | "recent" | "focus">,
-  { flowId, name, fresh = false }: { flowId: string; name: string; fresh?: boolean },
-): void {
-  const api = workspace.api();
-  if (!api) return;
-  const worktree = activeWorktree();
-  const existing = api.panels.find((p) => {
-    const { db, worktree: w } = tabParams(p);
-    return db?.kind === "flow" && db.flowId === flowId && w === worktree;
-  });
-  if (existing) return existing.api.setActive();
-  const db: DbDocumentSpec = { kind: "flow", tabId: newDbTabId(), flowId };
-  if (fresh) newFlowText(db.tabId, name);
-  const { panel } = openTab(api, {
-    path: dbDocumentKey(db),
-    worktree,
-    db,
-    title: name,
-    recent: workspace.recent(),
-  });
-  workspace.focus(panel.id);
-}
 
 /** 끝난 실행을 한 번 알린다. 이 창이 붙기 전에 끝난 것은 알리지 않는다. */
 function useEnded(hub: FlowHub | undefined) {

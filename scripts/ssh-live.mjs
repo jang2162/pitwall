@@ -18,6 +18,8 @@ import { IMAGE } from "./db-ssh.mjs";
 
 /** 돌아야 하는 시험 수. 내리면 리뷰에서 거절한다. */
 export const FLOOR = 10;
+/** 화면에서 진짜 sshd 까지 가는 시험(mcp_tests/flow_screen.rs)의 수. CI 의 이 잡은 앱을 짓는 라이브러리와 pnpm 의존성이 없어 돌리지 않는다. */
+const SCREEN = 1;
 const SHELLS = ["ash", "dash", "bash", "zsh", "fish"];
 
 /** nextest 의 요약 줄에서 돈 시험 수. CI 는 `CARGO_TERM_COLOR=always` 라 수와 글 사이에 색 코드가 낀다. */
@@ -143,6 +145,7 @@ function main(argv) {
         "pw-link",
         "-p",
         "pw-remote",
+        ...(ci ? [] : ["-p", "pitwall-desktop"]),
         "--all-features",
         "--no-tests=fail",
         "--run-ignored",
@@ -155,8 +158,9 @@ function main(argv) {
     process.stderr.write(tests.stderr);
     const ran = testsRun(tests.stderr);
     if (tests.status !== 0) return 1;
-    if (ran < FLOOR) {
-      console.error(`ssh-live: ${ran} tests ran, expected at least ${FLOOR}`);
+    const floor = ci ? FLOOR : FLOOR + SCREEN;
+    if (ran < floor) {
+      console.error(`ssh-live: ${ran} tests ran, expected at least ${floor}`);
       return 1;
     }
     return 0;

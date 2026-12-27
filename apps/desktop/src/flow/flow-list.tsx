@@ -16,7 +16,7 @@ import { MONO_TEXT } from "../ui/inputs";
 import { fileFrom } from "./file-name";
 import { errorText } from "./flow-draft";
 import { type FlowHub, flowHubStore } from "./flow-hub";
-import { readFlow } from "./flow-model";
+import { readFlow, writingFlows } from "./flow-model";
 import { FlowRunDialog } from "./flow-run-dialog";
 import { isFileProblem, useFlowStrings } from "./strings";
 
@@ -112,6 +112,7 @@ function FlowLists({ hub }: { hub: FlowHub }) {
     );
   if (!list) return <p className="p-3 text-ui-muted-foreground">{F.editor.loading}</p>;
   const { trusted, flows, queries } = list;
+  const writing = writingFlows(flows);
   return (
     <div data-testid="flow-list">
       {!trusted && (
@@ -157,7 +158,9 @@ function FlowLists({ hub }: { hub: FlowHub }) {
                   [],
                 )
               : F.list.hasProblems
-            : [F.list.steps(flow.steps), flow.writes ? F.writes : ""].filter(Boolean).join(" · ");
+            : [F.list.steps(flow.steps), writing.has(flow.id) ? F.writes : ""]
+                .filter(Boolean)
+                .join(" · ");
           return (
             <Line
               key={flow.id}
