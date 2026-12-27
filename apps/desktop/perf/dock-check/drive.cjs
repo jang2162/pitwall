@@ -333,9 +333,10 @@ const SCENES = {
     await mouse.up();
     await clean("Escape");
     await start();
-    await mouse.move(-30, 300);
+    // 창 가장자리에서 조금 벗어난 것은 손이 미끄러진 것이다. 더 멀면 새 창으로 열린다(perf/window-check).
+    await mouse.move(-10, 300);
     await mouse.up();
-    await clean("outside the window");
+    await clean("just outside the window");
     for (const button of ["right", "middle"]) {
       await start(button);
       await mouse.up({ button });
@@ -551,7 +552,7 @@ const SCENES = {
       [size.width, size.height],
       [await win.evaluate(() => innerWidth), await win.evaluate(() => innerHeight)],
     );
-    // 페이지에서는 스크립트가 돌지 않는다.
+    // 페이지에서는 스크립트가 돌지 않는다. 서버의 뿌리에 public/tab-window.html 이 있어야 한다.
     t.expect(
       "runs no script",
       await t.page.evaluate(() => {

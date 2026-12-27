@@ -2,7 +2,7 @@
 // 탭의 새 창」). 창마다 문서와 클래스가 따로라는 것, 떠 있는 것의 자리, 가려진 페이지의 시계는 happy-dom 에 없다.
 //
 // 페이지는 도킹 영역과 앱의 공용 부품(메뉴 · 대화상자 · 팝업 · 툴팁 · 잠금)과 CodeMirror 만 그린다. 조작하고 재는 것은 drive.cjs 다. 만들고 도는 법은
-// perf/dock-check/dock-check.tsx 머리 주석과 같고 폴더만 다르다. 새 창의 페이지(public/tab-window.html)를 만든 폴더에 함께 둔다.
+// perf/dock-check/dock-check.tsx 머리 주석과 같고 폴더만 다르다. 새 창의 페이지(public/tab-window.html)를 서버의 뿌리에 함께 둔다.
 
 import "../../src/window/install";
 import "dockview-react/dist/styles/dockview.css";

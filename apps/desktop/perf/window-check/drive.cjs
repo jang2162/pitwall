@@ -33,6 +33,9 @@ async function scene(browser, name, run) {
   const win = await opened;
   await win.setViewportSize({ width: 700, height: 640 });
   await win.locator(".cm-content").waitFor();
+  checks += 1;
+  if ((await win.locator("meta[http-equiv=Content-Security-Policy]").count()) !== 1)
+    failures.push(`${name}: the window page is missing at the root of the server`);
   const expect = (what, actual, wanted) => {
     checks += 1;
     if (JSON.stringify(actual) !== JSON.stringify(wanted))
