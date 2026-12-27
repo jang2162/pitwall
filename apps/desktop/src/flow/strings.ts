@@ -92,6 +92,7 @@ export function flowStrings(t: Translate) {
         t("flow-delete-many-title", { count, kind }),
       removeCount: (count: number) => t("flow-delete-count", { count }),
       removeFailed: t("flow-delete-failed"),
+      removeChanged: t("flow-delete-changed"),
       hasProblems: t("flow-has-problems"),
       queryUnreadable: t("flow-query-unreadable"),
       removeFlow: t("flow-delete-body"),

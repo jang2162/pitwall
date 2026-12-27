@@ -67,6 +67,10 @@ pub struct FlowSummary {
     pub problem_code: Option<ProblemCode>,
     /// The line that could not be read.
     pub problem_line: Option<u32>,
+    /// Digest of the file as listed, which `flow.save` needs to delete it. Empty in a project that is not trusted, and when
+    /// the file could not be read at all.
+    #[serde(default)]
+    pub hash: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
@@ -429,7 +433,7 @@ rpc_method! {
     }
 }
 
-fn summary(id: String, flow: Flow, problem: Option<String>) -> FlowSummary {
+fn summary(id: String, flow: Flow, problem: Option<String>, hash: Option<String>) -> FlowSummary {
     FlowSummary {
         id,
         steps: u32::try_from(flow.steps.len()).unwrap_or(u32::MAX),
@@ -460,11 +464,18 @@ fn summary(id: String, flow: Flow, problem: Option<String>) -> FlowSummary {
         problem_code: problem.is_some().then_some(ProblemCode::Other),
         problem_line: None,
         problem,
+        hash,
     }
 }
 
 /// 읽지 못한 흐름.
-fn unread(id: String, why: String, code: ProblemCode, line: Option<u32>) -> FlowSummary {
+fn unread(
+    id: String,
+    why: String,
+    code: ProblemCode,
+    line: Option<u32>,
+    hash: Option<String>,
+) -> FlowSummary {
     FlowSummary {
         id,
         name: None,
@@ -479,6 +490,7 @@ fn unread(id: String, why: String, code: ProblemCode, line: Option<u32>) -> Flow
         problem: Some(why),
         problem_code: Some(code),
         problem_line: line,
+        hash,
     }
 }
 
@@ -515,19 +527,21 @@ impl Flows {
     ) -> Result<FlowList, RpcError> {
         let store = self.store(project_id, worktree)?;
         let trusted = self.host()?.projects.is_trusted(project_id);
-        let read = |id: &str| {
-            let text = store
+        let text = |id: &str| {
+            store
                 .flow_text(id)
-                .map_err(|e| (pw_db::flow_step::reason(e), ProblemCode::Unreadable, None))?;
-            let flow = parse(&text).map_err(|e| (e.to_string(), file_code(&e), e.line()))?;
-            Ok::<_, (String, ProblemCode, Option<u32>)>((text, flow))
+                .map_err(|e| (pw_db::flow_step::reason(e), ProblemCode::Unreadable, None))
         };
+        let read = |text: &str| parse(text).map_err(|e| (e.to_string(), file_code(&e), e.line()));
         if !trusted {
             let flows = store
                 .flow_ids()
                 .into_iter()
                 .map(|id| FlowSummary {
-                    name: read(&id).ok().map(|(_, flow)| flow.name),
+                    name: text(&id)
+                        .and_then(|text| read(&text))
+                        .ok()
+                        .map(|flow| flow.name),
                     id,
                     description: None,
                     steps: 0,
@@ -540,6 +554,7 @@ impl Flows {
                     problem: None,
                     problem_code: None,
                     problem_line: None,
+                    hash: None,
                 })
                 .collect();
             return Ok(FlowList {
@@ -552,15 +567,19 @@ impl Flows {
         let flows = store
             .flow_ids()
             .into_iter()
-            .map(|id| match read(&id) {
-                Ok((text, flow)) => {
-                    let problem = project
-                        .sound(Some(&id), &text)
-                        .err()
-                        .map(pw_db::flow_step::reason);
-                    summary(id, flow, problem)
+            .map(|id| {
+                let text = text(&id);
+                let hash = text.as_ref().ok().map(|text| digest(text));
+                match text.and_then(|text| Ok((read(&text)?, text))) {
+                    Ok((flow, text)) => {
+                        let problem = project
+                            .sound(Some(&id), &text)
+                            .err()
+                            .map(pw_db::flow_step::reason);
+                        summary(id, flow, problem, hash)
+                    }
+                    Err((why, code, line)) => unread(id, why, code, line, hash),
                 }
-                Err((why, code, line)) => unread(id, why, code, line),
             })
             .collect();
         let queries = store

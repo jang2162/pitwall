@@ -33,6 +33,7 @@ flow-delete-many-title =
 # $count: 지울 수(둘 이상)
 flow-delete-count = { $count }개 삭제
 flow-delete-failed = 삭제하지 못했습니다
+flow-delete-changed = 확인하는 동안 파일이 변경되거나 삭제되었습니다
 flow-delete-body = 흐름 파일을 삭제합니다. 지난 실행 기록은 남습니다.
 flow-delete-query-body = 쿼리 파일을 삭제합니다. 이 쿼리를 쓰는 흐름은 실행할 수 없게 됩니다.
 flow-name = 이름

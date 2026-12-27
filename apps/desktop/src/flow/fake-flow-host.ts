@@ -179,6 +179,7 @@ export class FakeFlowHost {
               problem: null,
               problemCode: null,
               problemLine: null,
+              hash: `#${text}`,
             };
           }),
           queries: [],

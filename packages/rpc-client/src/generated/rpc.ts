@@ -6414,6 +6414,11 @@ export type FlowSummary = {
 	problemCode: ProblemCode | null,
 	/**  The line that could not be read. */
 	problemLine: number | null,
+	/**
+	 *  Digest of the file as listed, which `flow.save` needs to delete it. Empty in a project that is not trusted, and when
+	 *  the file could not be read at all.
+	 */
+	hash?: string | null,
 };
 
 export type FlowToolDeleteParams = {

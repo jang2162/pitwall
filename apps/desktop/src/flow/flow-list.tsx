@@ -4,7 +4,7 @@
 // 지운다. 줄의 단추는 고른 것과 상관없이 그 줄에만 한다.
 
 import { Field, TextInput } from "@develma/ui";
-import type { FlowQuerySummary, FlowSummary } from "@pitwall/rpc-client";
+import { ERROR_CODE, type FlowQuerySummary, type FlowSummary } from "@pitwall/rpc-client";
 import { FileCode2, Play, Plus, Trash2, TriangleAlert, Workflow } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 import { useStore } from "zustand";
@@ -24,7 +24,7 @@ import { NOTHING, type Picked } from "../ui/tree/selection";
 import { treeRowClass } from "../ui/tree/tree-row";
 import { useTree } from "../ui/tree/use-tree";
 import { fileFrom } from "./file-name";
-import { errorText } from "./flow-draft";
+import { errorText, isCode } from "./flow-draft";
 import { type FlowHub, flowHubStore } from "./flow-hub";
 import { readFlow, writingFlows } from "./flow-model";
 import { FlowRunDialog } from "./flow-run-dialog";
@@ -87,25 +87,24 @@ function FlowLists({ hub }: { hub: FlowHub }) {
       failed(F.confirm.failed)(e);
     }
   };
-  const removeFlow = async (id: string) => {
-    // 지금 파일의 지문으로 지운다. 확인하는 사이 바뀌었으면 Host 가 지우지 않는다.
-    const { hash } = await hub.client.call("flow.get", { ...hub.target, id });
-    await hub.client.call("flow.save", { ...hub.target, id, text: null, before: hash });
-  };
   const remove = async (what: Extract<Asked, { kind: "removeFlow" | "removeQuery" }>) => {
     setAsked(undefined);
+    // 물을 때 보인 것의 지문으로 지운다. 지금 지문을 새로 읽으면, 묻는 사이(git pull · 에이전트) 바뀐 파일을 보지 못한 채 지운다.
+    const gone = (f: { id: string; hash?: string | null }) => ({
+      ...hub.target,
+      id: f.id,
+      text: null,
+      before: f.hash ?? null,
+    });
     const each =
       what.kind === "removeFlow"
-        ? what.flows.map((f) => ({ name: flowName(f), run: () => removeFlow(f.id) }))
+        ? what.flows.map((f) => ({
+            name: flowName(f),
+            run: () => hub.client.call("flow.save", gone(f)),
+          }))
         : what.queries.map((q) => ({
             name: queryName(q),
-            run: () =>
-              hub.client.call("flow.saveQuery", {
-                ...hub.target,
-                id: q.id,
-                text: null,
-                before: q.hash,
-              }),
+            run: () => hub.client.call("flow.saveQuery", gone(q)),
           }));
     // 하나가 안 되어도 나머지는 지운다. 못 지운 것은 이름과 함께 알린다.
     const wrong: string[] = [];
@@ -113,7 +112,8 @@ function FlowLists({ hub }: { hub: FlowHub }) {
       try {
         await run();
       } catch (e) {
-        wrong.push(each.length > 1 ? `${name}: ${errorText(e)}` : errorText(e));
+        const why = isCode(e, ERROR_CODE.CONFLICT) ? F.list.removeChanged : errorText(e);
+        wrong.push(`${name}: ${why}`);
       }
     if (wrong.length > 0)
       notify({ level: "error", title: F.list.removeFailed, body: wrong.join("\n") });

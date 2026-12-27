@@ -48,6 +48,7 @@ const flow = (id: string, over: Partial<FlowSummary> = {}): FlowSummary => ({
   problem: null,
   problemCode: null,
   problemLine: null,
+  hash: `h-${id}`,
   ...over,
 });
 
@@ -188,7 +189,6 @@ it("deletes just what was picked, naming each, and keeps going past one that fai
   const gone: string[] = [];
   const real = host.client.call.bind(host.client);
   host.client.call = (async (method: string, params: { id: string }) => {
-    if (method === "flow.get") return { id: params.id, text: "", hash: `h-${params.id}` };
     if (method === "flow.save") {
       if (params.id === "f0") throw new Error("changed on disk");
       gone.push(JSON.stringify(params));
@@ -234,4 +234,30 @@ it("neither opens nor deletes in a project that is not trusted", async () => {
   await key(tree("흐름"), "Delete");
   expect(seen.run).not.toHaveBeenCalled();
   expect(document.querySelector('[data-testid="flow-remove"]')).toBeNull();
+});
+
+it("keeps a flow or query that changed while the question was open, and says which", async () => {
+  const host = new FakeFlowHost();
+  host.files.clear();
+  const text = (name: string) => JSON.stringify({ name, steps: [] });
+  for (const [id, name] of [
+    ["f0", "가"],
+    ["f1", "나"],
+    ["f2", "다"],
+  ] as const)
+    host.files.set(id, text(name));
+  await mount(await host.client.call("flow.list", { projectId: "p1" }), "ko", host);
+  await click(rowOf("가"));
+  await key(tree("흐름"), "ArrowDown", { shiftKey: true });
+  await key(tree("흐름"), "ArrowDown", { shiftKey: true });
+  await key(tree("흐름"), "Delete");
+  // 묻는 사이 git pull 이 하나를 바꾸고 하나를 지웠다.
+  host.files.set("f1", text("나 새로"));
+  host.files.delete("f2");
+  await confirmed();
+  expect([...host.files.keys()]).toEqual(["f1"]);
+  const why = "확인하는 동안 파일이 변경되거나 삭제되었습니다";
+  expect(seen.notify.mock.calls).toEqual([
+    [{ level: "error", title: "삭제하지 못했습니다", body: `나: ${why}\n다: ${why}` }],
+  ]);
 });

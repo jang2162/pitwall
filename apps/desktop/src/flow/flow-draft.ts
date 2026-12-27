@@ -55,7 +55,7 @@ export interface FlowDraftOptions {
   now?: () => number;
 }
 
-const isCode = (e: unknown, code: number) => e instanceof RpcCallError && e.code === code;
+export const isCode = (e: unknown, code: number) => e instanceof RpcCallError && e.code === code;
 
 export const errorText = (e: unknown): string => {
   if (e instanceof RpcCallError && typeof e.data === "string") return e.data;

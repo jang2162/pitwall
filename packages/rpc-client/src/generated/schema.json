@@ -22031,6 +22031,14 @@
                   "null"
                 ]
               },
+              "hash": {
+                "default": null,
+                "description": "Digest of the file as listed, which `flow.save` needs to delete it. Empty in a project that is not trusted, and when\nthe file could not be read at all.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -22112,7 +22120,8 @@
               "outputs",
               "problem",
               "problemCode",
-              "problemLine"
+              "problemLine",
+              "hash"
             ],
             "type": "object"
           },
@@ -26103,6 +26112,14 @@
                   "null"
                 ]
               },
+              "hash": {
+                "default": null,
+                "description": "Digest of the file as listed, which `flow.save` needs to delete it. Empty in a project that is not trusted, and when\nthe file could not be read at all.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "id": {
                 "type": "string"
               },
@@ -26184,7 +26201,8 @@
               "outputs",
               "problem",
               "problemCode",
-              "problemLine"
+              "problemLine",
+              "hash"
             ],
             "type": "object"
           },

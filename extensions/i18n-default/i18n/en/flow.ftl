@@ -33,6 +33,7 @@ flow-delete-many-title =
 # $count: how many will be deleted (two or more)
 flow-delete-count = Delete { $count }
 flow-delete-failed = Could not delete
+flow-delete-changed = The file was changed or deleted while you were confirming
 flow-delete-body = The flow file is deleted. Past runs stay in the history.
 flow-delete-query-body = The query file is deleted. Flows that use it can no longer run.
 flow-name = Name

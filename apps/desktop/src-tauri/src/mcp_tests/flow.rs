@@ -588,6 +588,34 @@ async fn a_changed_or_newer_file_is_not_rewritten() {
     agent.close().await;
 }
 
+/// 창은 목록에 보인 지문으로 지운다. 묻는 사이 바뀐 파일은 지워지지 않는다. 읽지 못하는 흐름도 지울 수 있다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_listed_flow_is_deleted_only_while_it_is_the_file_that_was_listed() {
+    let e = Env::new(ON).await;
+    for id in ["same", "changed"] {
+        e.write(id, READ);
+    }
+    std::fs::write(e.file("broken"), "schema = 1\nname = ").unwrap();
+    let list = e
+        .window("flow.list", json!({ "projectId": e.id }))
+        .await
+        .unwrap();
+    e.write("changed", TOUCH);
+    let flows = list["flows"].as_array().unwrap();
+    assert_eq!(flows.len(), 3);
+    for f in flows {
+        let id = f["id"].as_str().unwrap();
+        let gone = json!({ "projectId": e.id, "id": id, "text": null, "before": f["hash"].as_str().unwrap() });
+        let answer = e.window("flow.save", gone).await;
+        if id == "changed" {
+            assert_eq!(answer.unwrap_err()["code"], pw_rpc::code::CONFLICT);
+        } else {
+            answer.unwrap();
+        }
+        assert_eq!(e.file(id).exists(), id == "changed", "{id}");
+    }
+}
+
 /// 뒤 판의 단계 종류나 칸이 든 흐름: 그것만 쓸 수 없고, 어느 길로도 고쳐 쓰거나 돌리지 않는다. 기록의 모르는 값도 목록을 막지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn flows_and_records_of_a_later_version_are_kept_and_do_not_run() {
