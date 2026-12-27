@@ -738,7 +738,7 @@ it("sends the filter bar and the branch panel as git.log refs and filter", async
     await mouse(document.querySelector('button[aria-label="필터 초기화"]')!, "click");
     expect(logCalls().at(-1)!.params.filter).toEqual(logCalls()[0]!.params.filter);
 
-    // 브랜치 패널: 클릭 = 그것 하나, ⌘+클릭 = 더하기, 다시 클릭 = 풀기. 넘기는 것은 ref 전체 이름.
+    // 브랜치 패널: 클릭 = 그것 하나, ⌘+클릭 = 더하기, 「모든 브랜치」 = 풀기. 넘기는 것은 ref 전체 이름.
     const branch = (name: string) => document.querySelector<HTMLElement>(`[data-ref="${name}"]`)!;
     await vi.waitFor(() => expect(branch("refs/heads/main")).not.toBeNull());
     await mouse(branch("refs/heads/main"), "click");
@@ -752,7 +752,7 @@ it("sends the filter bar and the branch panel as git.log refs and filter", async
     expect(logCalls().at(-1)!.params.refs).toEqual(["refs/heads/main", "refs/heads/feat/x"]);
     await mouse(branch("refs/heads/feat/x"), "click");
     expect(logCalls().at(-1)!.params.refs).toEqual(["refs/heads/feat/x"]);
-    await mouse(branch("refs/heads/feat/x"), "click");
+    await mouse(branch("all"), "click");
     expect(logCalls().at(-1)!.params.refs).toBeNull();
   } finally {
     vi.useRealTimers();
@@ -1320,7 +1320,7 @@ it("passes the full ref name when a branch and a tag share a short name", async 
   await mouse(
     [...document.querySelectorAll<HTMLElement>("[role=treeitem]")].find((e) =>
       e.textContent?.startsWith("태그"),
-    )!,
+    )!.firstElementChild!,
     "click",
   );
   await vi.waitFor(() => expect(panelRef("refs/tags/v1")).not.toBeNull());
@@ -1637,17 +1637,16 @@ it("drops the files of a folded folder from the selection", async () => {
   await openFiles();
   await clickFile("src/main/App.kt");
   await clickFile("Cargo.lock", { metaKey: true });
-  const folder = [...changed("Cargo.lock").parentElement!.children].find(
-    (e) => e.textContent === "src/main",
-  )!;
-  await mouse(folder, "click");
+  const folder = () => document.querySelector<HTMLElement>('[data-git-change-folder="src/main"]')!;
+  expect(folder().textContent).toContain("2");
+  await mouse(folder().firstElementChild!, "click");
   expect(chosen()).toEqual(["Cargo.lock"]);
-  // 폴더를 우클릭하면 펼치고 그 아래를 모두 고른다.
-  const again = [...changed("Cargo.lock").parentElement!.children].find(
-    (e) => e.textContent === "src/main",
-  )!;
-  await mouse(again, "contextmenu");
-  expect(chosen()).toEqual(["src/main/App.kt", "src/main/Repo.kt"]);
+  expect(folder().getAttribute("aria-selected")).toBe("false");
+  // 접힌 폴더도 파일과 같은 줄이라 그 줄을 고르고, 동작은 그 안의 파일에 닿는다.
+  await mouse(folder(), "contextmenu");
+  expect(chosen()).toEqual([]);
+  expect(folder().getAttribute("aria-selected")).toBe("true");
+  expect(document.querySelector("[role=menu]")!.getAttribute("aria-label")).toContain("2");
 });
 
 it("has a handle between each of the four panes", async () => {

@@ -38,6 +38,9 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     // 설정 창 표 기반 화면의 「파일로 열기」(src/settings/native.ts — 경로가 아니라 자리를 보내고 경로는 Host 판정으로, V1-21 리뷰).
     ("open_settings_file", &[Settings]),
     ("take_pending_find_project", &[Welcome]),
+    // 프로젝트 목록 팝업의 「새 프로젝트」 · 「폴더 열기」(src/search-everywhere/project-search.tsx)와 그것을 받는 새 탭 화면.
+    ("start_project", &[Project]),
+    ("take_pending_project_start", &[Welcome]),
     ("path_kind", &[Welcome]),
     // 설정 창(src/settings/native.ts)과 프로젝트 창의 DB 결과 그리드 「다른 형식으로 복사」(src/db/grid/clipboard.ts).
     ("write_clipboard", &[Settings, Project]),
@@ -201,6 +204,7 @@ mod tests {
                 "tabs_open_here",
                 "open_file_window",
                 "take_pending_find_project",
+                "take_pending_project_start",
                 "path_kind",
                 "mcp_approval_notify"
             ])
@@ -221,6 +225,7 @@ mod tests {
                 "import_drop",
                 "perf_report",
                 "reopen_project_window",
+                "start_project",
                 "write_clipboard",
                 "mcp_approval_notify",
                 "debug_stopped_attention",

@@ -43,7 +43,11 @@ export class BranchStore {
     for (const listener of this.listeners) listener();
   }
 
+  /** 다시 읽는다(열려 있을 때). ref 는 그대로여도 마지막 fetch 시각이 바뀌었을 때 쓴다. */
+  refresh: () => void = () => {};
+
   clear() {
+    this.refresh = () => {};
     if (this.snapshot !== EMPTY) this.set(EMPTY);
   }
 }
@@ -112,6 +116,8 @@ export function watchBranch(
     }
     if (again) void read();
   };
+
+  store.refresh = () => void read();
 
   let tree = status.workTree();
   const offStatus = status.subscribe(() => {

@@ -40,11 +40,35 @@ pub struct FindProjectRequest {
     pub col: Option<u32>,
 }
 
+/// 새 탭 화면에 「시작할 일이 있다」를 알리는 이벤트. payload 는 없다. 그 탭은 뜰 때와 이 이벤트를 받을 때
+/// [`take_pending_project_start`] 로 꺼낸다.
+pub const PROJECT_START_EVENT: &str = "project-start-requested";
+
+/// 프로젝트 목록 팝업(⌘⇧P)에서 고른 시작 화면의 액션. 웹뷰는 종류만 보내고 폴더는 네이티브 대화상자가 정한다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StartKind {
+    New,
+    Folder,
+}
+
+/// 새 탭 화면이 이어서 할 일.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ProjectStart {
+    /// 「새 프로젝트」.
+    New,
+    /// 「폴더 열기」 에서 고른 폴더.
+    Folder { path: String },
+}
+
 /// 앱 상태. 보류 요청은 하나만 둔다 — S2 는 한 번에 하나를 보여 주므로 새 요청이 옛 것을 바꾼다(로그에 남긴다).
 pub struct Launch {
     registry: Option<Registry>,
     /// 그 요청을 받을 새 탭 화면의 label 과 함께 — 다른 새 탭 화면이 가로채지 않게.
     pending: Mutex<Option<(String, FindProjectRequest)>>,
+    /// 새 탭 화면의 label → 그 탭이 뜨면 할 일.
+    starts: Mutex<HashMap<String, ProjectStart>>,
     /// 묶음 탭(`project-b-…`)의 창 id → 그 탭을 열(보일) 때 그 묶음의 로컬 멤버 프로젝트 id. 묶음 행이 사라진 뒤 [다시 열기]의 대상을
     /// 웹뷰가 아니라 이것으로 정하고([`reopen_bundle_window`]), 탭이 닫힐 때 끝낼 실행도 이것으로 찾는다([`projects_of_tab`]).
     bundle_locals: Mutex<HashMap<String, String>>,
@@ -55,6 +79,7 @@ impl Launch {
         Self {
             registry,
             pending: Mutex::default(),
+            starts: Mutex::default(),
             bundle_locals: Mutex::default(),
         }
     }
@@ -69,6 +94,10 @@ impl Launch {
     pub(crate) fn remember_local(&self, window_id: &str, local: &str) {
         self.bundle_locals()
             .insert(window_id.to_owned(), local.to_owned());
+    }
+
+    fn starts(&self) -> std::sync::MutexGuard<'_, HashMap<String, ProjectStart>> {
+        self.starts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn pending(
@@ -679,6 +708,54 @@ pub fn take_pending_find_project<R: Runtime>(
         .pending()
         .take_if(|(tab, _)| tab == webview.label())
         .map(|(_, request)| request)
+}
+
+/// 프로젝트 목록 팝업의 「새 프로젝트」 · 「폴더 열기」. 부른 탭의 창에 새 탭 화면을 열어 그 일을 맡긴다. 폴더를 먼저 고르고 연다 —
+/// 대화상자를 취소하면 빈 탭이 남지 않는다.
+#[tauri::command]
+pub async fn start_project<R: Runtime>(webview: Webview<R>, kind: StartKind) -> Result<(), String> {
+    let window = webview
+        .state::<Tabs>()
+        .window_label_of(webview.label())
+        .ok_or_else(|| "this webview is not a tab".to_owned())?;
+    let app = webview.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let start = match kind {
+            StartKind::New => ProjectStart::New,
+            StartKind::Folder => {
+                use tauri_plugin_dialog::DialogExt;
+                let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+                    return Ok(());
+                };
+                let path = picked.into_path().map_err(|e| e.to_string())?;
+                ProjectStart::Folder {
+                    path: path.display().to_string(),
+                }
+            }
+        };
+        start_in_new_tab(&app, window, start).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+pub(crate) fn start_in_new_tab<R: Runtime>(
+    app: &AppHandle<R>,
+    window: String,
+    start: ProjectStart,
+) -> tauri::Result<()> {
+    let tab = tabs::open_new_tab(app, &NewTabIn::Window(window))?;
+    app.state::<Launch>().starts().insert(tab.clone(), start);
+    app.emit_to(EventTarget::webview_window(&tab), PROJECT_START_EVENT, ())
+}
+
+/// 부른 새 탭 화면이 할 일을 꺼낸다(꺼내면 비운다). 없으면 `null`.
+#[tauri::command]
+pub fn take_pending_project_start<R: Runtime>(
+    webview: Webview<R>,
+    launch: State<'_, Launch>,
+) -> Option<ProjectStart> {
+    launch.starts().remove(webview.label())
 }
 
 #[cfg(test)]

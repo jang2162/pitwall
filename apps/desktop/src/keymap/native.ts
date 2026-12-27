@@ -37,6 +37,11 @@ export interface KeymapNative {
    */
   openProjectWindow?(projectId: string): Promise<void>;
   /**
+   * 새 탭 화면을 열어 시작 화면의 액션을 맡긴다(프로젝트 목록 팝업). `folder` 는 네이티브 대화상자로 폴더를 먼저 고르고, 취소하면 아무
+   * 일도 없다(src-tauri/src/launch.rs `start_project`).
+   */
+  startProject?(kind: "new" | "folder"): Promise<void>;
+  /**
    * 묶음 창의 [다시 열기](src/layout/bundle-change.tsx — 19-v1-plan V1-06). 창 상태를 그 id 의 자리에 적고, 같은 창 id 면
    * `"reload"`(웹뷰가 페이지를 다시 읽는다), 아니면 그 창을 열고 이 창을 없앤다(`"moved"`). 미저장 확인은 부르기 전에 한다.
    */
@@ -65,6 +70,7 @@ export const tauriKeymapNative: KeymapNative = {
   },
   openSettings: () => invoke("open_settings_window"),
   openProjectWindow: (projectId) => invoke("open_project_window", { projectId }),
+  startProject: (kind) => invoke("start_project", { kind }),
   reopenProjectWindow: (projectId, state) => invoke("reopen_project_window", { projectId, state }),
   closeWindow: () => getCurrentWebviewWindow().close(),
   guardClose(shouldClose) {

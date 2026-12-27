@@ -26,7 +26,7 @@ import { BranchStatus } from "./branch-status";
 import { type BranchStrings, useBranchStrings } from "./branch-strings";
 import { useGitDialogs } from "./dialogs/git-dialogs";
 import { useGitDialogStrings } from "./dialogs/strings";
-import { offerUndo } from "./dialogs/undo";
+import { offerUndo, restoreBranches } from "./dialogs/undo";
 import { GitSendFeature } from "./send/send-feature";
 import { checkoutKey, LOCAL_MACHINE } from "../checkout/checkout";
 import { activeCheckout } from "../open-with/active-worktree";
@@ -121,6 +121,31 @@ export function GitBranchFeature({ projectId, state }: { projectId: string; stat
             kind,
             title,
           );
+        },
+        offerRestore: (moves, title) => {
+          const { client, D, gitDialogs, notify } = live.current;
+          const worktree = activeWorktree();
+          notify({
+            level: "info",
+            title,
+            ...(client && {
+              action: {
+                label: D.undo.button,
+                run: () =>
+                  void restoreBranches(
+                    {
+                      client,
+                      projectId,
+                      ...(worktree !== undefined && { worktree }),
+                      confirm: gitDialogs.confirm,
+                      notify,
+                      strings: D,
+                    },
+                    moves,
+                  ),
+              },
+            }),
+          });
         },
         strings: () => live.current.T,
         dialogStrings: () => live.current.D,

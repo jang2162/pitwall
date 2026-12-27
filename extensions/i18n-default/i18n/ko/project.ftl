@@ -323,8 +323,8 @@ file-tree-read-failed = 불러오지 못했습니다: { $message }
 file-tree-outside = 프로젝트 밖을 가리킴
 file-tree-ignored-hide = 무시된 파일 숨기기
 file-tree-ignored-show = 무시된 파일 표시
-file-tree-search-label = 트리에서 검색
-file-tree-search-none = 검색 결과가 없습니다
+tree-search-label = 트리에서 검색
+tree-search-none = 검색 결과가 없습니다
 file-tree-copy-relative-path = 상대 경로 복사
 action-file-tree-select-in = 프로젝트 뷰에서 선택
 action-file-tree-toggle-ignored = 무시된 파일 표시/숨기기
@@ -400,7 +400,6 @@ file-ops-drop-failed = 항목을 복사하지 못했습니다: { $message }
 ## 툴바(src/layout/project-toolbar.tsx). 단추 이름은 그 단추가 부르는 액션의 이름이라 여기 없다.
 
 toolbar-label = 툴바
-toolbar-search = 검색
 
 ## 상태바
 
@@ -790,6 +789,28 @@ branch-merge = { $name } → { $current } merge
 branch-rebase = { $current } 브랜치를 { $name } 위로 rebase
 branch-compare = { $current } 브랜치와 비교
 branch-rename = 이름 바꾸기…
+# $count: 고른 브랜치 수
+branch-delete-many = 브랜치 { $count }개 삭제
+branch-one-only = 브랜치를 하나만 선택하세요
+branch-local-only = 로컬 브랜치만 삭제할 수 있습니다
+branch-not-current = 현재 브랜치에는 사용할 수 없습니다
+branch-pick-first = 브랜치를 선택하세요
+branch-tree-current = 현재 브랜치
+# $commit: 짧은 해시
+branch-tree-detached = 분리된 HEAD ({ $commit })
+branch-tree-ahead = 푸시하지 않은 커밋 { $count }개
+branch-tree-behind = 풀하지 않은 커밋 { $count }개
+branch-tree-even = 원격 브랜치와 같습니다
+branch-tree-as-of-fetch = 마지막으로 가져온(fetch) 때 기준입니다
+# $name: 원격 브랜치 이름
+branch-tree-gone = 원격에서 삭제된 브랜치: { $name }
+branch-tree-no-upstream = 연결된 원격 브랜치가 없습니다
+# $ago: 지난 시간(「3시간 전」)
+branch-tree-fetched = fetch { $ago }
+branch-tree-never-fetched = fetch 기록 없음
+branch-tree-tools = 브랜치 도구
+branch-tree-expand-all = 모두 펼치기
+branch-tree-collapse-all = 모두 접기
 branch-delete = 삭제
 branch-new-hint = { $start }에서 만들고 체크아웃합니다
 branch-name-empty = 이름을 입력하세요

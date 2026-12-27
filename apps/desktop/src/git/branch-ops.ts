@@ -19,6 +19,7 @@
 
 import type { ActionRegistry } from "@pitwall/keymap";
 import {
+  ERROR_CODE,
   type GitBranch,
   type GitRefMove,
   type GitRefs,
@@ -28,6 +29,7 @@ import {
   type RpcClient,
 } from "@pitwall/rpc-client";
 
+import { createElement } from "react";
 import { create } from "zustand";
 
 import type { NameQuestion } from "../file-tree/file-ops";
@@ -37,7 +39,14 @@ import { SHORT_HASH, headBranch, headName } from "./branch-status";
 import { compareCommits } from "./compare-action";
 import type { BranchNameAnswer, BranchNameQuestion, GitConfirm } from "./dialogs/git-dialogs";
 import type { GitDialogStrings } from "./dialogs/strings";
-import { GIT_FAILED, NOT_MERGED, type UndoKind, shortHash } from "./dialogs/undo";
+import { BranchDeleteList, keptReason, sortPlan } from "./dialogs/branch-delete";
+import {
+  GIT_FAILED,
+  NOT_MERGED,
+  type UndoKind,
+  errorText as gitErrorText,
+  shortHash,
+} from "./dialogs/undo";
 
 export { GIT_FAILED, NOT_MERGED };
 
@@ -114,6 +123,8 @@ export interface BranchOpsDeps {
   notify(input: NotificationInput): void;
   /** ref 를 옮긴 결과를 알리고 [되돌리기] 를 단다(dialogs/undo.ts 의 `offerUndo`). */
   offerUndo(move: GitRefMove, kind: UndoKind, title: string): void;
+  /** 지운 브랜치들을 알리고 한꺼번에 되살리는 [되돌리기] 를 단다. */
+  offerRestore(moves: readonly GitRefMove[], title: string): void;
   strings(): BranchStrings;
   dialogStrings(): GitDialogStrings;
   registry: ActionRegistry;
@@ -315,6 +326,65 @@ export function createBranchOps(deps: BranchOpsDeps) {
     }
   }
 
+  /**
+   * 로컬 브랜치 여럿을 지운다. 지울 것과 지우지 않는 것을 한 창에서 확인하고, 하나씩 지운다 — 하나가 실패해도 나머지를 하고 결과를 함께
+   * 알린다. 확인한 커밋에서 움직인 브랜치는 Host 가 지우지 않는다(`expect`). 병합 안 됐다고 확인 창에 적은 것만 `force` 로 지운다.
+   */
+  async function removeMany(branches: readonly GitBranch[]): Promise<void> {
+    if (branches.length === 1) return remove(branches[0]!);
+    const D = deps.dialogStrings().branch.many;
+    const what = deps.strings().popup.menu.delete;
+    try {
+      // 확인 창이 떠 있는 동안 활성 체크아웃이 바뀌어도 확인한 저장소에서 지운다.
+      const at = scope();
+      const client = host();
+      const plan = await client.call("git.branch.deletePlan", {
+        ...at,
+        names: branches.map((b) => b.name),
+      });
+      const { going, kept } = sortPlan(plan.branches, plan.workTree);
+      if (going.length === 0) {
+        deps.notify({
+          level: "warning",
+          title: D.nothing,
+          body: kept.map((k) => `${k.branch.name}: ${keptReason(D, k)}`).join("\n"),
+        });
+        return;
+      }
+      const ok = await deps.confirm({
+        title: D.title(going.length),
+        content: createElement(BranchDeleteList, { going, kept, T: D }),
+        confirm: D.confirm(going.length),
+        danger: true,
+      });
+      if (!ok) return;
+      const deleted: GitRefMove[] = [];
+      const failures: string[] = [];
+      for (const b of going)
+        try {
+          const result = await client.call("git.branch.delete", {
+            ...at,
+            name: b.name,
+            force: !b.merged,
+            expect: b.commit,
+          });
+          deleted.push(result.deleted);
+        } catch (e) {
+          const moved = e instanceof RpcCallError && e.code === ERROR_CODE.CONFLICT;
+          failures.push(`${b.name}: ${moved ? D.moved : gitErrorText(e)}`);
+        }
+      if (deleted.length > 0) deps.offerRestore(deleted, D.done(deleted.length));
+      if (failures.length > 0)
+        deps.notify({
+          level: "error",
+          title: D.failed(failures.length),
+          body: failures.join("\n"),
+        });
+    } catch (e) {
+      failed(what)(e);
+    }
+  }
+
   async function merge(ref: BranchRef): Promise<void> {
     const T = deps.strings();
     const name = shortName(ref);
@@ -361,7 +431,7 @@ export function createBranchOps(deps: BranchOpsDeps) {
       deps.notify({ level: "warning", title: deps.strings().results.compareMissing });
   }
 
-  return { checkout, create, rename, remove, merge, rebase, compare };
+  return { checkout, create, rename, remove, removeMany, merge, rebase, compare };
 }
 
 export type BranchOps = ReturnType<typeof createBranchOps>;

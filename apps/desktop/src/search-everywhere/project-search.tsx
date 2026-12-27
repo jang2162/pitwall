@@ -14,6 +14,7 @@ import type { Action } from "@pitwall/keymap";
 import type { FileMatch } from "@pitwall/rpc-client";
 import type { DockviewApi } from "dockview-react";
 import { Command } from "cmdk";
+import { FolderOpen, Plus } from "lucide-react";
 import {
   memo,
   type ReactNode,
@@ -30,6 +31,7 @@ import type { EditorWorkspace } from "../editor/editor-workspace";
 import { treeScope, windowFileTree } from "../file-tree/project-view";
 import { type AppStrings, useAppStrings } from "../i18n/app-strings";
 import { useKeymap, useRegisterActions, useSearchSource } from "../keymap/keymap-provider";
+import type { KeymapNative } from "../keymap/native";
 import { useHost } from "../rpc/host";
 import { MATCH_CLASS } from "../search/match-text";
 import { SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
@@ -216,6 +218,7 @@ interface Deps {
   recent: RecentFiles;
   files: FileSearch;
   openProjectWindow?: (projectId: string) => Promise<void>;
+  startProject?: KeymapNative["startProject"];
 }
 
 /** 찾는 곳: 파일 트리의 프로젝트 · 활성 워크트리. */
@@ -389,7 +392,15 @@ function makeProjectResults(deps: Deps) {
     };
     if (projects.error && heading === undefined)
       return <Note alert>{T.failed(String(projects.error))}</Note>;
-    if (shown.length === 0) return null;
+    // 차례가 마지막이고 프로젝트 목록이 온 뒤에만 보인다 — Enter 의 처음 고름은 늘 프로젝트다. 목록이 길어도 보이게 맨 아래에 붙는다.
+    const starts =
+      heading === undefined && deps.startProject && projects.data
+        ? [
+            { kind: "new" as const, label: T.newProject, Icon: Plus },
+            { kind: "folder" as const, label: T.openFolder, Icon: FolderOpen },
+          ].filter((s) => searchFilter(s.label, query) > 0)
+        : [];
+    if (shown.length === 0 && starts.length === 0) return null;
     return (
       <Group heading={heading}>
         {shown.map(({ p }) => (
@@ -417,6 +428,27 @@ function makeProjectResults(deps: Deps) {
           </Command.Item>
         ))}
         {onMore && scored.length > shown.length && <MoreItem id="projects" onMore={onMore} />}
+        {starts.length > 0 && (
+          <div className="sticky -bottom-1 border-t border-ui-border bg-ui-panel py-1">
+            {starts.map(({ kind, label, Icon }) => (
+              <Command.Item
+                key={kind}
+                value={`project-start:${kind}`}
+                onSelect={() =>
+                  choose(() => {
+                    deps
+                      .startProject?.(kind)
+                      .catch((e: unknown) => console.warn("[search] project not started", kind, e));
+                  })
+                }
+                className={SEARCH_ITEM_CLASS}
+              >
+                <Icon aria-hidden size={14} className="flex-none text-ui-muted-foreground" />
+                {label}
+              </Command.Item>
+            ))}
+          </div>
+        )}
       </Group>
     );
   };
@@ -429,6 +461,7 @@ export function ProjectSearch({
   workspace,
   api,
   openProjectWindow,
+  startProject,
   recent: given,
 }: {
   projectId: string;
@@ -439,6 +472,8 @@ export function ProjectSearch({
   api: DockviewApi | undefined;
   /** 다른 프로젝트 창을 열거나 앞으로 가져온다. 없으면 프로젝트 탭이 없다. */
   openProjectWindow?: (projectId: string) => Promise<void>;
+  /** 시작 화면의 「새 프로젝트」 · 「폴더 열기」. 없으면 프로젝트 탭에 두 줄이 없다. */
+  startProject?: KeymapNative["startProject"];
   /** 창의 최근 파일. 창이 저장 · 복원한다(layout/project-window.tsx). 없으면 여기서 만든다. */
   recent?: RecentFiles;
 }) {
@@ -476,7 +511,7 @@ export function ProjectSearch({
   useRegisterActions(actions);
 
   const deps = useRef<Deps>(undefined as never);
-  deps.current = { projectId, windowId, workspace, recent, files, openProjectWindow };
+  deps.current = { projectId, windowId, workspace, recent, files, openProjectWindow, startProject };
   const sources = useMemo(() => {
     const live: Deps = {
       get projectId() {
@@ -492,6 +527,9 @@ export function ProjectSearch({
       files,
       get openProjectWindow() {
         return deps.current.openProjectWindow;
+      },
+      get startProject() {
+        return deps.current.startProject;
       },
     };
     return {

@@ -9,7 +9,6 @@ import { ChevronDown, Search, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { rovingToolbarRef } from "../../ui/toolbar-keys";
-import { pickRef } from "./branch-panel";
 import { EMPTY_QUERY, type LogQuery } from "./log-model";
 import type { GitLogStrings } from "./strings";
 import { Button } from "../../ui/button";
@@ -67,6 +66,12 @@ export interface FilterBarProps {
   strings: GitLogStrings["filter"];
   /** 내 메일. 정하지 않았으면 `null`, 아직 모르면 없다. */
   me?: string | null | undefined;
+}
+
+/** 고른 브랜치에 `name` 을 넣거나 뺀다. `toggle` 이 아니면 그것 하나만(이미 그것 하나면 풀기). */
+export function pickRef(chosen: readonly string[], name: string, toggle: boolean): string[] {
+  if (toggle) return chosen.includes(name) ? chosen.filter((n) => n !== name) : [...chosen, name];
+  return chosen.length === 1 && chosen[0] === name ? [] : [name];
 }
 
 export function FilterBar({ query, onChange, refs, strings, me }: FilterBarProps) {

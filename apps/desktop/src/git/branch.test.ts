@@ -217,6 +217,8 @@ function opsWith(over: Partial<BranchOpsDeps> = {}) {
     confirm: async () => true,
     notify,
     offerUndo: (_move, _kind, title) => notify({ level: "info", title }),
+    offerRestore: (moves, title) =>
+      notify({ level: "info", title, body: moves.map((m) => m.refName).join() }),
     strings: () => T,
     dialogStrings: () => gitDialogStrings((id) => id),
     registry: new ActionRegistry(),
@@ -261,6 +263,108 @@ describe("branch operations", () => {
         checkout: true,
       },
     ]);
+  });
+
+  describe("deleting several branches", () => {
+    const local = (name: string) => ({
+      name,
+      refName: `refs/heads/${name}`,
+      commit: `${name}-seen`,
+      head: false,
+      upstream: null,
+    });
+    const planned = (name: string, extra: object = {}) => ({
+      name,
+      commit: `${name}-tip`,
+      merged: true,
+      unpushed: 0,
+      usedBy: null,
+      ...extra,
+    });
+    /** `plan` 을 답하고, `refuse` 에 든 브랜치의 삭제는 그 오류로 거절한다. */
+    function deleting(
+      plan: ReturnType<typeof planned>[],
+      {
+        refuse = {},
+        confirm = true,
+      }: { refuse?: Record<string, RpcCallError>; confirm?: boolean } = {},
+    ) {
+      const calls: { method: string; params: Record<string, unknown> }[] = [];
+      const client = {
+        call: async (method: string, params: Record<string, unknown>) => {
+          calls.push({ method, params });
+          if (method === "git.branch.deletePlan") return { workTree: "/wt", branches: plan };
+          const name = params.name as string;
+          if (refuse[name]) throw refuse[name];
+          return {
+            workTree: "/wt",
+            deleted: { refName: `refs/heads/${name}`, previous: `${name}-tip`, current: null },
+          };
+        },
+      } as unknown as RpcClient;
+      const asked = vi.fn(async (_question: { title: string; content?: unknown }) => confirm);
+      const made = opsWith({ client: () => client, confirm: asked });
+      return {
+        ...made,
+        asked,
+        calls,
+        run: () => made.ops.removeMany(plan.map((b) => local(b.name))),
+        deletes: () => calls.filter((c) => c.method === "git.branch.delete").map((c) => c.params),
+      };
+    }
+
+    it("deletes only what was confirmed, at the commit that was confirmed", async () => {
+      const t = deleting([
+        planned("a"),
+        planned("b", { merged: false, unpushed: 2 }),
+        planned("used", { usedBy: "/other" }),
+        planned("now", { usedBy: "/wt" }),
+        planned("gone", { commit: null }),
+      ]);
+      await t.run();
+      const { going, kept } = (
+        t.asked.mock.calls[0]![0].content as { props: { going: object[]; kept: object[] } }
+      ).props;
+      expect(going).toMatchObject([{ name: "a" }, { name: "b", merged: false, unpushed: 2 }]);
+      expect(kept).toMatchObject([{ why: "used" }, { why: "current" }, { why: "gone" }]);
+      const at = { projectId: "p1", worktree: "/wt" };
+      expect(t.deletes()).toEqual([
+        { ...at, name: "a", force: false, expect: "a-tip" },
+        { ...at, name: "b", force: true, expect: "b-tip" },
+      ]);
+      expect(t.notify.mock.calls).toEqual([
+        [expect.objectContaining({ level: "info", body: "refs/heads/a,refs/heads/b" })],
+      ]);
+    });
+
+    it("goes on after a failure and tells both what was deleted and what was not", async () => {
+      const conflict = new RpcCallError({ code: -32004, message: "moved", data: null });
+      const t = deleting([planned("a"), planned("b"), planned("c")], {
+        refuse: { b: conflict },
+      });
+      await t.run();
+      expect(t.deletes().map((d) => d.name)).toEqual(["a", "b", "c"]);
+      expect(t.notify.mock.calls).toEqual([
+        [expect.objectContaining({ level: "info", body: "refs/heads/a,refs/heads/c" })],
+        [
+          expect.objectContaining({
+            level: "error",
+            body: "b: git-branches-delete-moved",
+          }),
+        ],
+      ]);
+    });
+
+    it("deletes nothing when the answer is no, or when nothing can be deleted", async () => {
+      const no = deleting([planned("a"), planned("b")], { confirm: false });
+      await no.run();
+      expect(no.deletes()).toEqual([]);
+      const none = deleting([planned("a", { usedBy: "/x" }), planned("b", { commit: null })]);
+      await none.run();
+      expect(none.asked).not.toHaveBeenCalled();
+      expect(none.deletes()).toEqual([]);
+      expect(none.notify).toHaveBeenCalledWith(expect.objectContaining({ level: "warning" }));
+    });
   });
 
   it("does not report a git refusal (2004) twice — the write task already did", async () => {

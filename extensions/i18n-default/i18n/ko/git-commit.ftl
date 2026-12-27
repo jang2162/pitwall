@@ -8,6 +8,7 @@ git-commit-title = 커밋
 git-commit-refresh = 새로고침
 git-commit-rollback = 변경 사항 버리기
 git-commit-show-diff = diff 열기
+git-commit-by-folder = 폴더별로 묶기
 
 ## 그룹. 파일 체크 = 스테이징(스테이징됨 그룹은 체크돼 있고 누르면 스테이징을 푼다).
 
@@ -23,6 +24,8 @@ git-commit-stage = 스테이징
 git-commit-unstage = 스테이징 해제
 git-commit-stage-all = 모두 스테이징
 git-commit-unstage-all = 모두 스테이징 해제
+git-commit-stage-folder = 이 폴더의 파일 스테이징
+git-commit-unstage-folder = 이 폴더의 파일 스테이징 해제
 git-commit-conflict-hint = 머지 도구에서 충돌을 해결하세요
 git-commit-no-changes = 변경된 파일이 없습니다
 git-commit-no-repository = Git 저장소가 없습니다
@@ -98,6 +101,7 @@ git-commit-stash-hint = 비워 두면 git의 기본 메시지를 사용합니다
 git-commit-stash-apply = 적용
 git-commit-stash-pop = 꺼내기
 git-commit-stash-drop = 삭제
+git-commit-stash-one-only = Stash를 하나만 선택하세요
 git-commit-stash-drop-title = Stash를 삭제할까요?
 # $name: stash 이름(stash@{"{"}0{"}"} 메시지)
 git-commit-stash-drop-body = { $name }의 변경이 삭제되며 되돌릴 수 없습니다.

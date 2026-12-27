@@ -47,6 +47,38 @@ git-branch-name-taken = A branch with this name already exists
 git-branch-force-title = Delete { $name } even though it is not merged?
 # $name: branch, $commit: short hash of its tip
 git-branch-force-body = { $name } (at { $commit }) has commits that are not merged. Git refused to delete it:
+## Deleting several branches
+
+git-branches-delete-title = { $count ->
+        [one] Delete 1 branch?
+       *[other] Delete { $count } branches?
+    }
+git-branches-delete-confirm = Delete { $count }
+git-branches-delete-nothing = None of these branches can be deleted
+git-branches-delete-kept = { $count ->
+        [one] 1 branch is kept
+       *[other] { $count } branches are kept
+    }
+git-branches-delete-not-merged = Not merged
+git-branches-delete-unpushed = { $count ->
+        [one] 1 unpushed commit
+       *[other] { $count } unpushed commits
+    }
+git-branches-delete-unpushed-unknown = Unpushed commits unknown
+git-branches-delete-as-of-fetch = Unpushed commits are counted as of the last fetch.
+git-branches-delete-current = Current branch
+# $path: folder of the worktree that uses the branch
+git-branches-delete-used-by = In use by another worktree: { $path }
+git-branches-delete-gone = No longer exists
+git-branches-delete-moved = The branch changed while you were confirming
+git-branches-deleted = { $count ->
+        [one] Deleted 1 branch
+       *[other] Deleted { $count } branches
+    }
+git-branches-delete-failed = { $count ->
+        [one] Could not delete 1 branch
+       *[other] Could not delete { $count } branches
+    }
 git-branch-force-confirm = Force Delete
 # $name: branch, $commit: short hash it pointed at
 git-branch-deleted = Deleted { $name } (was { $commit })
@@ -62,6 +94,10 @@ git-undo-confirm = Undo
 # $ref: branch
 git-undo-done = Undid the change to { $ref }
 # $name: branch
+git-undo-restored-many = { $count ->
+        [one] Restored 1 branch
+       *[other] Restored { $count } branches
+    }
 git-undo-restored = Restored { $name }
 # $name: branch
 git-undo-removed = Removed { $name }

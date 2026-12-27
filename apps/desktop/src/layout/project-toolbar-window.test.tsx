@@ -123,6 +123,7 @@ vi.mock("../tauri-transport", async () => {
   };
 });
 
+const startProject = vi.fn<NonNullable<KeymapNative["startProject"]>>(async () => {});
 const native: KeymapNative = {
   syncMenu: async () => {},
   onMenuAction: () => () => {},
@@ -131,6 +132,7 @@ const native: KeymapNative = {
   guardClose: () => () => {},
   // 프로젝트 스위처(`project.switcher`)는 프로젝트 창을 열 수 있을 때만 등록된다.
   openProjectWindow: async () => {},
+  startProject,
 };
 
 let root: Root | undefined;
@@ -246,7 +248,6 @@ it("lays out the toolbar of 10-ui 「S4. 프로젝트 창 (메인)」 in order, 
   expect(order).toEqual([
     TOOLBAR_ACTIONS.project,
     TOOLBAR_ACTIONS.branch,
-    TOOLBAR_ACTIONS.search,
     "run",
     TOOLBAR_ACTIONS.openWith,
   ]);
@@ -268,8 +269,7 @@ it("lays out the toolbar of 10-ui 「S4. 프로젝트 창 (메인)」 in order, 
     "프로젝트 전환: demo (⇧⌘P)",
   ]);
   expect(named(TOOLBAR_ACTIONS.branch)).toEqual(["브랜치…: main", "브랜치…: main (⌃⇧B)"]);
-  expect(named(TOOLBAR_ACTIONS.search)).toEqual(["통합 검색: 검색", "통합 검색: 검색 (⇧⇧)"]);
-  for (const action of [TOOLBAR_ACTIONS.project, TOOLBAR_ACTIONS.branch, TOOLBAR_ACTIONS.search]) {
+  for (const action of [TOOLBAR_ACTIONS.project, TOOLBAR_ACTIONS.branch]) {
     const b = button(action)!;
     const shown = b.querySelector("span")!.textContent!;
     expect(b.getAttribute("aria-label"), action).toContain(shown);
@@ -281,18 +281,8 @@ it("lays out the toolbar of 10-ui 「S4. 프로젝트 창 (메인)」 in order, 
   expect(named(TOOLBAR_ACTIONS.openWith)).toEqual(["다음에서 열기…", "다음에서 열기… (⌥F1)"]);
 });
 
-it("runs the project switcher, branch popup, Search Everywhere and open-with actions from its buttons", async () => {
+it("runs the project switcher, branch popup and open-with actions from its buttons", async () => {
   await mount();
-
-  await click(button(TOOLBAR_ACTIONS.search)!);
-  expect(searchTab()).toBe("전체");
-  await act(async () =>
-    document.activeElement!.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    ),
-  );
-  await settle();
-  expect(searchTab()).toBeUndefined();
 
   await click(button(TOOLBAR_ACTIONS.project)!);
   expect(searchTab()).toBe("프로젝트");
@@ -339,6 +329,48 @@ it("puts the project tab strip on the first row and the toolbar below it", async
   expect(rows[1]!.parentElement).toBe(rows[0]!.parentElement);
 });
 
+it("has no search field, and still opens Search Everywhere with its shortcut", async () => {
+  await mount();
+  expect(toolbar().textContent).not.toContain("검색");
+  const shift = (type: string) =>
+    act(async () =>
+      document.body.dispatchEvent(
+        new KeyboardEvent(type, {
+          code: "ShiftLeft",
+          key: "Shift",
+          shiftKey: type === "keydown",
+          bubbles: true,
+        }),
+      ),
+    );
+  for (let i = 0; i < 2; i++) {
+    await shift("keydown");
+    await shift("keyup");
+  }
+  await settle();
+  expect(searchTab()).toBe("전체");
+});
+
+it("offers New Project and Open Folder under the project list, and never picks them first", async () => {
+  await mount();
+  await click(button(TOOLBAR_ACTIONS.project)!);
+  const items = () => [...document.querySelectorAll<HTMLElement>("[cmdk-item]")];
+  expect(
+    items()
+      .slice(-2)
+      .map((i) => i.textContent),
+  ).toEqual(["새 프로젝트…", "폴더 열기…"]);
+  const picked = items().find((i) => i.dataset.selected === "true")!;
+  expect(picked.dataset.value).toMatch(/^project:/);
+  await click(items().at(-1)!);
+  expect(startProject.mock.calls).toEqual([["folder"]]);
+  expect(searchTab()).toBeUndefined();
+
+  await click(button(TOOLBAR_ACTIONS.project)!);
+  await click(items().at(-2)!);
+  expect(startProject.mock.calls.at(-1)).toEqual(["new"]);
+});
+
 it("drags the window from the toolbar's empty space but not from its buttons", async () => {
   await mount();
   const header = document.querySelector<HTMLElement>("header.titlebar")!;
@@ -349,7 +381,7 @@ it("drags the window from the toolbar's empty space but not from its buttons", a
   for (const group of toolbar().children) expect(dragsWindow(group as HTMLElement)).toBe(true);
 
   const buttons = [...header.querySelectorAll<HTMLElement>("button")];
-  expect(buttons.length).toBeGreaterThanOrEqual(8);
+  expect(buttons.length).toBeGreaterThanOrEqual(7);
   for (const b of buttons) {
     expect(dragsWindow(b), b.outerHTML).toBe(false);
     for (const inner of b.querySelectorAll<HTMLElement>("*"))

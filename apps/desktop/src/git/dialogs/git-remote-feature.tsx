@@ -149,7 +149,10 @@ export function GitRemoteFeature({ projectId }: { projectId: string }) {
               { signal: abort.signal },
             )
             .then(
-              () => notify({ level: "info", title: on(T.fetch.done) }),
+              () => {
+                windowBranch().refresh();
+                notify({ level: "info", title: on(T.fetch.done) });
+              },
               (e: unknown) => {
                 // 끈 fetch 는 진행 행이 「가져오기를 취소했다」 로 남는다(`cancelled`).
                 if (abort.signal.aborted) return;

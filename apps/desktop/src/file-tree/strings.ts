@@ -16,8 +16,8 @@ export function fileTreeStrings(t: Translate) {
     outside: t("file-tree-outside"),
     hideIgnored: t("file-tree-ignored-hide"),
     showIgnored: t("file-tree-ignored-show"),
-    search: t("file-tree-search-label"),
-    searchNone: t("file-tree-search-none"),
+    search: t("tree-search-label"),
+    searchNone: t("tree-search-none"),
     copyRelativePath: t("file-tree-copy-relative-path"),
     actions: {
       selectIn: t("action-file-tree-select-in"),

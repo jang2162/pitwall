@@ -19,6 +19,12 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { tauriTabsNative } from "../tabs/native";
 
+/** src-tauri/src/launch.rs `PROJECT_START_EVENT`. */
+export const PROJECT_START_EVENT = "project-start-requested";
+
+/** 프로젝트 창의 프로젝트 목록 팝업에서 고른 액션(src-tauri/src/launch.rs `ProjectStart`). */
+export type ProjectStart = { kind: "new" } | { kind: "folder"; path: string };
+
 export const FIND_PROJECT_EVENT = "find-project-requested";
 
 export interface OpenProjectWindowArgs {
@@ -58,6 +64,8 @@ export interface WelcomeNative {
   takePendingFindProject(): Promise<FindProjectRequest | null>;
   /** 보류 요청이 생겼다는 알림. 해제 함수를 돌려준다. */
   onFindProjectRequested(listener: () => void): () => void;
+  /** 이 탭이 맡은 시작 액션. 뜰 때와 알림을 받을 때 꺼내 넘긴다. 해제 함수를 돌려준다. */
+  onProjectStart?(listener: (start: ProjectStart) => void): () => void;
   /** OS 폴더 대화상자. 취소하면 `null`. */
   pickFolder(defaultPath?: string): Promise<string | null>;
   /** 파일 관리자(Finder 등)에서 그 경로를 보여 준다. */
@@ -92,6 +100,18 @@ export const tauriWelcomeNative: WelcomeNative = {
       () => getCurrentWebviewWindow().listen(FIND_PROJECT_EVENT, () => listener()),
       FIND_PROJECT_EVENT,
     ),
+  onProjectStart: (listener) => {
+    // 꺼낸 것은 해제된 뒤에 와도 넘긴다 — Rust 는 꺼낼 때 비운다(StrictMode 는 effect 를 두 번 붙인다).
+    const take = () =>
+      void invoke<ProjectStart | null>("take_pending_project_start")
+        .then((start) => start && listener(start))
+        .catch((e: unknown) => console.warn("[welcome] project start not taken", e));
+    take();
+    return lazyUnlisten(
+      () => getCurrentWebviewWindow().listen(PROJECT_START_EVENT, take),
+      PROJECT_START_EVENT,
+    );
+  },
   pickFolder: async (defaultPath) => {
     const picked = await open({ directory: true, multiple: false, defaultPath });
     return typeof picked === "string" ? picked : null;

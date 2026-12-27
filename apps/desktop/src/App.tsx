@@ -164,6 +164,7 @@ export function App({
                         closeWindow={native.closeWindow}
                         guardClose={native.guardClose}
                         openProjectWindow={native.openProjectWindow}
+                        startProject={native.startProject}
                         reopenProjectWindow={native.reopenProjectWindow}
                         setTabMarks={tabsNative.setMarks}
                         onDockApi={onDockApi}

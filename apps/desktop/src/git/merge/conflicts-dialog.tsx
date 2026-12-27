@@ -35,7 +35,7 @@ import {
   pickAll,
   type Picked,
   pickMode,
-} from "../files/selection";
+} from "../../ui/tree/selection";
 import { windowGitStatus } from "../git-status";
 import { conflictKind, sideLabel, sideOrder, SidesLegend, sideTitle } from "./sides";
 import { isConflict, isGone, type MergeSource, pickOnlyReason, pickSide } from "./source";

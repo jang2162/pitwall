@@ -21,6 +21,7 @@ import type { JsonValue, RpcClient } from "@pitwall/rpc-client";
 import { type DbDocumentSpec, dbDocumentKey, isDbDocumentSpec } from "../db/documents/spec";
 import type { Cursor } from "../editor/editor-workspace";
 import { createPaneSizes } from "../ui/pane-sizes";
+import { createViewStates, type ViewState } from "../ui/view-state";
 import { type EditorSplit, isEditorSplit } from "./editor-split";
 import { LAYOUT_STORAGE_KEY, type LayoutStorage } from "./project-layout";
 
@@ -32,6 +33,8 @@ export const MAX_WORKTREES = 20;
 export const MAX_COMMIT_MESSAGES = 20;
 /** 히스토리에 담는 메시지 하나의 상한(UTF-8 바이트). 넘으면 담지 않는다. */
 export const MAX_COMMIT_MESSAGE_BYTES = 4096;
+/** 화면 상태 하나에 적는 이름의 수. 접은 브랜치 폴더가 끝없이 쌓여 `state.json` 의 상한에 닿지 않게. */
+export const MAX_VIEW_NAMES = 500;
 /** 저장본 읽기를 기다리는 시간. 넘으면 기본값으로 연다(머리 주석). */
 export const LOAD_LIMIT_MS = 2000;
 /** 창을 닫을 때 마지막 쓰기를 기다리는 시간. */
@@ -89,6 +92,8 @@ export interface ProjectStateFile {
   favoriteBranches?: string[];
   /** 창 안을 나눈 칸의 크기(ui/split.tsx) — 사람이 바꾼 칸만. */
   panes?: Record<string, number>;
+  /** 트리의 접힘과 목록을 묶는 방법(ui/view-state.tsx) — 사람이 바꾼 것만. */
+  views?: Record<string, ViewState>;
   /**
    * [두고 닫기] 로 셸 · 실행을 남겨 둔 다른 머신(terminal/reattach.tsx) — 다시 연 창이 그 머신에만 다시 붙는다. 머신 id 와 남긴
    * 종류뿐이다(경로 · 명령 · 출력은 적지 않는다).
@@ -250,6 +255,16 @@ export function readStateFile(value: unknown): ProjectStateFile | undefined {
         ),
       )
     : undefined;
+  const views = isObject(value.views)
+    ? Object.fromEntries(
+        Object.entries(value.views).flatMap(([id, view]): [string, ViewState][] => {
+          if (typeof view === "boolean") return [[id, view]];
+          if (!Array.isArray(view)) return [];
+          const names = (view as unknown[]).filter((v): v is string => typeof v === "string");
+          return [[id, names.slice(0, MAX_VIEW_NAMES)]];
+        }),
+      )
+    : undefined;
   const leftOn = Array.isArray(value.leftOn)
     ? mergeLeftOn(
         [],
@@ -274,6 +289,7 @@ export function readStateFile(value: unknown): ProjectStateFile | undefined {
     ...(commitMessages && { commitMessages: [...commitMessages] }),
     ...(favoriteBranches && { favoriteBranches }),
     ...(panes && Object.keys(panes).length > 0 && { panes }),
+    ...(views && Object.keys(views).length > 0 && { views }),
     ...(leftOn && leftOn.length > 0 && { leftOn }),
     ...(typeof value.active === "string" && value.active !== "" && { active: value.active }),
   };
@@ -500,6 +516,8 @@ export function createProjectState({
 
     /** 창 안을 나눈 칸의 크기(ui/split.tsx). 도킹 영역은 저장본을 읽은 뒤에 그리므로 읽기가 끝났다고 알리지 않는다. */
     panes: createPaneSizes(() => (state.panes ??= {}), schedule),
+    /** 화면의 작은 상태(ui/view-state.tsx). */
+    views: createViewStates(() => (state.views ??= {}), schedule),
 
     /** [두고 닫기] 로 셸 · 실행을 남겨 둔 머신(`LeftOn`). */
     leftOn: (): readonly LeftOn[] => state.leftOn ?? [],

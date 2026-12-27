@@ -10,6 +10,7 @@
 // 목록에서 제거(⌘⌫)는 검색 칸이 비어 있을 때만 키를 가져간다 — 검색어를 지우려던 ⌘⌫ 가 프로젝트를 지우지 않게.
 // 클릭은 고르기만 하고 여는 것은 더블클릭이다.
 
+import { useAgo } from "../i18n/ago";
 import { Sidebar, SidebarItem, SidebarNav } from "@develma/ui";
 import type { UiLogger } from "@pitwall/logger";
 import type { Project } from "@pitwall/rpc-client";
@@ -63,7 +64,6 @@ import {
   RunningNow,
   type RunningRun,
   Section,
-  useAgo,
   useProjectStates,
   useRuns,
   WaitingRequests,
@@ -263,6 +263,22 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
     take();
     return native.onFindProjectRequested(take);
   }, [native]);
+
+  // 프로젝트 창의 프로젝트 목록 팝업이 맡긴 「새 프로젝트」 · 「폴더 열기」. 폴더는 연결된 뒤에야 가를 수 있어 그때까지 들고 있는다.
+  const [startFolder, setStartFolder] = useState<string>();
+  useEffect(
+    () =>
+      native.onProjectStart?.((start) => {
+        if (start.kind === "new") setFlow({ kind: "create", root: "" });
+        else setStartFolder(start.path);
+      }),
+    [native],
+  );
+  useEffect(() => {
+    if (startFolder === undefined || !client) return;
+    setStartFolder(undefined);
+    void openFolder(startFolder);
+  }, [startFolder, client, openFolder]);
 
   /** 경로를 담은 등록 프로젝트를 그 파일과 함께 연다. 그 경로를 담은 프로젝트가 없으면 거짓. */
   const openPathInProject = useCallback(

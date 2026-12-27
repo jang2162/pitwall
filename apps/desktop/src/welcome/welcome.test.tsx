@@ -31,7 +31,7 @@ import { expectRovingToolbar } from "../test-support/toolbar";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
-import type { DragDropEvent, FindProjectRequest, WelcomeNative } from "./native";
+import type { DragDropEvent, FindProjectRequest, ProjectStart, WelcomeNative } from "./native";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -218,6 +218,7 @@ const keymapNative = {
 
 let pending: FindProjectRequest | null = null;
 let findListener: (() => void) | undefined;
+let startListener: ((start: ProjectStart) => void) | undefined;
 let dropListener: ((e: DragDropEvent) => void) | undefined;
 let pickedFolder: string | null = null;
 let pathKinds: Record<string, "file" | "dir" | "missing"> = {};
@@ -233,6 +234,10 @@ const native = {
   onFindProjectRequested: vi.fn<WelcomeNative["onFindProjectRequested"]>((l) => {
     findListener = l;
     return () => (findListener = undefined);
+  }),
+  onProjectStart: vi.fn<NonNullable<WelcomeNative["onProjectStart"]>>((l) => {
+    startListener = l;
+    return () => (startListener = undefined);
   }),
   pickFolder: vi.fn<WelcomeNative["pickFolder"]>(async () => pickedFolder),
   reveal: vi.fn<WelcomeNative["reveal"]>(async () => {}),
@@ -682,6 +687,22 @@ it("opens S2 when a find request arrives later, and goes back to it when the fol
   await press("Escape", {}, "Escape");
   expect(document.querySelector("[data-popup]")).toBeNull();
   expect(sheet()).toBeNull();
+});
+
+it("starts the action that the project list popup of another tab asked for", async () => {
+  await mount();
+  await act(async () => startListener!({ kind: "new" }));
+  await settle();
+  expect(sheet()).not.toBeNull();
+  await press("Escape", {}, "Escape");
+  expect(sheet()).toBeNull();
+
+  // 폴더는 이미 고른 것이라 다시 묻지 않는다.
+  await act(async () => startListener!({ kind: "folder", path: "/w/new-thing" }));
+  await settle();
+  expect(native.pickFolder).not.toHaveBeenCalled();
+  expect(calls("project.resolve").at(-1)?.params).toEqual({ path: "/w/new-thing" });
+  expect(sheet()).not.toBeNull();
 });
 
 it("keeps window shortcuts away from the list while the sheet is open", async () => {

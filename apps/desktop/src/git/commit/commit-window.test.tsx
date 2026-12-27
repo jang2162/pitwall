@@ -900,7 +900,8 @@ async function rollbackEverything({ entries }: Rollback, stagedToo = true) {
     .map((e) => e.path);
   await click(row(stagedToo ? `staged:${staged[0]}` : `changes:${changes[0]}`)!);
   await click(row(`changes:${changes.at(-1)}`)!, { shiftKey: true });
-  expect(commitPanel.getState().picked.selected).toHaveLength(staged.length + changes.length);
+  const files = commitPanel.getState().picked.selected.filter((k) => k.includes(":"));
+  expect(files).toHaveLength(staged.length + changes.length);
   await act(async () => {
     windowRegistry().run("git.rollback");
   });
@@ -1194,7 +1195,9 @@ it("drops the files of a folded group from the selection", async () => {
   await openCommitWindow("changes:a");
   await click(row("changes:a")!);
   await click(row("untracked:n")!, { metaKey: true });
-  await click(document.querySelector('[data-commit-group="untracked"]')!);
+  // 머리 줄의 글을 누르면 고르고, 접는 것은 펼침 표시다.
+  await click(document.querySelector('[data-commit-group="untracked"]')!.firstElementChild!);
+  expect(row("untracked:n")).toBeNull();
   expect(pickedKeys()).toEqual(["changes:a"]);
 });
 
@@ -1208,6 +1211,43 @@ it("says a file that was never committed has no history", async () => {
   expect(menuItem("변경 사항 버리기")).toBeUndefined();
 });
 
+it("rolls back only the files a ⇧click covered, not the rest of the group whose header it crossed", async () => {
+  host.entries = [
+    change("s", { staged: "modified", unstaged: null }),
+    change("a"),
+    change("b"),
+    change("c"),
+  ];
+  await openCommitWindow("changes:c");
+  await click(row("staged:s")!);
+  await click(row("changes:a")!, { shiftKey: true });
+  expect(pickedKeys()).toEqual(["staged:s", "changes:a"]);
+  await act(async () => {
+    windowRegistry().run("git.rollback");
+  });
+  expect(lostLines(await confirmDialog())).not.toContain("b");
+});
+
+it("stages and rolls back a whole folder from its row when files are grouped by folder", async () => {
+  host.entries = [change("src/a"), change("src/b"), change("top")];
+  await openCommitWindow("changes:top");
+  await click(document.querySelector('button[aria-label="폴더별로 묶기"]')!);
+  const folder = () => document.querySelector<HTMLElement>('[data-commit-folder="src"]')!;
+  await vi.waitFor(() => expect(folder()).not.toBeNull());
+  expect(folder().textContent).toContain("2");
+  await click(folder().querySelector("input")!);
+  await vi.waitFor(() => expect(calls("git.stage")).toHaveLength(1));
+  expect(calls("git.stage")[0]!.params.paths).toEqual(["src/a", "src/b"]);
+  // 접어도 안의 파일에 닿고, 밖의 것에는 닿지 않는다.
+  await click(folder());
+  await key(folder().closest("[role=tree]")!, { key: "ArrowLeft" });
+  expect(row("changes:src/a")).toBeNull();
+  await act(async () => {
+    windowRegistry().run("git.rollback");
+  });
+  expect(lostLines(await confirmDialog())).toEqual(["src/a", "src/b"]);
+});
+
 it("selects a stash by its row and offers the same three actions on right click", async () => {
   host.stashes = DISCARD.stash.stashes;
   await openCommitWindow();
@@ -1218,7 +1258,7 @@ it("selects a stash by its row and offers the same three actions on right click"
   await click(stash());
   expect(stash().getAttribute("aria-selected")).toBe("true");
   // 파일과 함께 고르지 않는다 — 파일에 하는 동작이 뒤에 남지 않게.
-  expect(pickedKeys()).toEqual([]);
+  expect(pickedKeys()).toEqual([expect.stringMatching(/^stash:/)]);
   await contextMenu(stash());
   expect([...document.querySelectorAll("[role=menuitem]")].map((e) => e.textContent)).toEqual([
     "적용",

@@ -46,6 +46,23 @@ git-branch-name-taken = 같은 이름의 브랜치가 있습니다
 git-branch-force-title = 병합하지 않은 { $name } 브랜치를 삭제할까요?
 # $name: 브랜치, $commit: 그 끝의 짧은 해시
 git-branch-force-body = { $name }({ $commit })에 병합하지 않은 커밋이 있습니다. 삭제하면 이 커밋은 브랜치에 남지 않습니다. git 메시지:
+## 여러 브랜치 삭제
+
+git-branches-delete-title = 브랜치 { $count }개를 삭제할까요?
+git-branches-delete-confirm = { $count }개 삭제
+git-branches-delete-nothing = 삭제할 수 있는 브랜치가 없습니다
+git-branches-delete-kept = 삭제하지 않는 브랜치 { $count }개
+git-branches-delete-not-merged = 병합 안 됨
+git-branches-delete-unpushed = 푸시하지 않은 커밋 { $count }개
+git-branches-delete-unpushed-unknown = 푸시 여부를 알 수 없음
+git-branches-delete-as-of-fetch = 푸시하지 않은 커밋 수는 마지막으로 가져온(fetch) 때 기준입니다.
+git-branches-delete-current = 현재 브랜치
+# $path: 그 브랜치를 쓰는 워크트리의 폴더
+git-branches-delete-used-by = 다른 워크트리에서 사용 중: { $path }
+git-branches-delete-gone = 이미 없는 브랜치
+git-branches-delete-moved = 확인하는 동안 브랜치가 변경되었습니다
+git-branches-deleted = 브랜치 { $count }개를 삭제했습니다
+git-branches-delete-failed = 브랜치 { $count }개를 삭제하지 못했습니다
 git-branch-force-confirm = 강제 삭제
 # $name: 브랜치, $commit: 가리키던 짧은 해시
 git-branch-deleted = { $name } 브랜치를 삭제했습니다(이전 위치 { $commit })
@@ -61,6 +78,7 @@ git-undo-confirm = 되돌리기
 # $ref: 브랜치
 git-undo-done = { $ref } 변경을 되돌렸습니다
 # $name: 브랜치
+git-undo-restored-many = 브랜치 { $count }개를 복원했습니다
 git-undo-restored = { $name } 브랜치를 복원했습니다
 # $name: 브랜치
 git-undo-removed = { $name } 브랜치를 삭제했습니다

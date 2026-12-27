@@ -336,8 +336,8 @@ file-tree-read-failed = Could not read: { $message }
 file-tree-outside = Points outside the root
 file-tree-ignored-hide = Hide Ignored Files
 file-tree-ignored-show = Show Ignored Files
-file-tree-search-label = Search in tree
-file-tree-search-none = No matches
+tree-search-label = Search in tree
+tree-search-none = No matches
 file-tree-copy-relative-path = Copy Relative Path
 action-file-tree-select-in = Select in Project View
 action-file-tree-toggle-ignored = Hide / Show Ignored Files
@@ -413,7 +413,6 @@ file-ops-drop-failed = Could not copy the dropped items: { $message }
 ## Toolbar (src/layout/project-toolbar.tsx). Button names are the names of the actions they run, so they are not here.
 
 toolbar-label = Toolbar
-toolbar-search = Search
 
 ## Status bar
 
@@ -808,6 +807,34 @@ branch-merge = Merge { $name } into { $current }
 branch-rebase = Rebase { $current } onto { $name }
 branch-compare = Compare with { $current }
 branch-rename = Rename…
+# $count: number of selected branches
+branch-delete-many = Delete { $count } branches
+branch-one-only = Select a single branch
+branch-local-only = Only local branches can be deleted
+branch-not-current = Not available for the current branch
+branch-pick-first = Select a branch
+branch-tree-current = Current branch
+# $commit: short hash
+branch-tree-detached = Detached HEAD ({ $commit })
+branch-tree-ahead = { $count ->
+        [one] 1 commit to push
+       *[other] { $count } commits to push
+    }
+branch-tree-behind = { $count ->
+        [one] 1 commit to pull
+       *[other] { $count } commits to pull
+    }
+branch-tree-even = Same as the remote branch
+branch-tree-as-of-fetch = As of the last fetch
+# $name: name of the remote branch
+branch-tree-gone = Deleted on the remote: { $name }
+branch-tree-no-upstream = No remote branch is set
+# $ago: elapsed time ("3 hr. ago")
+branch-tree-fetched = Fetched { $ago }
+branch-tree-never-fetched = Never fetched
+branch-tree-tools = Branch tools
+branch-tree-expand-all = Expand all
+branch-tree-collapse-all = Collapse all
 branch-delete = Delete
 branch-new-hint = Created from { $start } and checked out
 branch-name-empty = Enter a name

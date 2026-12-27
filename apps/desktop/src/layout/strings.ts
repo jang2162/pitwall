@@ -346,8 +346,6 @@ export function projectStrings(t: Translate) {
     /** 툴바(10-ui 「S4. 프로젝트 창 (메인)」 의 「타이틀바/툴바」 행, 19-v1-plan V1-39 — layout/project-toolbar.tsx). 단추 이름은 그 단추가 부르는 액션의 이름이다. */
     toolbar: {
       label: t("toolbar-label"),
-      /** 검색 필드(누르면 Search Everywhere)의 글. */
-      search: t("toolbar-search"),
     },
     status: {
       label: t("status-bar-label"),

@@ -4,7 +4,6 @@
 import {
   createMemoryTransportPair,
   ERROR_CODE,
-  type GitRefs,
   type LogChunk,
   type LogRow,
   RpcCallError,
@@ -17,8 +16,8 @@ import { type GitConfirm, lostEntries } from "../dialogs/git-dialogs";
 import { gitDialogStrings } from "../dialogs/strings";
 import defaultTheme from "../../../../../extensions/theme-default/themes/default.json";
 import { parseTheme } from "../../theme/tokens";
-import { panelRows, pickRef } from "./branch-panel";
-import { treeRows } from "../files/change-tree";
+import { pickRef } from "./filter-bar";
+import { changeTree } from "../files/change-tree";
 import { selectRows } from "./git-log-tool-window";
 import {
   dateWidth,
@@ -212,41 +211,28 @@ describe("selection and panels", () => {
     expect(refFullName({ name: "HEAD", kind: "head", current: false })).toBe("HEAD");
   });
 
-  it("lists HEAD, local, remote and tags, without the items of a closed group", () => {
-    const refs: GitRefs = {
-      workTree: "/r",
-      head: { kind: "detached", commit: "c" },
-      branches: [
-        { name: "main", refName: "refs/heads/main", commit: "c", head: false, upstream: null },
-      ],
-      remoteBranches: [],
-      tags: [{ name: "v1", refName: "refs/tags/v1", target: "c", peeled: null }],
-      unsupported: null,
-      broken: [],
-    };
-    expect(panelRows(refs, new Set(["tags"]))).toEqual([
-      { kind: "all" },
-      { kind: "head", name: "HEAD" },
-      { kind: "section", section: "local", count: 1, open: true },
-      { kind: "ref", section: "local", name: "main", refName: "refs/heads/main", current: false },
-      { kind: "section", section: "tags", count: 1, open: false },
-    ]);
-    expect(panelRows({ ...refs, workTree: null }, new Set())).toEqual([]);
-  });
-
   it("builds the changed-file tree with single-child folders joined", () => {
-    const file = (path: string) => ({ path }) as Parameters<typeof treeRows>[0][number];
+    const file = (path: string) => ({ path }) as Parameters<typeof changeTree>[0][number];
+    const tree = changeTree([
+      file("src/main/kt/App.kt"),
+      file("src/main/kt/Repo.kt"),
+      file("README.md"),
+      file("src/lib.rs"),
+    ]);
     expect(
-      treeRows(
-        [
-          file("src/main/kt/App.kt"),
-          file("src/main/kt/Repo.kt"),
-          file("README.md"),
-          file("src/lib.rs"),
-        ],
-        new Set(),
-      ).map((r) => `${r.depth}:${r.name}${r.file ? "" : "/"}`),
-    ).toEqual(["0:src/", "1:main/kt/", "2:App.kt", "2:Repo.kt", "1:lib.rs", "0:README.md"]);
+      tree
+        .rows(new Set())
+        .map((r) => `${r.depth}:${r.name}${r.kind === "folder" ? `/ ${r.end - r.start}` : ""}`),
+    ).toEqual(["0:src/ 3", "1:main/kt/ 2", "2:App.kt", "2:Repo.kt", "1:lib.rs", "0:README.md"]);
+    const reached = (...keys: string[]) => tree.reached(new Set(keys)).map((f) => f.path);
+    expect(reached("d:src/main/kt", "f:README.md")).toEqual([
+      "src/main/kt/App.kt",
+      "src/main/kt/Repo.kt",
+      "README.md",
+    ]);
+    // 폴더와 그 안의 파일을 함께 골라도 한 번씩이다.
+    expect(reached("d:src", "f:src/lib.rs")).toHaveLength(3);
+    expect(reached()).toEqual([]);
   });
 });
 

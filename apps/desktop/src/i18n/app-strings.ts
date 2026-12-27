@@ -118,6 +118,8 @@ export function appStrings(t: Translate) {
       },
       recentBadge: t("search-recent-badge"),
       currentProject: t("search-current-project"),
+      newProject: t("welcome-button-new-project"),
+      openFolder: t("welcome-button-open-folder"),
     },
     machines: {
       /** 이 앱이 도는 머신(묶음 멤버의 머신 id `local`). */
@@ -215,6 +217,9 @@ export function appStrings(t: Translate) {
         exited: (code: string) => t("open-with-problem-exited", { code }),
       },
     },
+    justNow: t("overview-just-now"),
+    /** 이름 쳐서 찾기(ui/tree). */
+    tree: { search: t("tree-search-label"), searchNone: t("tree-search-none") },
     rpcErrors: {
       /** 링크 틀 상한을 넘어 그 요청만 끝났다. `size` · `limit` 은 단위를 붙인 크기(UI 언어의 숫자 꼴). */
       messageTooLarge: (size: string, limit: string) =>

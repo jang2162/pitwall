@@ -16,6 +16,7 @@ import type {
   StashEntry,
 } from "@pitwall/rpc-client";
 
+import { pathTree } from "../../ui/tree/path-tree";
 import { entryLetter, type GitLetter, type GitTone } from "../git-status";
 
 export type CommitGroup = "conflicts" | "staged" | "changes" | "untracked";
@@ -112,24 +113,93 @@ export function groupEntries(entries: readonly GitStatusEntry[]): CommitGroups {
   return out;
 }
 
+/** 「폴더별로 묶기」 의 폴더 줄. */
+export interface FolderRow {
+  readonly kind: "folder";
+  readonly group: CommitGroup;
+  readonly path: string;
+  readonly name: string;
+  readonly depth: number;
+  /** 안의 파일(접혀 있어도). */
+  readonly items: readonly CommitItem[];
+}
+
 export type CommitRow =
   | { readonly kind: "group"; readonly group: CommitGroup; readonly count: number }
-  | { readonly kind: "file"; readonly item: CommitItem }
+  | FolderRow
+  | { readonly kind: "file"; readonly item: CommitItem; readonly depth: number }
   | { readonly kind: "stashHeader"; readonly count: number }
   | { readonly kind: "stash"; readonly stash: StashEntry };
 
-/** 그리는 행. 빈 그룹은 빼고(머리도), 접힌 그룹은 머리만 둔다. stash 머리는 늘 끝에 있다. */
+/** 줄의 열쇠. 파일은 `CommitItem.key` 다. 접은 줄도 이 열쇠로 적는다. */
+export function rowKey(row: CommitRow): string {
+  switch (row.kind) {
+    case "group":
+      return row.group;
+    case "folder":
+      return `folder:${row.group}:${row.path}`;
+    case "file":
+      return row.item.key;
+    case "stashHeader":
+      return "stash";
+    case "stash":
+      return `stash:${row.stash.commit}`;
+  }
+}
+
+/** 고른 줄이 닿는 파일(목록 차례, 겹치지 않게). 그룹 · 폴더 줄이면 그 안의 것 모두다 — 접혀 있어도. */
+export function itemsOf(groups: CommitGroups, keys: readonly string[]): CommitItem[] {
+  if (keys.length === 0) return [];
+  const wanted = new Set(keys);
+  return GROUPS.flatMap((group) => {
+    if (wanted.has(group)) return groups[group];
+    const prefix = `folder:${group}:`;
+    const folders = keys.flatMap((k) =>
+      k.startsWith(prefix) ? [`${k.slice(prefix.length)}/`] : [],
+    );
+    return groups[group].filter(
+      (i) => wanted.has(i.key) || folders.some((folder) => i.path.startsWith(folder)),
+    );
+  });
+}
+
+/**
+ * 그리는 행. 빈 그룹은 빼고(머리도), 접힌 그룹은 머리만 둔다. stash 머리는 늘 끝에 있다. `byFolder` 면 그룹 안을 폴더로 묶는다.
+ */
 export function commitRows(
   groups: CommitGroups,
   collapsed: ReadonlySet<string>,
   stashes: readonly StashEntry[],
+  byFolder = false,
 ): CommitRow[] {
   const rows: CommitRow[] = [];
   for (const group of GROUPS) {
     const items = groups[group];
     if (items.length === 0) continue;
     rows.push({ kind: "group", group, count: items.length });
-    if (!collapsed.has(group)) for (const i of items) rows.push({ kind: "file", item: i });
+    if (collapsed.has(group)) continue;
+    if (!byFolder) {
+      for (const item of items) rows.push({ kind: "file", item, depth: 1 });
+      continue;
+    }
+    const tree = pathTree(items, (i) => i.path);
+    const prefix = `folder:${group}:`;
+    const shut = new Set(
+      [...collapsed].flatMap((k) => (k.startsWith(prefix) ? [k.slice(prefix.length)] : [])),
+    );
+    for (const node of tree.rows(shut))
+      rows.push(
+        node.kind === "leaf"
+          ? { kind: "file", item: node.item, depth: node.depth + 1 }
+          : {
+              kind: "folder",
+              group,
+              path: node.path,
+              name: node.name,
+              depth: node.depth + 1,
+              items: tree.leaves.slice(node.start, node.end),
+            },
+      );
   }
   rows.push({ kind: "stashHeader", count: stashes.length });
   if (!collapsed.has("stash")) for (const stash of stashes) rows.push({ kind: "stash", stash });

@@ -474,11 +474,11 @@ it("asks the registry for the default keymap once, not on every focus", async ()
   expect(log.warn).not.toHaveBeenCalled();
 });
 
-/** 툴 윈도우 바의 단추 · 툴바의 검색 칸에 달린 단축키. */
+/** 툴 윈도우 바의 단추 · 툴바의 「다음에서 열기」 단추에 달린 단축키. */
 const shownKey = (selector: string) =>
   document.querySelector(selector)!.getAttribute("data-tooltip-shortcut");
 const TERMINAL_BUTTON = '[data-tool-window-button="terminal"]';
-const SEARCH_FIELD = '[data-toolbar-action="search.everywhere"]';
+const OPEN_WITH_BUTTON = '[data-toolbar-action="openWith.popup"]';
 
 const changeKeymap = async (bindings: { action: string; key: string }[]) => {
   host.keymap = { bindings };
@@ -491,7 +491,7 @@ it("follows a keymap change in the tooltip on screen, the toolbar and Find Actio
   try {
     await mount("project");
     const shownTooltip = () => document.querySelector("[data-pw-tooltip-shortcut]")?.textContent;
-    expect(shownKey(SEARCH_FIELD)).toBe("⇧⇧");
+    expect(shownKey(OPEN_WITH_BUTTON)).toBe("⌥F1");
     // 키보드로 온 포커스에는 툴팁이 곧바로 뜬다.
     await press("Tab");
     await act(async () => document.querySelector<HTMLElement>(TERMINAL_BUTTON)!.focus());
@@ -499,15 +499,15 @@ it("follows a keymap change in the tooltip on screen, the toolbar and Find Actio
 
     await changeKeymap([
       { action: "toolWindow.terminal", key: "cmd+k" },
-      { action: "search.everywhere", key: "cmd+j" },
+      { action: "openWith.popup", key: "cmd+j" },
     ]);
     expect(shownTooltip()).toBe("⌘K");
-    expect(shownKey(SEARCH_FIELD)).toBe("⌘J");
+    expect(shownKey(OPEN_WITH_BUTTON)).toBe("⌘J");
     // 다른 액션이 그 키를 가져가면 가려진 키는 사라진다.
     await changeKeymap([{ action: "settings.open", key: "alt+f12" }]);
     expect(shownTooltip()).toBeUndefined();
     expect(shownKey(TERMINAL_BUTTON)).toBeNull();
-    expect(shownKey(SEARCH_FIELD)).toBe("⇧⇧");
+    expect(shownKey(OPEN_WITH_BUTTON)).toBe("⌥F1");
 
     await press("KeyA", { metaKey: true, shiftKey: true });
     const settings = () =>

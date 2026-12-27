@@ -219,3 +219,25 @@ export function offerUndo(deps: UndoDeps, move: GitRefMove, kind: UndoKind, titl
     }),
   });
 }
+
+/** 지운 브랜치들을 이전 해시에 다시 만들고 결과를 한 번에 알린다. */
+export async function restoreBranches(deps: UndoDeps, moves: readonly GitRefMove[]): Promise<void> {
+  const T = deps.strings.undo;
+  const failures: string[] = [];
+  for (const move of moves)
+    try {
+      await deps.client.call("git.branch.create", {
+        projectId: deps.projectId,
+        worktree: deps.worktree ?? null,
+        name: branchOf(move.refName),
+        start: move.previous,
+        checkout: false,
+      });
+    } catch (e) {
+      failures.push(`${branchOf(move.refName)}: ${errorText(e)}`);
+    }
+  const restored = moves.length - failures.length;
+  if (restored > 0) deps.notify({ level: "info", title: T.restoredMany(restored) });
+  if (failures.length > 0)
+    deps.notify({ level: "error", title: T.failed, body: failures.join("\n") });
+}

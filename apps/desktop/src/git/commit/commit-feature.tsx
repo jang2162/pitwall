@@ -33,7 +33,7 @@ import {
   reloadStashes,
   runCommit,
 } from "./commit-state";
-import { itemsOf } from "./commit-tool-window";
+import { itemsOf } from "./commit-model";
 import { type GitCommitStrings, useGitCommitStrings } from "./strings";
 import { pageDocument } from "../../window/app-windows";
 

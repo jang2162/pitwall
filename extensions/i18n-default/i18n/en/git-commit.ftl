@@ -8,6 +8,7 @@ git-commit-title = Commit
 git-commit-refresh = Refresh
 git-commit-rollback = Rollback
 git-commit-show-diff = Open Diff
+git-commit-by-folder = Group by folder
 
 ## Groups. A file checkbox stages the file (files in Staged are checked and unstage when clicked).
 
@@ -23,6 +24,8 @@ git-commit-stage = Stage
 git-commit-unstage = Unstage
 git-commit-stage-all = Stage All
 git-commit-unstage-all = Unstage All
+git-commit-stage-folder = Stage files in this folder
+git-commit-unstage-folder = Unstage files in this folder
 git-commit-conflict-hint = Resolve conflicts in the merge tool
 git-commit-no-changes = No changed files
 git-commit-no-repository = No Git repository
@@ -107,6 +110,7 @@ git-commit-stash-hint = Leave empty for git's default message
 git-commit-stash-apply = Apply
 git-commit-stash-pop = Pop
 git-commit-stash-drop = Drop
+git-commit-stash-one-only = Select a single stash
 git-commit-stash-drop-title = Drop Stash
 # $name: the stash (stash@{"{"}0{"}"} and its message)
 git-commit-stash-drop-body = Drop { $name }? This cannot be undone.

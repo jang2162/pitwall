@@ -34,7 +34,7 @@ import {
   type Picked,
   type PickMode,
   pickMode,
-} from "../files/selection";
+} from "../../ui/tree/selection";
 import type { GitDocumentSpec } from "../documents/spec";
 import { HistoryModel, type HistorySource } from "./history-model";
 import { type GitHistoryStrings, useGitHistoryStrings } from "./strings";

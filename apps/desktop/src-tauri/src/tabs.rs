@@ -157,6 +157,11 @@ impl Tabs {
         model.entry(label).is_none() || model.is_active(label)
     }
 
+    /// 그 탭이 든 창의 label. 탭이 아니면 없다.
+    pub fn window_label_of(&self, tab: &str) -> Option<String> {
+        self.model().window_of(tab).map(|w| w.label.clone())
+    }
+
     /// 그 탭이 죽었고 아직 다시 읽지 않았는가. 그 페이지에는 키맵이 없다.
     pub fn is_dead(&self, label: &str) -> bool {
         self.model().entry(label).is_some_and(|e| e.dead)

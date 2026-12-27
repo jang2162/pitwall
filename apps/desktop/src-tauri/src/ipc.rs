@@ -204,6 +204,8 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::launch::open_settings_file,
             crate::launch::open_file_as_project,
             crate::launch::take_pending_find_project,
+            crate::launch::start_project,
+            crate::launch::take_pending_project_start,
             crate::launch::path_kind,
             crate::windows::take_pending_project_opens,
             crate::remote_open::note_input,

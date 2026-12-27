@@ -1,11 +1,11 @@
-// 목록에서 여럿 고르기(커밋 툴 윈도우 · 변경 파일 트리 · 충돌 목록이 함께 쓴다). 고른 것은 줄 번호가 아니라 열쇠(파일)로 갖는다 — 목록이
-// 도중에 바뀌어도 다른 파일로 옮겨 가지 않고, 목록에서 사라진 파일은 고른 것에서 빠진다(`keep`).
+// 목록 · 트리에서 여럿 고르기. 고른 것은 줄 번호가 아니라 열쇠로 갖는다 — 목록이 도중에 바뀌어도 다른 것으로 옮겨 가지 않고, 목록에서
+// 사라진 것은 고른 것에서 빠진다(`keep`). 키보드 · 마우스를 잇는 것은 use-tree.tsx 다.
 
 export interface Picked {
   readonly selected: readonly string[];
   /** ⇧ 로 늘릴 때 움직이지 않는 끝. */
   readonly anchor?: string | undefined;
-  /** 마지막으로 고른 줄 — 화살표가 떠나고 ⇧ 로 늘릴 때 움직이는 끝. */
+  /** 지금 줄 — 화살표가 떠나고 ⇧ 로 늘릴 때 움직이는 끝. ⌘클릭으로 뺐거나 접어서 옮겨 온 줄이면 고른 것이 아닐 수 있다. */
   readonly lead?: string | undefined;
 }
 
@@ -36,14 +36,17 @@ export function pick(keys: readonly string[], now: Picked, key: string, mode: Pi
   return { selected: [key], anchor: key, lead: key };
 }
 
-export type Move = "up" | "down" | "home" | "end";
+export type Move = "up" | "down" | "home" | "end" | "pageUp" | "pageDown";
 
-/** 화살표 · Home · End. ⇧ 면 기준부터 늘린다. 갈 곳이 없으면 `undefined`. */
+const STEP = { up: -1, down: 1, pageUp: -1, pageDown: 1 } as const;
+
+/** 화살표 · Home · End · PageUp · PageDown(`page` 줄씩). ⇧ 면 기준부터 늘린다. 갈 곳이 없으면 `undefined`. */
 export function move(
   keys: readonly string[],
   now: Picked,
   to: Move,
   extend: boolean,
+  page = 1,
 ): Picked | undefined {
   if (keys.length === 0) return undefined;
   const at = now.lead === undefined ? -1 : keys.indexOf(now.lead);
@@ -54,7 +57,10 @@ export function move(
         ? keys.length - 1
         : at < 0
           ? 0
-          : Math.min(keys.length - 1, Math.max(0, at + (to === "down" ? 1 : -1)));
+          : Math.min(
+              keys.length - 1,
+              Math.max(0, at + STEP[to] * (to.startsWith("page") ? page : 1)),
+            );
   return pick(keys, now, keys[next]!, extend ? "range" : "single");
 }
 
@@ -90,9 +96,11 @@ const MOVES: Record<string, Move> = {
   ArrowDown: "down",
   Home: "home",
   End: "end",
+  PageUp: "pageUp",
+  PageDown: "pageDown",
 };
 
-/** 목록이 직접 받는 키(화살표 · Home · End, ⇧ 와 함께). 다른 조합은 키맵의 것이다. */
+/** 목록이 직접 받는 키(화살표 · Home · End · PageUp · PageDown, ⇧ 와 함께). 다른 조합은 키맵의 것이다. */
 export function moveOf(e: {
   key: string;
   metaKey: boolean;
@@ -100,4 +108,18 @@ export function moveOf(e: {
   altKey: boolean;
 }): Move | undefined {
   return e.metaKey || e.ctrlKey || e.altKey ? undefined : MOVES[e.key];
+}
+
+/**
+ * `folder` 를 접어 가려지는 것을 고른 것에서 뺀다. 폴더를 대신 고르지 않는다 — 고르지 않은 파일까지 지우기 · 되돌리기가 닿는다. 지금 줄이
+ * 가려지면 폴더로 옮긴다.
+ */
+export function collapseInto(now: Picked, folder: string, hidden: ReadonlySet<string>): Picked {
+  if (!now.selected.some((k) => hidden.has(k)) && !hidden.has(now.lead ?? "")) return now;
+  const moved = (key: string | undefined) => (key !== undefined && hidden.has(key) ? folder : key);
+  return {
+    selected: now.selected.filter((k) => !hidden.has(k)),
+    anchor: moved(now.anchor),
+    lead: moved(now.lead),
+  };
 }

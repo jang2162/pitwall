@@ -36,10 +36,7 @@ import { useTheme } from "../../theme/theme-switcher";
 import { useProjectStrings } from "../../layout/strings";
 import { Button } from "../../ui/button";
 import { Split } from "../../ui/split";
-import { allRefs, refActions, refName, windowBranchOps } from "../branch-ops";
 import { useBranch, windowBranch } from "../branch-state";
-import { useBranchStrings } from "../branch-strings";
-import { canCompareCommits } from "../compare-action";
 import { BranchPanel } from "./branch-panel";
 import { CommitDetail } from "./commit-detail";
 import { FilterBar } from "./filter-bar";
@@ -545,7 +542,6 @@ export function GitLogView({ onDrawn, load = true }: GitLogViewProps) {
                     : void ops?.checkoutRemote(name, T.menu.checkoutBranch(name))
                 }
                 strings={T.branches}
-                menu={(refName) => <RefItems refName={refName} refs={refs} />}
               />
             ),
           },
@@ -705,20 +701,6 @@ function useEditorWorkspaceOptional() {
   } catch {
     return undefined;
   }
-}
-
-/** 브랜치 목록의 우클릭 메뉴. 브랜치 팝업의 동작 목록과 같다. */
-function RefItems({ refName: name, refs }: { refName: string; refs: GitRefs | undefined }) {
-  const M = useBranchStrings().popup.menu;
-  const { registry } = useKeymap();
-  const ops = windowBranchOps((s) => s.ops);
-  const ref = refs && allRefs(refs).find((r) => refName(r) === name);
-  if (!ref || !ops) return null;
-  return refActions(ref, refs, ops, M, canCompareCommits(registry)).map((a) => (
-    <MenuItem key={a.id} id={a.id} onSelect={() => void a.run()}>
-      {a.label}
-    </MenuItem>
-  ));
 }
 
 function RowMenu({

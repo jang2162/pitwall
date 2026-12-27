@@ -67,6 +67,7 @@ const QUIT: &str = "app-quit";
 /// 키맵 액션 id 를 그대로 메뉴 id 로 쓰는 항목.
 const SETTINGS_ACTION: &str = "settings.open";
 const FIND_ACTION: &str = "action.find";
+const SEARCH_ACTION: &str = "search.everywhere";
 const WINDOW_CLOSE_ACTION: &str = "window.close";
 const SAVE_ACTION: &str = "editor.save";
 /// 프로젝트 탭의 액션. 웹뷰의 같은 액션은 `src/tabs/tab-actions.ts`(액션 찾기 · 탭 줄 · Win/Linux 의 단축키).
@@ -139,6 +140,7 @@ fn action_label(action: &str) -> Option<&'static str> {
     Some(match action {
         SETTINGS_ACTION => "menu-settings",
         FIND_ACTION => "menu-find-action",
+        SEARCH_ACTION => "menu-search-everywhere",
         WINDOW_CLOSE_ACTION => "menu-close",
         SAVE_ACTION => "menu-save",
         NEW_TAB => "menu-new-tab",
@@ -479,6 +481,14 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         true,
         Some("CmdOrCtrl+Shift+KeyA"),
     )?;
+    // 단축키(⇧⇧)는 메뉴 가속키로 적을 수 없다.
+    let search = MenuItem::with_id(
+        app,
+        SEARCH_ACTION,
+        t("menu-search-everywhere"),
+        true,
+        None::<&str>,
+    )?;
     let tab_item = |id: &str, key: &str| {
         MenuItem::with_id(
             app,
@@ -756,6 +766,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         t("menu-help"),
         true,
         &[
+            &search,
             &find_action,
             &PredefinedMenuItem::separator(app)?,
             &copy_diagnostics,
@@ -795,6 +806,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     #[allow(unused_mut)]
     let mut entries = vec![
         (settings_parent.clone(), settings),
+        (help_menu.clone(), search),
         (help_menu.clone(), find_action),
         (file_menu.clone(), close),
         (file_menu.clone(), save),
@@ -855,6 +867,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             Ok(())
         }
         FIND_ACTION => run_in_focused_window(app, FIND_ACTION),
+        SEARCH_ACTION => run_in_focused_window(app, SEARCH_ACTION),
         // 포커스된 창이 없으면 닫을 창 · 저장할 탭이 없다.
         WINDOW_CLOSE_ACTION | SAVE_ACTION => {
             let _ = run_in_focused_window(app, event.id().as_ref());
@@ -994,6 +1007,7 @@ mod tests {
             SAVE_ACTION,
             SETTINGS_ACTION,
             FIND_ACTION,
+            SEARCH_ACTION,
             NEW_TAB,
             CLOSE_TAB,
             NEXT_TAB,

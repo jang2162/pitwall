@@ -19,6 +19,7 @@ import type {
   RpcClient,
   RunOverview,
 } from "@pitwall/rpc-client";
+import { type Ago, useNow } from "../i18n/ago";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Bot, ExternalLink, FileDiff, GitBranch, Play, TriangleAlert } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -93,37 +94,6 @@ const runsOf = (client: RpcClient, signal: AbortSignal): AsyncIterable<RunOvervi
 /** 모든 프로젝트의 도는 실행. `on` 인 동안만 듣는다. */
 export function useRuns(on: boolean): RunOverview | undefined {
   return useLatest(useHost().client, runsOf, on);
-}
-
-/** `every` 밀리초마다의 지금. `on` 이 거짓이면 멈춘다. */
-function useNow(every: number, on = true): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), every);
-    return () => clearInterval(timer);
-  }, [every, on]);
-  return now;
-}
-
-export type Ago = (at: number) => string;
-
-/** 「3분 전」. 한 주가 넘으면 날짜. */
-export function useAgo(on: boolean): Ago {
-  const locale = useI18n().locales[0];
-  const T = useWelcomeStrings().overview;
-  const now = useNow(20_000, on);
-  return (at) => {
-    // 시계를 다시 읽기 전에 온 것은 「방금」 이다.
-    const minutes = Math.floor((now - at) / 60_000);
-    if (minutes < 1) return T.justNow;
-    const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "short" });
-    if (minutes < 60) return format.format(-minutes, "minute");
-    if (minutes < 60 * 24) return format.format(-Math.floor(minutes / 60), "hour");
-    if (minutes < 60 * 24 * 7) return format.format(-Math.floor(minutes / 60 / 24), "day");
-    return new Date(at).toLocaleDateString(locale, { month: "short", day: "numeric" });
-  };
 }
 
 export function Section({

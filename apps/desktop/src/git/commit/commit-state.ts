@@ -18,7 +18,7 @@ import type { StashEntry } from "@pitwall/rpc-client";
 import { create } from "zustand";
 
 import type { NotificationInput } from "../../notifications/notifications";
-import { NOTHING, type Picked } from "../files/selection";
+import { NOTHING, type Picked } from "../../ui/tree/selection";
 import type { CommitOps } from "./commit-ops";
 import { templateUnedited, withoutTemplateComments } from "./commit-model";
 import type { GitCommitStrings } from "./strings";
@@ -47,8 +47,6 @@ export interface CommitPanelState {
   busy: boolean;
   /** 고른 파일(`CommitItem.key`, git/files/selection.ts). */
   picked: Picked;
-  /** 고른 stash 의 커밋. 파일과 함께 고르지 않는다. */
-  stash: string | undefined;
   collapsed: ReadonlySet<string>;
   stashes: readonly StashEntry[];
   includeUntracked: boolean;
@@ -64,7 +62,6 @@ const INITIAL: CommitPanelState = {
   output: undefined,
   busy: false,
   picked: NOTHING,
-  stash: undefined,
   collapsed: new Set(),
   stashes: [],
   includeUntracked: false,

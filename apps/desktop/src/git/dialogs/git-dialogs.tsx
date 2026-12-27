@@ -28,6 +28,8 @@ export interface GitConfirm {
   warning?: string;
   /** 그대로 보일 원문(git 의 stderr 등). */
   detail?: string;
+  /** 본문 아래에 둘 것(여러 브랜치 삭제의 목록). */
+  content?: ReactNode;
   /** 잃을 변경(`git.resetPreview`). `fingerprint` 가 `null` 이면 확인할 수 없다 — 확인 단추가 꺼진다. */
   lost?: { changes: GitLostChanges; fingerprint: string | null };
   confirm: string;
@@ -176,6 +178,7 @@ export function GitConfirmDialog({
           {question.detail}
         </pre>
       )}
+      {question.content}
       {question.lost && <LostList lost={question.lost} T={T} />}
     </ConfirmDialog>
   );

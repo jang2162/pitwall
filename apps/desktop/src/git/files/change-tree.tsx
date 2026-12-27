@@ -1,19 +1,21 @@
 // 바뀐 파일 트리 — Git 로그의 커밋 상세(합친 변경 포함) · 커밋 상세 탭 · 두 커밋 비교 탭이 함께 쓴다(10-ui.md 「파일 목록」).
 //
-// - 폴더로 묶고 하나뿐인 하위 폴더는 이어 붙인다(`src/git`, IntelliJ 와 같다). 폴더를 누르면 접고, 접히면 그 안의 파일은 고른 것에서
-//   빠진다(보이지 않는 파일에 동작이 닿지 않게). 폴더를 우클릭하면 그 아래 파일을 모두 고른다.
-// - 여럿 고르기는 selection.ts, 우클릭 메뉴와 단축키는 file-menu.tsx 다. 행이 많아도 보이는 것만 그린다(TanStack Virtual).
+// - 폴더로 묶고 하나뿐인 하위 폴더는 이어 붙인다(`src/git`). 폴더도 파일과 같은 줄이다: 고르고, 여럿에 넣고, 메뉴를 연다. 폴더를 고르면
+//   동작은 그 안의 모든 파일에 닿는다 — 접혀 있어도. 그래서 폴더마다 파일 수를 적고, 펼친 폴더의 안은 옅게 칠한다.
+// - 키보드와 고르기는 ui/tree, 우클릭 메뉴와 단축키는 file-menu.tsx 다. 행이 많아도 보이는 것만 그린다(TanStack Virtual).
 
 import type { DiffFile } from "@pitwall/rpc-client";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, ChevronRight } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, useId, useMemo, useRef, useState } from "react";
+import { Folder, FolderOpen } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 
-import { keymapPlatform } from "../../keymap/platform";
+import { useProjectStrings } from "../../layout/strings";
 import { FOCUS_FRAME, FOCUS_FRAME_CHILD } from "../../ui/focus-ring";
+import { type PathNode, pathTree } from "../../ui/tree/path-tree";
+import { NOTHING, type Picked } from "../../ui/tree/selection";
+import { TREE_ROW, TreeArrow, treePadding, treeRowClass } from "../../ui/tree/tree-row";
+import { type TreeItem, useTree } from "../../ui/tree/use-tree";
 import { type ListedFile, useFileList } from "./file-menu";
-import { keep, move, moveOf, NOTHING, pick, pickAll, pickMode, type Picked } from "./selection";
-import { pageDocument } from "../../window/app-windows";
 
 /** 트리에 두는 파일: 단일 커밋의 `DiffFile` 과 합친 변경의 `CombinedFile` 이 함께 갖는 칸. */
 export type TreeFile = Pick<DiffFile, "status" | "path" | "oldPath" | "generated">;
@@ -26,75 +28,33 @@ const STATUS: Record<DiffFile["status"], { letter: string; tone: string }> = {
   typeChanged: { letter: "T", tone: "text-git-modified" },
 };
 
-export interface TreeRow<F extends TreeFile = TreeFile> {
-  key: string;
-  depth: number;
-  name: string;
-  /** 폴더 행이면 없다. */
-  file?: F;
-  /** 폴더 행의 경로(접음 열쇠). */
-  dir?: string;
-}
-
-interface Dir<F> {
-  dirs: Map<string, Dir<F>>;
-  files: F[];
-}
-
-// 파일이 수천 개면 `localeCompare` 는 부를 때마다 규칙을 다시 찾아 느리다.
-const { compare } = new Intl.Collator();
-
-/** 경로들의 트리 행(폴더 먼저, 이름순). 접힌 폴더의 안은 빼고, 하나뿐인 하위 폴더는 이어 붙인다. */
-export function treeRows<F extends TreeFile>(
-  files: readonly F[],
-  collapsed: ReadonlySet<string>,
-): TreeRow<F>[] {
-  const root: Dir<F> = { dirs: new Map(), files: [] };
-  for (const file of files) {
-    const parts = file.path.split("/");
-    let dir = root;
-    for (const part of parts.slice(0, -1)) {
-      let next = dir.dirs.get(part);
-      if (!next) {
-        next = { dirs: new Map(), files: [] };
-        dir.dirs.set(part, next);
-      }
-      dir = next;
-    }
-    dir.files.push(file);
-  }
-  const rows: TreeRow<F>[] = [];
-  /** UTF-8 이 아닌 이름은 다른 파일이라도 같은 글이 될 수 있다. */
+/** 파일들의 트리와 줄의 열쇠. */
+export function changeTree<F extends TreeFile>(files: readonly F[]) {
+  const tree = pathTree(files, (f) => f.path);
+  // UTF-8 이 아닌 이름은 다른 파일이라도 같은 글이 될 수 있다.
   const used = new Map<string, number>();
-  const walk = (dir: Dir<F>, prefix: string, depth: number) => {
-    for (const name of [...dir.dirs.keys()].sort(compare)) {
-      let child = dir.dirs.get(name)!;
-      let label = name;
-      while (child.files.length === 0 && child.dirs.size === 1) {
-        const [only, next] = [...child.dirs][0]!;
-        label = `${label}/${only}`;
-        child = next;
-      }
-      const path = prefix ? `${prefix}/${label}` : label;
-      rows.push({ key: `d:${path}`, depth, name: label, dir: path });
-      if (!collapsed.has(path)) walk(child, path, depth + 1);
-    }
-    for (const file of [...dir.files].sort((a, b) => compare(a.path, b.path))) {
-      const n = used.get(file.path) ?? 0;
-      used.set(file.path, n + 1);
-      rows.push({
-        key: n === 0 ? `f:${file.path}` : `f:${file.path}\0${n}`,
-        depth,
-        name: file.path.slice(file.path.lastIndexOf("/") + 1),
-        file,
-      });
-    }
+  const keys = tree.leaves.map(({ path }) => {
+    const n = used.get(path) ?? 0;
+    used.set(path, n + 1);
+    return n === 0 ? `f:${path}` : `f:${path}\0${n}`;
+  });
+  const keyOf = (node: PathNode<F>) =>
+    node.kind === "folder" ? `d:${node.path}` : keys[node.index]!;
+  return {
+    ...tree,
+    keyOf,
+    /** 고른 줄이 닿는 파일(보이는 차례). 고른 폴더면 그 안의 것 모두다. */
+    reached(selected: ReadonlySet<string>): F[] {
+      const inside = new Set<number>();
+      for (const node of tree.rows(new Set()))
+        if (selected.has(keyOf(node))) {
+          if (node.kind === "leaf") inside.add(node.index);
+          else for (let i = node.start; i < node.end; i++) inside.add(i);
+        }
+      return tree.leaves.filter((_, i) => inside.has(i));
+    },
   };
-  walk(root, "", 0);
-  return rows;
 }
-
-const ROW = 22;
 
 export function ChangeTree<F extends TreeFile>({
   files,
@@ -119,137 +79,139 @@ export function ChangeTree<F extends TreeFile>({
   generated?: string;
   /** 처음에 고를 파일의 경로. */
   initial?: string | undefined;
-  /** 마지막으로 고른 파일이 바뀌었다. */
+  /** 지금 줄이 다른 파일로 바뀌었다. */
   onLead?(file: F): void;
   /** 더블클릭 · Enter. */
   onOpen?(file: F): void;
 }) {
-  const mac = keymapPlatform(navigator.userAgent) === "mac";
-  const id = useId();
+  const F = useProjectStrings().git.files;
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
-  const rows = useMemo(() => treeRows(files, collapsed), [files, collapsed]);
-  const { keys, byKey } = useMemo(() => {
-    const byKey = new Map(rows.flatMap((r) => (r.file ? [[r.key, r.file] as const] : [])));
-    return { keys: [...byKey.keys()], byKey };
-  }, [rows]);
-  const [state, setState] = useState<Picked>(() =>
-    initial === undefined ? NOTHING : pick(keys, NOTHING, `f:${initial}`, "single"),
-  );
-  // 목록이 바뀌거나 폴더를 접어 보이지 않게 된 파일은 고른 것이 아니다.
-  const picked = useMemo(() => keep(state, (k) => byKey.has(k)), [state, byKey]);
-  const chosen = useMemo(() => new Set(picked.selected), [picked]);
+  const tree = useMemo(() => changeTree(files), [files]);
+  const { nodes, items, byKey } = useMemo(() => {
+    const nodes = tree.rows(collapsed);
+    const items = nodes.map((node): TreeItem => ({
+      key: tree.keyOf(node),
+      depth: node.depth,
+      label: node.name,
+      ...(node.kind === "folder" && { open: !collapsed.has(node.path) }),
+    }));
+    return { nodes, items, byKey: new Map(items.map((item, i) => [item.key, nodes[i]!])) };
+  }, [tree, collapsed]);
+  const [state, setState] = useState<Picked>(() => {
+    const key = `f:${initial}`;
+    return byKey.has(key) ? { selected: [key], anchor: key, lead: key } : NOTHING;
+  });
   const scroller = useRef<HTMLDivElement>(null);
+  const request = (of: Picked) => ({
+    files: tree.reached(new Set(of.selected)).map(listed),
+    worktree,
+  });
+  const ui = useTree({
+    items,
+    picked: state,
+    onPick: (next) => {
+      setState(next);
+      const node = byKey.get(next.lead ?? "");
+      if (node?.kind === "leaf" && next.lead !== ui.picked.lead) onLead?.(node.item);
+    },
+    scroller,
+    rowHeight: TREE_ROW,
+    scrollTo: (index) => virtual.scrollToIndex(index),
+    onToggle: (key, open) =>
+      setCollapsed((s) => {
+        const next = new Set(s);
+        if (open) next.delete(key.slice(2));
+        else next.add(key.slice(2));
+        return next;
+      }),
+    onActivate: (key) => {
+      const node = byKey.get(key);
+      if (node?.kind === "leaf") onOpen?.(node.item);
+      else if (node) ui.toggle(ui.leadIndex);
+    },
+    onMenu: (e, row) => list.openMenu(e, row),
+  });
+  const list = useFileList(() => request(ui.picked), ui.pickEverything);
   const virtual = useVirtualizer({
-    count: rows.length,
+    count: nodes.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => ROW,
+    estimateSize: () => TREE_ROW,
     overscan: 10,
+    rangeExtractor: ui.keepLead,
     // 시험 환경(크기를 재지 못함)에서도 앞 행들이 그려지게 처음 높이를 준다.
     initialRect: { width: 280, height: 600 },
   });
-
-  const set = (next: Picked, file = byKey.get(next.lead ?? "")) => {
-    setState(next);
-    if (file && next.lead !== picked.lead) onLead?.(file);
-  };
-  const request = (of: Picked = picked) => {
-    // 고른 차례가 아니라 보이는 차례로 준다(복사한 줄의 차례).
-    const wanted = of === picked ? chosen : new Set(of.selected);
-    return {
-      files: keys.flatMap((k) => (wanted.has(k) ? [listed(byKey.get(k)!)] : [])),
-      worktree,
-    };
-  };
-  const list = useFileList(request, () => set(pickAll(keys, picked)));
-  const rowOf = (key: string | undefined) => rows.findIndex((r) => r.key === key);
-  const domId = (index: number) => `${id}-${index}`;
-
-  /** 폴더 아래의 파일을 모두 고르고 그것의 메뉴를 연다. 접혀 있으면 펼친다 — 고른 것이 보이게. */
-  const openFolderMenu = (e: MouseEvent, dir: string) => {
-    const open = new Set([...collapsed].filter((c) => c !== dir && !c.startsWith(`${dir}/`)));
-    const inside = treeRows(files, open).filter((r) => r.file?.path.startsWith(`${dir}/`));
-    if (open.size !== collapsed.size) setCollapsed(open);
-    const selected = inside.map((r) => r.key);
-    set({ selected, anchor: selected[0], lead: selected[0] }, inside[0]?.file);
-    list.openMenu(e, null, { files: inside.map((r) => listed(r.file!)), worktree });
-  };
-
-  const leadRow = rowOf(picked.lead);
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (list.openMenu(e, pageDocument.getElementById(domId(leadRow)))) {
-      e.preventDefault();
-      return;
-    }
-    const to = moveOf(e);
-    if (to) {
-      const next = move(keys, picked, to, e.shiftKey);
-      if (next) {
-        set(next);
-        virtual.scrollToIndex(rowOf(next.lead));
-      }
-    } else if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && picked.lead !== undefined)
-      onOpen?.(byKey.get(picked.lead)!);
-    else return;
-    e.preventDefault();
+  /** 고른 폴더 안의 잎 자리(반열린 구간들). */
+  const within = useMemo(
+    () =>
+      ui.picked.selected.flatMap((key) => {
+        const node = byKey.get(key);
+        return node?.kind === "folder" ? [[node.start, node.end] as const] : [];
+      }),
+    [ui.picked, byKey],
+  );
+  const reaches = (node: PathNode<F>) => {
+    const [from, to] = node.kind === "leaf" ? [node.index, node.index + 1] : [node.start, node.end];
+    return within.some(([a, b]) => a <= from && to <= b);
   };
 
   return (
     <div className={`min-h-0 flex-1 ${FOCUS_FRAME}`}>
+      {ui.searchBox}
       <div
         ref={scroller}
-        role="tree"
-        tabIndex={0}
         aria-label={label}
-        aria-multiselectable
-        aria-activedescendant={leadRow >= 0 ? domId(leadRow) : undefined}
         data-git-changes-tree=""
         {...list.listProps}
-        onKeyDown={onKeyDown}
+        {...ui.treeProps}
         className={`h-full overflow-auto ${FOCUS_FRAME_CHILD}`}
       >
         <div role="presentation" style={{ height: virtual.getTotalSize(), position: "relative" }}>
-          {virtual.getVirtualItems().map((item) => {
-            const row = rows[item.index]!;
-            const style = {
-              position: "absolute" as const,
-              top: 0,
-              left: 0,
-              right: 0,
-              height: ROW,
-              transform: `translateY(${item.start}px)`,
-              paddingLeft: 6 + row.depth * 14,
+          {virtual.getVirtualItems().map(({ index, start }) => {
+            const node = nodes[index]!;
+            const { key, open } = items[index]!;
+            const picked = ui.isPicked(key);
+            const look = treeRowClass({
+              picked,
+              within: reaches(node),
+              lead: index === ui.leadIndex,
+            });
+            const common = {
+              key,
+              ...ui.rowProps(index),
+              onContextMenu: (e: React.MouseEvent) =>
+                void list.openMenu(e, null, request(ui.pickForMenu(index))),
+              style: {
+                position: "absolute" as const,
+                top: 0,
+                left: 0,
+                right: 0,
+                height: TREE_ROW,
+                transform: `translateY(${start}px)`,
+                paddingLeft: treePadding(node.depth),
+              },
             };
-            const { dir, file } = row;
-            if (dir !== undefined || !file) {
-              const open = !collapsed.has(dir!);
+            if (node.kind === "folder") {
+              const Icon = open ? FolderOpen : Folder;
               return (
                 <div
-                  key={row.key}
-                  role="treeitem"
-                  aria-expanded={open}
-                  style={style}
-                  onClick={() =>
-                    setCollapsed((s) => {
-                      const next = new Set(s);
-                      if (open) next.add(dir!);
-                      else next.delete(dir!);
-                      return next;
-                    })
-                  }
-                  onContextMenu={(e) => openFolderMenu(e, dir!)}
-                  className="flex cursor-default items-center gap-1 truncate text-ui-muted-foreground hover:bg-ui-hover"
+                  {...common}
+                  key={key}
+                  data-git-change-folder={node.path}
+                  title={node.path}
+                  className={`flex cursor-default items-center gap-1 pr-2 whitespace-nowrap ${look}`}
                 >
-                  {open ? (
-                    <ChevronDown size={12} aria-hidden />
-                  ) : (
-                    <ChevronRight size={12} aria-hidden />
-                  )}
-                  {row.name}
+                  <TreeArrow open={open} {...ui.toggleProps(index)} />
+                  <Icon size={14} aria-hidden className="flex-none text-ui-muted-foreground" />
+                  <span className="truncate">{node.name}</span>
+                  <span className="flex-none text-ui-sm text-ui-muted-foreground">
+                    {F.chosen(node.end - node.start)}
+                  </span>
                 </div>
               );
             }
+            const file = node.item;
             const mark = STATUS[file.status];
-            const active = chosen.has(row.key);
             const letter = (
               <span
                 className={`flex-none font-mono ${marks === "start" ? "text-ui-xs" : "ml-auto"} ${mark.tone}`}
@@ -259,28 +221,15 @@ export function ChangeTree<F extends TreeFile>({
             );
             return (
               <div
-                key={row.key}
-                id={domId(item.index)}
-                role="treeitem"
-                aria-selected={active}
+                {...common}
+                key={key}
                 data-git-change-path={file.path}
                 title={file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
-                style={style}
-                onClick={(e) => set(pick(keys, picked, row.key, pickMode(e, mac)))}
-                onDoubleClick={(e) => {
-                  if (pickMode(e, mac) === "single") onOpen?.(file);
-                }}
-                onContextMenu={(e) => {
-                  // 고른 것 위에서 누르면 고른 것 전부, 밖이면 그 줄만.
-                  const of = active ? picked : pick(keys, picked, row.key, "single");
-                  if (!active) set(of);
-                  list.openMenu(e, null, request(of));
-                }}
-                className={`flex cursor-default items-center gap-1.5 truncate pr-2 ${active ? "bg-ui-active" : "hover:bg-ui-hover"} ${file.generated ? "text-ui-muted-foreground" : ""}`}
+                className={`flex cursor-default items-center gap-1.5 truncate pr-2 ${look} ${file.generated ? "text-ui-muted-foreground" : ""}`}
               >
-                <span className="w-3 flex-none" />
+                <TreeArrow open={undefined} />
                 {marks === "start" && letter}
-                <span className="truncate">{row.name}</span>
+                <span className={`truncate ${file.generated ? "" : mark.tone}`}>{node.name}</span>
                 {marks === "end" && letter}
                 {file.generated && generated && (
                   <span className="flex-none text-ui-sm">{generated}</span>

@@ -1035,6 +1035,41 @@ fn a_reload_while_asked_withdraws_the_close() {
     assert!(f.tabs().has(&a));
 }
 
+/// 프로젝트 목록 팝업의 「새 프로젝트」 는 부른 탭의 창에 새 탭 화면을 열고, 그 탭만 할 일을 한 번 꺼낸다.
+#[test]
+fn a_project_start_goes_to_the_new_tab_it_opened() {
+    use crate::launch::{ProjectStart, start_in_new_tab};
+    let f = Fixture::new();
+    let a = f.open("a");
+    f.invoke(&a, "tabs_new", json!({})).unwrap();
+    f.invoke(&a, "start_project", json!({ "kind": "new" }))
+        .unwrap();
+    assert_eq!(
+        f.layout(),
+        [(
+            strings(&[&a, "welcome-1", "welcome-2"]),
+            "welcome-2".to_owned()
+        )]
+    );
+    let take = |tab: &str| {
+        f.invoke(tab, "take_pending_project_start", json!({}))
+            .unwrap()
+    };
+    assert_eq!(take("welcome-1"), json!(null));
+    assert_eq!(take("welcome-2"), json!({ "kind": "new" }));
+    assert_eq!(take("welcome-2"), json!(null));
+
+    let window = f.tabs().window_label_of(&a).unwrap();
+    let start = ProjectStart::Folder {
+        path: "/w/x".to_owned(),
+    };
+    start_in_new_tab(f.handle(), window, start).unwrap();
+    assert_eq!(
+        take("welcome-3"),
+        json!({ "kind": "folder", "path": "/w/x" })
+    );
+}
+
 // ── 명령의 범위 ───────────────────────────────────────────────────────────
 
 /// 자식 웹뷰가 부른 명령이 거절되지 않는다. `WebviewWindow` 를 받는 명령은 자식 웹뷰에서 Tauri 가 거절한다.
