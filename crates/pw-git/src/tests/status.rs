@@ -1245,3 +1245,21 @@ fn the_overview_tells_a_missing_folder_from_no_repository() {
     let e = overview(&id).unwrap_err();
     assert_eq!(e.data.unwrap()["reason"], "rootMissing");
 }
+
+/// ahead/behind 가 언제 본 원격과의 차이인지: 페치한 적이 없으면 없고, 페치하면 그때다.
+#[test]
+fn refs_tell_when_the_remote_was_last_fetched() {
+    let f = Fx::new();
+    let repo = TestRepo::with_commit();
+    repo.add_bare_remote("origin");
+    repo.git(&["push", "--quiet", "origin", "HEAD"]);
+    let id = f.project(repo.root());
+    assert_eq!(f.refs(&id, None).fetched_at, None);
+    repo.git(&["fetch", "--quiet", "origin"]);
+    let first = f.refs(&id, None).fetched_at.expect("fetched");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    assert!((now - first).abs() < 60_000, "{first} is about now ({now})");
+}

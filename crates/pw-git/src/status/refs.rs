@@ -39,6 +39,7 @@ pub fn refs(repo: &gix::Repository, generations: Option<&Generations>) -> Result
         tags: Vec::new(),
         unsupported: None,
         broken: Vec::new(),
+        fetched_at: fetched_at(repo),
     };
     for reference in platform.all().map_err(|e| e.to_string())? {
         let mut reference = match reference {
@@ -156,6 +157,23 @@ fn remote_of(name: &str, remotes: &[String]) -> String {
         .max_by_key(|r| r.len())
         .cloned()
         .unwrap_or_else(|| name.split('/').next().unwrap_or(name).to_owned())
+}
+
+/// 마지막으로 페치한 시각. git 은 페치마다 그 워크트리의 `FETCH_HEAD` 를 새로 쓴다 — 원격 추적 브랜치는 워크트리들이 함께 쓰므로 메인
+/// 체크아웃과 이 워크트리 중 늦은 것이다.
+fn fetched_at(repo: &gix::Repository) -> Option<i64> {
+    [repo.common_dir(), repo.git_dir()]
+        .iter()
+        .filter_map(|dir| {
+            std::fs::metadata(dir.join("FETCH_HEAD"))
+                .ok()?
+                .modified()
+                .ok()
+        })
+        .max()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|age| i64::try_from(age.as_millis()).ok())
 }
 
 /// 로컬 브랜치 `branch`(끝 커밋 `tip`)의 upstream. 설정이 없으면 `None`.

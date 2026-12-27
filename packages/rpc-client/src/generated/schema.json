@@ -27964,6 +27964,14 @@
       "params": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "properties": {
+          "expect": {
+            "default": null,
+            "description": "있으면 브랜치의 끝 커밋이 이것(전체 해시)일 때만 지운다 — 확인 창이 떠 있는 사이에 움직였으면 conflict(`-32004`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "force": {
             "default": false,
             "description": "병합 안 된 브랜치도 지운다(`--force`). 창이 확인한 뒤에만 준다(결정 M2-D6 ①).",
@@ -28041,6 +28049,110 @@
         "owner"
       ],
       "tier": "write"
+    },
+    "git.branch.deletePlan": {
+      "description": "여러 브랜치를 지우기 전에 확인 창에 보일 것: 끝 커밋, 병합됐는가, 푸시하지 않은 커밋 수, 쓰고 있는 작업 트리.",
+      "kind": "unary",
+      "params": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "names": {
+            "description": "로컬 브랜치의 짧은 이름.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "worktree": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "projectId",
+          "names"
+        ],
+        "type": "object"
+      },
+      "result": {
+        "$defs": {
+          "GitBranchToDelete": {
+            "description": "삭제하려는 브랜치 하나([`Git::branch_delete_plan`]).",
+            "properties": {
+              "commit": {
+                "description": "끝 커밋. 지울 때 `expect` 로 돌려준다. 그 브랜치가 없으면 `null`.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "merged": {
+                "description": "git 이 `--force` 없이 지우는가: 끝 커밋이 upstream(없으면 HEAD)에 들어 있다.",
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "unpushed": {
+                "description": "어느 원격 브랜치에도 없는 커밋 수(마지막으로 페치한 때 기준). 세지 못하면 `null`.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "usedBy": {
+                "description": "이 브랜치를 쓰는 작업 트리의 꼭대기. 있으면 git 이 지우지 않는다.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "name",
+              "commit",
+              "merged",
+              "unpushed",
+              "usedBy"
+            ],
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "branches": {
+            "description": "`names` 의 차례.",
+            "items": {
+              "$ref": "#/$defs/GitBranchToDelete"
+            },
+            "type": "array"
+          },
+          "workTree": {
+            "description": "저장소가 없으면 `null` 이고 `branches` 는 빈다.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "workTree",
+          "branches"
+        ],
+        "type": "object"
+      },
+      "roles": [
+        "owner"
+      ],
+      "tier": "read"
     },
     "git.branch.rename": {
       "description": "브랜치 이름을 바꾼다(`git branch --move`). 새 이름이 이미 있으면 git 의 원문으로 실패한다.",
@@ -35159,6 +35271,15 @@
             },
             "type": "array"
           },
+          "fetchedAt": {
+            "default": null,
+            "description": "마지막으로 페치한 시각(Unix 밀리초, `FETCH_HEAD` 가 쓰인 때). ahead/behind 는 이때 본 원격과의 차이다. 페치한 적이 없으면\n없다.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "head": {
             "anyOf": [
               {
@@ -35208,7 +35329,8 @@
           "remoteBranches",
           "tags",
           "unsupported",
-          "broken"
+          "broken",
+          "fetchedAt"
         ],
         "type": "object"
       },

@@ -221,6 +221,11 @@ pub struct GitRefs {
     pub unsupported: Option<GitUnsupported>,
     /// 읽지 못해 건너뛴 ref(git 의 `warning: ignoring broken ref`). 보통 빈다.
     pub broken: Vec<GitBrokenRef>,
+    /// 마지막으로 페치한 시각(Unix 밀리초, `FETCH_HEAD` 가 쓰인 때). ahead/behind 는 이때 본 원격과의 차이다. 페치한 적이 없으면
+    /// 없다.
+    #[serde(default)]
+    #[specta(type = Option<pw_rpc::JsNumber>)]
+    pub fetched_at: Option<i64>,
 }
 
 impl GitRefs {
@@ -233,6 +238,7 @@ impl GitRefs {
             tags: Vec::new(),
             unsupported,
             broken: Vec::new(),
+            fetched_at: None,
         }
     }
 }

@@ -132,6 +132,7 @@ async fn an_unmerged_branch_is_not_deleted_without_force() {
         None,
         "wip".into(),
         false,
+        None,
     )
     .await
     .unwrap();
@@ -153,6 +154,7 @@ async fn an_unmerged_branch_is_not_deleted_without_force() {
         None,
         "wip".into(),
         true,
+        None,
     )
     .await
     .unwrap();
@@ -196,6 +198,7 @@ async fn a_merged_branch_is_deleted_and_other_refusals_stay_git_failures() {
         None,
         "done".into(),
         false,
+        None,
     )
     .await
     .unwrap();
@@ -209,6 +212,7 @@ async fn a_merged_branch_is_deleted_and_other_refusals_stay_git_failures() {
         None,
         "main".into(),
         true,
+        None,
     )
     .await
     .unwrap_err();
@@ -221,6 +225,7 @@ async fn a_merged_branch_is_deleted_and_other_refusals_stay_git_failures() {
         None,
         "missing".into(),
         false,
+        None,
     )
     .await
     .unwrap_err();
@@ -236,6 +241,7 @@ async fn refused_by_git(f: &WriteFixture, name: &str) -> String {
         None,
         name.into(),
         false,
+        None,
     )
     .await
     .map(|d| format!("{d:?}"))
@@ -447,6 +453,7 @@ async fn names_that_look_like_options_are_refused_before_git_runs() {
             None,
             "--all".into(),
             true,
+            None,
         )
         .await
         .map(drop)
@@ -479,4 +486,96 @@ async fn names_that_look_like_options_are_refused_before_git_runs() {
         assert_eq!(RpcError::from(e).code, pw_rpc::code::INVALID_PARAMS);
     }
     assert_eq!(f.repo.git(&["for-each-ref"]), before);
+}
+
+/// 확인한 커밋과 다르면 지우지 않는다 — 확인 창이 떠 있는 사이 터미널이 그 브랜치에 커밋했다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_branch_that_moved_after_the_confirmation_is_kept() {
+    let f = WriteFixture::new(true);
+    let seen = f.repo.head();
+    f.repo.git(&["checkout", "--quiet", "-b", "wip"]);
+    let moved_to = f.repo.commit_file("wip.txt", "wip\n", "wip");
+    f.repo.checkout("main");
+    let ask = |expect: &str| {
+        delete(
+            &f.write,
+            f.caller(),
+            f.project.clone(),
+            None,
+            "wip".into(),
+            true,
+            Some(expect.to_owned()),
+        )
+    };
+    let WriteError::Rpc(e) = ask(&seen).await.unwrap_err() else {
+        panic!("expected a conflict");
+    };
+    assert_eq!(e.code, rpc_code::CONFLICT);
+    assert_eq!(e.data.unwrap()["commit"], moved_to);
+    assert!(exists(&f, "wip"));
+    assert!(matches!(
+        ask(&moved_to).await.unwrap(),
+        Deleted::Deleted { .. }
+    ));
+    // 이미 없는 브랜치도 확인한 것과 다르다.
+    let WriteError::Rpc(e) = ask(&moved_to).await.unwrap_err() else {
+        panic!("expected a conflict");
+    };
+    assert_eq!(e.code, rpc_code::CONFLICT);
+}
+
+/// 삭제를 확인할 때 보일 것: 병합됐는가는 git 의 규칙(upstream 이 있으면 그것), 푸시하지 않은 수는 모든 원격 브랜치 기준이다.
+#[test]
+fn the_delete_plan_tells_what_would_be_lost_and_who_uses_the_branch() {
+    let f = WriteFixture::new(true);
+    f.repo.add_bare_remote("origin");
+    f.repo
+        .git(&["push", "--quiet", "--set-upstream", "origin", "main"]);
+    f.repo.git(&["branch", "merged"]);
+    f.repo.git(&["checkout", "--quiet", "-b", "pushed"]);
+    f.repo.commit_file("p.txt", "p\n", "pushed");
+    f.repo
+        .git(&["push", "--quiet", "--set-upstream", "origin", "pushed"]);
+    f.repo.commit_file("q.txt", "q\n", "not pushed");
+    f.repo.git(&["checkout", "--quiet", "-b", "local", "main"]);
+    f.repo.commit_file("a.txt", "a\n", "one");
+    let local = f.repo.commit_file("b.txt", "b\n", "two");
+    f.repo.checkout("main");
+    let other = f.repo.root().parent().unwrap().join("other-tree");
+    f.repo.git(&[
+        "worktree",
+        "add",
+        "--quiet",
+        other.to_str().unwrap(),
+        "-b",
+        "used",
+    ]);
+
+    let names = ["merged", "pushed", "local", "used", "main", "gone"].map(str::to_owned);
+    let (work_tree, plan) = f
+        .write
+        .git()
+        .branch_delete_plan(&f.project, None, &names)
+        .unwrap();
+    assert_eq!(work_tree, Some(f.repo.root().display().to_string()));
+    let facts: Vec<_> = plan
+        .iter()
+        .map(|b| (b.name.as_str(), b.merged, b.unpushed))
+        .collect();
+    assert_eq!(
+        facts,
+        [
+            ("merged", true, Some(0)),
+            ("pushed", false, Some(1)),
+            ("local", false, Some(2)),
+            ("used", true, Some(0)),
+            ("main", true, Some(0)),
+            ("gone", false, None),
+        ]
+    );
+    assert_eq!(plan[2].commit.as_deref(), Some(local.as_str()));
+    assert_eq!(plan[5].commit, None);
+    let users: Vec<bool> = plan.iter().map(|b| b.used_by.is_some()).collect();
+    assert_eq!(users, [false, false, false, true, true, false]);
+    assert!(plan[3].used_by.as_ref().unwrap().ends_with("other-tree"));
 }

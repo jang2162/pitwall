@@ -487,6 +487,7 @@ async fn a_branch_and_a_tag_with_the_same_name_resolve_to_the_branch_by_full_nam
         None,
         "v1".into(),
         true,
+        None,
     )
     .await
     .unwrap();

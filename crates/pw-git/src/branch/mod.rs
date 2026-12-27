@@ -19,6 +19,7 @@ pub mod methods;
 mod tests;
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gix::ObjectId;
@@ -28,6 +29,7 @@ use serde::{Deserialize, Serialize};
 
 pub use methods::register;
 
+use crate::Git;
 use crate::history::GitRefMove;
 use crate::methods::RepoHead;
 use crate::write::{Changes, GitWrite, WriteCtx, WriteError, WriteRequest};
@@ -192,20 +194,112 @@ pub(crate) fn merged(repo: &gix::Repository, name: &str) -> Option<bool> {
     Some(base.map(gix::Id::detach) == Some(tip))
 }
 
+/// 어느 원격 추적 브랜치에서도 닿지 않는 `tip` 의 커밋 수 — 마지막으로 페치한 때 기준으로 푸시하지 않은 것이다. 읽지 못하면 `None`.
+fn unpushed(repo: &gix::Repository, tip: ObjectId, remotes: &[ObjectId]) -> Option<u32> {
+    let walk = repo
+        .rev_walk([tip])
+        .with_hidden(remotes.iter().copied())
+        .all()
+        .ok()?;
+    let mut count = 0u32;
+    for commit in walk {
+        commit.ok()?;
+        count = count.saturating_add(1);
+    }
+    Some(count)
+}
+
+/// 삭제하려는 브랜치 하나([`Git::branch_delete_plan`]).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitBranchToDelete {
+    pub name: String,
+    /// 끝 커밋. 지울 때 `expect` 로 돌려준다. 그 브랜치가 없으면 `null`.
+    pub commit: Option<String>,
+    /// git 이 `--force` 없이 지우는가: 끝 커밋이 upstream(없으면 HEAD)에 들어 있다.
+    pub merged: bool,
+    /// 어느 원격 브랜치에도 없는 커밋 수(마지막으로 페치한 때 기준). 세지 못하면 `null`.
+    pub unpushed: Option<u32>,
+    /// 이 브랜치를 쓰는 작업 트리의 꼭대기. 있으면 git 이 지우지 않는다.
+    pub used_by: Option<String>,
+}
+
+impl Git {
+    /// `git.branch.deletePlan`: 여러 브랜치를 지우기 전에 확인 창에 보일 것.
+    pub fn branch_delete_plan(
+        &self,
+        project_id: &str,
+        worktree: Option<&str>,
+        names: &[String],
+    ) -> Result<(Option<String>, Vec<GitBranchToDelete>), RpcError> {
+        let Some(opened) = self.open(project_id, worktree)? else {
+            return Ok((None, Vec::new()));
+        };
+        let repo = &opened.repo;
+        let read = |e: String| RpcError::internal(format!("cannot read the branches: {e}"));
+        let mut remotes = Vec::new();
+        for reference in repo
+            .references()
+            .map_err(|e| read(e.to_string()))?
+            .remote_branches()
+            .map_err(|e| read(e.to_string()))?
+        {
+            // 읽지 못하는 ref 는 빼고 센다 — 푸시하지 않은 수가 많아질 뿐 적어지지 않는다.
+            if let Ok(mut reference) = reference
+                && let Ok(id) = reference.peel_to_id()
+            {
+                remotes.push(id.detach());
+            }
+        }
+        remotes.sort();
+        remotes.dedup();
+        let branches = names
+            .iter()
+            .map(|name| {
+                let tip = repo
+                    .try_find_reference(format!("refs/heads/{name}").as_str())
+                    .ok()
+                    .flatten()
+                    .and_then(|mut r| r.peel_to_id().ok().map(gix::Id::detach));
+                GitBranchToDelete {
+                    name: name.clone(),
+                    commit: tip.map(|id| id.to_string()),
+                    merged: merged(repo, name) == Some(true),
+                    unpushed: tip.and_then(|tip| unpushed(repo, tip, &remotes)),
+                    used_by: user_of(repo, name).map(|top| top.display().to_string()),
+                }
+            })
+            .collect();
+        Ok((
+            Some(opened.target.work_tree.display().to_string()),
+            branches,
+        ))
+    }
+}
+
 /// 브랜치 `name` 을 어느 워크트리가 쓰는가(git 의 `branch_checked_out` — 그 워크트리의 HEAD 이거나 그 브랜치를 rebase 하는 중).
 /// 그러면 git 은 `-D` 로도 지우지 않는다. bare 저장소의 HEAD 는 세지 않는다. 파일을 읽지 못하면 쓰지 않는 것으로 본다.
 pub(crate) fn checked_out(repo: &gix::Repository, name: &str) -> bool {
+    user_of(repo, name).is_some()
+}
+
+/// [`checked_out`] 의 그 작업 트리(꼭대기를 읽지 못하면 git 디렉터리).
+fn user_of(repo: &gix::Repository, name: &str) -> Option<PathBuf> {
     let full = format!("refs/heads/{name}");
-    let mut dirs: Vec<std::path::PathBuf> = repo
-        .worktrees()
-        .unwrap_or_default()
-        .iter()
-        .map(|proxy| proxy.git_dir().to_path_buf())
-        .collect();
-    if repo.main_repo().is_ok_and(|main| !main.is_bare()) {
-        dirs.push(repo.common_dir().to_path_buf());
+    let mut dirs: Vec<(PathBuf, PathBuf)> = Vec::new();
+    if let Ok(main) = repo.main_repo()
+        && !main.is_bare()
+    {
+        let dir = repo.common_dir().to_path_buf();
+        dirs.push((dir.clone(), main.workdir().map_or(dir, Path::to_path_buf)));
     }
-    dirs.iter().any(|dir| {
+    for proxy in repo.worktrees().unwrap_or_default() {
+        let dir = proxy.git_dir().to_path_buf();
+        dirs.push((dir.clone(), proxy.base().unwrap_or(dir)));
+    }
+    let uses = |dir: &Path| {
         ["HEAD", "rebase-merge/head-name", "rebase-apply/head-name"]
             .iter()
             .filter_map(|file| std::fs::read_to_string(dir.join(file)).ok())
@@ -213,7 +307,10 @@ pub(crate) fn checked_out(repo: &gix::Repository, name: &str) -> bool {
                 let text = text.trim();
                 text.strip_prefix("ref:").map_or(text, str::trim) == full
             })
-    })
+    };
+    dirs.into_iter()
+        .find(|(dir, _)| uses(dir))
+        .map(|(_, top)| top)
 }
 
 /// 체크아웃이나 체크아웃하는 브랜치 생성: 계획(바뀔 경로)을 세워 쓰기를 돌리고, 끝난 HEAD 를 돌려준다.
@@ -492,7 +589,19 @@ impl Deleted {
     }
 }
 
-/// `git.branch.delete`: `git branch --delete`(`force` 면 `--force` 를 더한다 — 창이 확인한 뒤에만).
+/// 확인한 뒤에 브랜치가 움직였다(또는 없어졌다) — 아무것도 하지 않았다.
+fn branch_moved(name: &str, commit: Option<&str>) -> WriteError {
+    WriteError::Rpc(
+        RpcError::new(
+            rpc_code::CONFLICT,
+            format!("the branch {name} moved after it was confirmed; nothing was deleted"),
+        )
+        .with_data(serde_json::json!({ "commit": commit })),
+    )
+}
+
+/// `git.branch.delete`: `git branch --delete`(`force` 면 `--force` 를 더한다 — 창이 확인한 뒤에만). `expect` 가 있으면 끝 커밋이
+/// 그것일 때만 지운다.
 pub async fn delete(
     write: &Arc<GitWrite>,
     caller: ConnectionScope,
@@ -500,6 +609,7 @@ pub async fn delete(
     worktree: Option<String>,
     name: String,
     force: bool,
+    expect: Option<String>,
 ) -> Result<Deleted, WriteError> {
     branch_name("branch", &name)?;
     let request = WriteRequest {
@@ -513,6 +623,9 @@ pub async fn delete(
     write
         .run(request, move |ctx| async move {
             let previous = branch_tip(&ctx, &name).await?;
+            if expect.is_some() && expect != previous {
+                return Err(branch_moved(&name, previous.as_deref()));
+            }
             let mut command = ctx.git().args(["branch", "--delete"]);
             if force {
                 command = command.arg("--force");

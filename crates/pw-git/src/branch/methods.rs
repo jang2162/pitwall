@@ -6,7 +6,7 @@ use std::sync::Arc;
 use pw_rpc::{Router, RpcError, rpc_method};
 use serde::{Deserialize, Serialize};
 
-use super::{Deleted, GitCheckoutTarget, GitRefMove};
+use super::{Deleted, GitBranchToDelete, GitCheckoutTarget, GitRefMove};
 use crate::methods::RepoHead;
 use crate::write::GitWrite;
 
@@ -89,6 +89,32 @@ pub struct GitBranchDeleteParams {
     /// 병합 안 된 브랜치도 지운다(`--force`). 창이 확인한 뒤에만 준다(결정 M2-D6 ①).
     #[serde(default)]
     pub force: bool,
+    /// 있으면 브랜치의 끝 커밋이 이것(전체 해시)일 때만 지운다 — 확인 창이 떠 있는 사이에 움직였으면 conflict(`-32004`).
+    #[serde(default)]
+    pub expect: Option<String>,
+}
+
+#[derive(
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitBranchDeletePlanParams {
+    pub project_id: String,
+    #[serde(default)]
+    pub worktree: Option<String>,
+    /// 로컬 브랜치의 짧은 이름.
+    pub names: Vec<String>,
+}
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct GitBranchDeletePlan {
+    /// 저장소가 없으면 `null` 이고 `branches` 는 빈다.
+    pub work_tree: Option<String>,
+    /// `names` 의 차례.
+    pub branches: Vec<GitBranchToDelete>,
 }
 
 #[derive(
@@ -158,6 +184,16 @@ rpc_method! {
         params: GitBranchRenameParams,
         result: GitBranchResult,
         tier: Write,
+        roles: [Owner],
+    }
+}
+
+rpc_method! {
+    /// 여러 브랜치를 지우기 전에 확인 창에 보일 것: 끝 커밋, 병합됐는가, 푸시하지 않은 커밋 수, 쓰고 있는 작업 트리.
+    pub GitBranchDeletePlanMethod: "git.branch.deletePlan" {
+        params: GitBranchDeletePlanParams,
+        result: GitBranchDeletePlan,
+        tier: Read,
         roles: [Owner],
     }
 }
@@ -242,7 +278,17 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
         move |ctx, p: GitBranchDeleteParams| {
             let (w, caller) = (Arc::clone(&w), ctx.scope().clone());
             async move {
-                match super::delete(&w, caller, p.project_id, p.worktree, p.name, p.force).await? {
+                match super::delete(
+                    &w,
+                    caller,
+                    p.project_id,
+                    p.worktree,
+                    p.name,
+                    p.force,
+                    p.expect,
+                )
+                .await?
+                {
                     Deleted::Deleted { work_tree, moved } => Ok(GitBranchDeleteResult {
                         work_tree,
                         deleted: moved,
@@ -251,6 +297,24 @@ pub fn register(router: &mut Router, write: Arc<GitWrite>) {
                         Err::<_, RpcError>(Deleted::not_merged(stderr, commit))
                     }
                 }
+            }
+        },
+    );
+    let w = Arc::clone(&write);
+    router.unary(
+        GitBranchDeletePlanMethod,
+        move |_ctx, p: GitBranchDeletePlanParams| {
+            let git = Arc::clone(w.git());
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    git.branch_delete_plan(&p.project_id, p.worktree.as_deref(), &p.names)
+                })
+                .await
+                .map_err(|e| RpcError::internal(e.to_string()))?
+                .map(|(work_tree, branches)| GitBranchDeletePlan {
+                    work_tree,
+                    branches,
+                })
             }
         },
     );

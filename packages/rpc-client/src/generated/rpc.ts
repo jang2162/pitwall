@@ -705,6 +705,10 @@ export type UnaryMethods = {
 	 */
 	"git.branch.delete": { params: GitBranchDeleteParams; result: GitBranchDeleteResult };
 	/**
+	 * 여러 브랜치를 지우기 전에 확인 창에 보일 것: 끝 커밋, 병합됐는가, 푸시하지 않은 커밋 수, 쓰고 있는 작업 트리.
+	 */
+	"git.branch.deletePlan": { params: GitBranchDeletePlanParams; result: GitBranchDeletePlan };
+	/**
 	 * 브랜치 이름을 바꾼다(`git branch --move`). 새 이름이 이미 있으면 git 의 원문으로 실패한다.
 	 */
 	"git.branch.rename": { params: GitBranchRenameParams; result: GitBranchResult };
@@ -2264,6 +2268,7 @@ export const METHODS: Record<MethodName, MethodMeta> = {
 	"git.blob": {"name":"git.blob","kind":"unary","tier":"read","roles":["owner"],"params":"GitBlobParams","output":"GitBlob","doc":" 리비전(또는 index)의 파일 내용 — 전체 또는 범위. 50 MiB 를 넘는 blob 은 풀지 않고 크기만 준다(`tooLarge`).\n","mcp":null,"fileScope":false},
 	"git.branch.create": {"name":"git.branch.create","kind":"unary","tier":"write","roles":["owner"],"params":"GitBranchCreateParams","output":"GitBranchResult","doc":" 브랜치를 만든다(`git branch`, `checkout` 이면 `git switch --create`).\n","mcp":null,"fileScope":false},
 	"git.branch.delete": {"name":"git.branch.delete","kind":"unary","tier":"write","roles":["owner"],"params":"GitBranchDeleteParams","output":"GitBranchDeleteResult","doc":" 브랜치를 지운다(`git branch --delete`). 병합 안 된 브랜치는 `force` 없이 지우지 않는다 — `2101`(git 의 원문을 실어서).\n 결과의 이전 해시로 창이 [되돌리기] 를 단다.\n","mcp":null,"fileScope":false},
+	"git.branch.deletePlan": {"name":"git.branch.deletePlan","kind":"unary","tier":"read","roles":["owner"],"params":"GitBranchDeletePlanParams","output":"GitBranchDeletePlan","doc":" 여러 브랜치를 지우기 전에 확인 창에 보일 것: 끝 커밋, 병합됐는가, 푸시하지 않은 커밋 수, 쓰고 있는 작업 트리.\n","mcp":null,"fileScope":false},
 	"git.branch.rename": {"name":"git.branch.rename","kind":"unary","tier":"write","roles":["owner"],"params":"GitBranchRenameParams","output":"GitBranchResult","doc":" 브랜치 이름을 바꾼다(`git branch --move`). 새 이름이 이미 있으면 git 의 원문으로 실패한다.\n","mcp":null,"fileScope":false},
 	"git.checkout": {"name":"git.checkout","kind":"unary","tier":"write","roles":["owner"],"params":"GitCheckoutParams","output":"GitCheckoutResult","doc":" 체크아웃: 로컬 브랜치, 원격 브랜치(추적 브랜치를 만든다), 커밋(분리된 HEAD). 바뀔 경로가 미저장 문서와 겹치면 창이 먼저\n 확인한다. 로컬 변경 때문에 못 하는 등 git 이 거절하면 그 원문으로 실패한다(`2004`). 잠금을 기다리는 사이 HEAD · 대상이\n 움직였으면 아무것도 하지 않고 conflict.\n","mcp":null,"fileScope":false},
 	"git.cherryPick": {"name":"git.cherryPick","kind":"unary","tier":"write","roles":["owner"],"params":"GitCommitsParams","output":"GitHistoryResult","doc":" 커밋들을 차례로 cherry-pick 한다. 하나가 충돌하면 앞의 것은 커밋된 채 `outcome: stopped` — 나머지는\n `git.operation.continue` 가 잇는다.\n","mcp":null,"fileScope":false},
@@ -6946,6 +6951,22 @@ export type GitBranchDeleteParams = {
 	name: string,
 	/**  병합 안 된 브랜치도 지운다(`--force`). 창이 확인한 뒤에만 준다(결정 M2-D6 ①). */
 	force?: boolean,
+	/**  있으면 브랜치의 끝 커밋이 이것(전체 해시)일 때만 지운다 — 확인 창이 떠 있는 사이에 움직였으면 conflict(`-32004`). */
+	expect?: string | null,
+};
+
+export type GitBranchDeletePlan = {
+	/**  저장소가 없으면 `null` 이고 `branches` 는 빈다. */
+	workTree: string | null,
+	/**  `names` 의 차례. */
+	branches: GitBranchToDelete[],
+};
+
+export type GitBranchDeletePlanParams = {
+	projectId: string,
+	worktree?: string | null,
+	/**  로컬 브랜치의 짧은 이름. */
+	names: string[],
 };
 
 export type GitBranchDeleteResult = {
@@ -6996,6 +7017,19 @@ export type GitBranchResult = {
 	commit: string | null,
 	/**  `checkout` 으로 옮겨 간 뒤의 HEAD. 옮기지 않았으면 `null`. */
 	head: RepoHead | null,
+};
+
+/**  삭제하려는 브랜치 하나([`Git::branch_delete_plan`]). */
+export type GitBranchToDelete = {
+	name: string,
+	/**  끝 커밋. 지울 때 `expect` 로 돌려준다. 그 브랜치가 없으면 `null`. */
+	commit: string | null,
+	/**  git 이 `--force` 없이 지우는가: 끝 커밋이 upstream(없으면 HEAD)에 들어 있다. */
+	merged: boolean,
+	/**  어느 원격 브랜치에도 없는 커밋 수(마지막으로 페치한 때 기준). 세지 못하면 `null`. */
+	unpushed: number | null,
+	/**  이 브랜치를 쓰는 작업 트리의 꼭대기. 있으면 git 이 지우지 않는다. */
+	usedBy: string | null,
 };
 
 /**  읽지 못한 ref 하나. */
@@ -7939,6 +7973,11 @@ export type GitRefs = {
 	unsupported: GitUnsupported | null,
 	/**  읽지 못해 건너뛴 ref(git 의 `warning: ignoring broken ref`). 보통 빈다. */
 	broken: GitBrokenRef[],
+	/**
+	 *  마지막으로 페치한 시각(Unix 밀리초, `FETCH_HEAD` 가 쓰인 때). ahead/behind 는 이때 본 원격과의 차이다. 페치한 적이 없으면
+	 *  없다.
+	 */
+	fetchedAt?: number | null,
 };
 
 export type GitRemoteBranch = {
