@@ -14,6 +14,14 @@ async function scene(browser, name, run) {
   page.on("pageerror", (e) => failures.push(`${name}: page error ${e.message}`));
   await page.goto(url);
   await page.waitForFunction(() => document.title === "done", null, { timeout: 20000 });
+  // 새 창을 열지 않은 사람에게는 브라우저의 타이머 그대로다.
+  const own = await page.evaluate(() =>
+    ["setTimeout", "clearTimeout", "setInterval", "clearInterval"]
+      .concat(["requestAnimationFrame", "cancelAnimationFrame"])
+      .every((n) => /\[native code\]/.test(Function.prototype.toString.call(window[n]))),
+  );
+  checks += 1;
+  if (!own) failures.push(`${name}: the timers were replaced before a window opened`);
   const opened = page.waitForEvent("popup");
   await page.evaluate(() => {
     const { api, tabWindows } = window.check;
@@ -249,6 +257,7 @@ const SCENES = {
     await t.win.locator(".cm-line").nth(3).click();
     await t.win.keyboard.type(" alp");
     await t.win.locator(".cm-tooltip-autocomplete").waitFor({ timeout: 2000 });
+    await t.settle();
     t.expect("completion here", await t.count(".cm-tooltip-autocomplete"), [0, 1]);
     t.expect("inside", (await t.box(".cm-tooltip-autocomplete")).inside, true);
     await t.shot("completion");
@@ -308,6 +317,181 @@ const SCENES = {
     await t.page.evaluate(() => void window.check.openTab(window.check.api, { path: "/two" }));
     await t.settle();
     t.expect("raised", await t.page.evaluate(() => window.check.raised), ["popout-1"]);
+  },
+  "dragging between windows": async (t) => {
+    const where = () =>
+      t.page.evaluate(() =>
+        window.check.api.panels
+          .filter((p) => p.id.startsWith("editor-"))
+          .map((p) => `${p.title} ${p.api.location.type}`)
+          .sort(),
+      );
+    const lit = () =>
+      t.page.evaluate(() =>
+        window.check.windows
+          .allWindows()
+          .map((w) => w.document.querySelectorAll("[data-window-drop]").length),
+      );
+    const tab = async (p, title) => {
+      const id = await t.page.evaluate(
+        (name) => window.check.api.panels.find((x) => x.title === name).id,
+        title,
+      );
+      const box = await p.locator(`[data-tab-panel-id="${id}"]`).boundingBox();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const drag = async (p, title, to, before) => {
+      const at = await tab(p, title);
+      await p.mouse.move(at.x, at.y);
+      await p.mouse.down();
+      await p.mouse.move(at.x + 10, at.y + 4, { steps: 3 });
+      await p.mouse.move(to.x, to.y, { steps: 6 });
+      await before?.();
+      await p.mouse.up();
+      await t.page.waitForTimeout(250);
+    };
+    // 헤드리스의 화면 좌표는 엔진마다 제멋대로다(WebKit 은 위아래가 뒤집힌다). 본 창은 화면의 0,0, 새 창은 그 오른쪽 옆에 있다고 한다.
+    const place = (left) =>
+      t.page.evaluate((x) => {
+        for (const [name, from] of Object.entries({ screenX: "clientX", screenY: "clientY" })) {
+          Object.defineProperty(window, name, { configurable: true, get: () => 0 });
+          Object.defineProperty(MouseEvent.prototype, name, {
+            configurable: true,
+            get() {
+              return this[from];
+            },
+          });
+        }
+        const others = window.check.windows.allWindows().slice(1);
+        others.forEach((w, i) => {
+          for (const [name, value] of Object.entries({
+            screenX: x + i * 1000,
+            screenY: 0,
+            outerWidth: w.innerWidth,
+            outerHeight: w.innerHeight,
+          }))
+            Object.defineProperty(w, name, { configurable: true, get: () => value });
+        });
+      }, left);
+    await place(1000);
+    await t.page.evaluate(() => void window.check.openTab(window.check.api, { path: "/three" }));
+    t.expect("before", await where(), ["one grid", "three grid", "two popout"]);
+    // 창 가장자리에서 조금 벗어난 것과 Esc 는 취소다.
+    await drag(t.page, "three", { x: 910, y: 200 });
+    t.expect("a slip", await where(), ["one grid", "three grid", "two popout"]);
+    await drag(t.page, "three", { x: 1300, y: 300 }, () => t.page.keyboard.press("Escape"));
+    t.expect(
+      "escaped",
+      [await where(), await lit()],
+      [
+        ["one grid", "three grid", "two popout"],
+        [0, 0],
+      ],
+    );
+    // 다른 창 위: 받을 그룹이 칠해지고 거기로 간다.
+    let marked;
+    await drag(t.page, "three", { x: 1300, y: 300 }, async () => (marked = await lit()));
+    t.expect(
+      "lit",
+      [marked, await lit()],
+      [
+        [0, 1],
+        [0, 0],
+      ],
+    );
+    t.expect("joined", await where(), ["one grid", "three popout", "two popout"]);
+    t.expect("its window comes forward", await t.page.evaluate(() => window.check.raised), [
+      "popout-1",
+    ]);
+    // 아무 창도 없는 자리: 거기에 새 창.
+    const opened = t.page.waitForEvent("popup");
+    await drag(t.page, "one", { x: 400, y: 900 });
+    await (await opened).locator(".cm-content").waitFor();
+    t.expect("a new window", await where(), ["one popout", "three popout", "two popout"]);
+    t.expect(
+      "two windows",
+      await t.page.evaluate(
+        () => window.check.api.groups.filter((g) => g.api.location.type === "popout").length,
+      ),
+      2,
+    );
+  },
+  "dragging inside a window": async (t) => {
+    // 새 창 안에서도 차례를 바꾸고 나누고, Esc 로 그만둔다.
+    const titles = () =>
+      t.page.evaluate(() =>
+        window.check.api.groups
+          .filter((g) => g.api.location.type === "popout")
+          .map((g) => g.panels.map((p) => p.title)),
+      );
+    await t.win.locator(".cm-line").nth(3).click();
+    await t.page.evaluate(() => void window.check.openTab(window.check.api, { path: "/three" }));
+    await t.win.locator("[data-tab-panel-id]").nth(1).waitFor();
+    const boxes = () =>
+      t.win.evaluate(() =>
+        [...document.querySelectorAll("[data-tab-panel-id]")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2, left: r.x };
+        }),
+      );
+    const drag = async (from, to, key) => {
+      await t.win.mouse.move(from.x, from.y);
+      await t.win.mouse.down();
+      await t.win.mouse.move(from.x - 8, from.y + 2, { steps: 3 });
+      await t.win.mouse.move(to.x, to.y, { steps: 10 });
+      if (key) await t.win.keyboard.press(key);
+      await t.win.mouse.up();
+      await t.settle();
+    };
+    let [a, b] = await boxes();
+    await drag(b, { x: a.left + 4, y: a.y }, "Escape");
+    t.expect("escaped", await titles(), [["two", "three"]]);
+    [a, b] = await boxes();
+    await drag(b, { x: a.left + 4, y: a.y });
+    t.expect("reordered", await titles(), [["three", "two"]]);
+    [a, b] = await boxes();
+    await drag(b, { x: 680, y: 400 });
+    t.expect("split", await titles(), [["three"], ["two"]]);
+    t.expect(
+      "still one window",
+      await t.page.evaluate(() => window.check.windows.allWindows().length),
+      2,
+    );
+  },
+  "clearing what is over": async (t) => {
+    // 끝난 프레임과 타이머를 다시 지워도 남의 것이 사라지지 않는다. 브라우저는 번호를 32비트로 자르고 창마다 따로 센다.
+    const lost = await t.page.evaluate(async () => {
+      for (let i = 0; i < 8; i++) setInterval(() => {}, 60000);
+      const other = window.check.windows.allWindows()[1];
+      let missing = 0;
+      for (let round = 0; round < 40; round++) {
+        const frame = await new Promise((r) => {
+          const id = requestAnimationFrame(() => r(id));
+        });
+        const timer = await new Promise((r) => {
+          const id = setTimeout(() => r(id), 0);
+        });
+        const wanted = [];
+        for (const w of [window, other])
+          for (let j = 0; j < 12; j++) {
+            const one = { ran: 0 };
+            wanted.push(one);
+            w.requestAnimationFrame(() => one.ran++);
+            w.setTimeout(() => one.ran++, 0);
+          }
+        for (const w of [window, other])
+          for (const id of [frame, timer]) {
+            w.cancelAnimationFrame(id);
+            w.clearTimeout(id);
+          }
+        await new Promise((r) => setTimeout(r, 5));
+        for (const w of [window, other])
+          await new Promise((r) => w.requestAnimationFrame(() => w.requestAnimationFrame(r)));
+        missing += wanted.filter((one) => one.ran !== 2).length;
+      }
+      return missing;
+    });
+    t.expect("nothing is lost", lost, 0);
   },
   "a covered page": async (t) => {
     const measure = () =>

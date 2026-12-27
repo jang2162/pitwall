@@ -3,7 +3,7 @@ import { createDockview, type DockviewApi } from "dockview-react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { giveBox, pressTab, tabElement } from "../test-support/dock-drag";
-import { DOCK_DRAG, stripScrollStep, trackDockDrag } from "./dock-drag";
+import { DOCK_DRAG, onDragOutside, stripScrollStep, trackDockDrag } from "./dock-drag";
 
 // 탭 셋(a · b · c)이 든 그룹 하나. 내용은 400 × 300 이고 탭 줄 아래에 있다.
 let api: DockviewApi;
@@ -120,6 +120,28 @@ describe("giving up a drag", () => {
     press.up(window.innerWidth + 40, 180);
     expect(order()).toEqual([["a", "b", "c"]]);
     expect(overlay()).toBe(false);
+  });
+
+  it("tells who opens windows where the tab went, but not about a slip", () => {
+    const heard: string[] = [];
+    onDragOutside(api, {
+      over: (panel, at) => void heard.push(`over ${panel.id} ${at?.x ?? "-"}`),
+      drop: (panel, at) => void heard.push(`drop ${panel.id} ${at.x},${at.y}`),
+    });
+    const release = (beyond: number) => {
+      const press = pressTab(tabElement("a"));
+      press.move(20, 10);
+      press.move(395, 180, content());
+      press.move(window.innerWidth + beyond, 180);
+      press.up(window.innerWidth + beyond, 180);
+    };
+    release(10);
+    expect(heard).toEqual([]);
+    // happy-dom 의 화면 좌표는 준 것뿐이라 0 이다. 창의 상자도 화면의 0,0 에 있어 제목 줄 위로 보인다 — 옆으로 치운다.
+    vi.spyOn(window, "screenX", "get").mockReturnValue(5000);
+    release(100);
+    expect(heard).toEqual(["over a 0", "over a -", "drop a 0,0"]);
+    expect(order()).toEqual([["a", "b", "c"]]);
   });
 
   it("leaves Escape alone when nothing is dragged", () => {

@@ -1320,7 +1320,11 @@ function ProjectWindowBody({
       activeWorktreeStore.setState({ top: checkoutKey({ machine: remoteStart }) });
   }, [remoteStart, activeMachine]);
   useEffect(() => (api ? workspace.attach(api) : undefined), [api, workspace]);
-  const tabWindows = useTabWindows(api);
+  const newWindowFailed = () =>
+    notify({ level: "error", title: strings.editor.actions.newWindowFailed });
+  const tabWindows = useTabWindows(api, (panel, ok = true) =>
+    ok ? workspace.focus(panel.id) : newWindowFailed(),
+  );
   useDocumentSync(workspace, projectId);
   useMachineDocumentSync(workspace);
   useLspStatus(workspace, projectId);

@@ -11,9 +11,17 @@ import { invoke } from "@tauri-apps/api/core";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 
 import { isEditorPanel } from "../editor/editor-tabs";
-import { addWindow, pageDocument, raiseWindowOf } from "../window/app-windows";
+import {
+  addWindow,
+  isVisible,
+  onEachWindow,
+  pageDocument,
+  pageWindow,
+  raiseWindowOf,
+} from "../window/app-windows";
 import { settleWindows } from "../window/settle";
-import { isEditorGroup, isTabWindowGroup, newEditorGroup } from "./dock-groups";
+import { onDragOutside, type ScreenPoint } from "./dock-drag";
+import { EDITOR_AREA_GROUP, isEditorGroup, isTabWindowGroup, newEditorGroup } from "./dock-groups";
 
 /** 새 창의 페이지(public/tab-window.html). 앱은 이 주소만 연다. */
 export const TAB_WINDOW_PAGE = "/tab-window.html";
@@ -53,6 +61,9 @@ interface TabWindow {
   forget?: () => void;
 }
 
+/** 다른 창에서 끌어온 탭을 받을 그룹의 표지(styles.css). */
+const DROP_MARK = "data-window-drop";
+
 /** 새 창의 크기. 편집기 하나를 읽고 고치기 좋은 만큼. */
 const SIZE = { min: { width: 480, height: 320 }, max: { width: 1100, height: 900 } };
 /** 메뉴로 열 때 지금 창에서 비켜 두는 거리. */
@@ -80,9 +91,12 @@ export function createTabWindows(
   {
     native = tauriTabWindows,
     limitMs = OPEN_LIMIT_MS,
+    onMoved,
   }: {
     native?: TabWindowsNative;
     limitMs?: number;
+    /** 끌어서 옮긴 뒤. `ok` 가 `false` 면 새 창을 열지 못했다. */
+    onMoved?(panel: IDockviewPanel, ok?: boolean): void;
   } = {},
 ) {
   const windows = new Map<Window, TabWindow>();
@@ -160,7 +174,71 @@ export function createTabWindows(
     settleWindows();
   });
 
-  return {
+  // 창을 넘는 끌기. 브라우저의 끌기는 창 하나에서 일어나므로 다른 창의 어디 위인지는 화면 좌표로 셈한다.
+  const frames = new WeakMap<Window, { x: number; y: number }>();
+  const stopFrames = onEachWindow((w) => {
+    const seen = (e: PointerEvent) =>
+      void frames.set(w, {
+        x: e.screenX - e.clientX - w.screenX,
+        y: e.screenY - e.clientY - w.screenY,
+      });
+    w.addEventListener("pointermove", seen, { capture: true, passive: true });
+    return () => w.removeEventListener("pointermove", seen, { capture: true });
+  });
+  /** 창 틀의 두께. 마우스가 지나간 적이 없는 창은 크기의 차이로 짐작한다. */
+  const frameOf = (w: Window) => {
+    const side = Math.max(0, (w.outerWidth - w.innerWidth) / 2);
+    return frames.get(w) ?? { x: side, y: Math.max(0, w.outerHeight - w.innerHeight - side) };
+  };
+  /** 화면의 그 자리에 있는 이 페이지의 다른 창과, 거기서 탭을 받을 그룹. 받지 않는 자리(툴 윈도우)면 그룹이 없다. */
+  function under(from: Document, { x, y }: ScreenPoint) {
+    // 겹친 창의 앞뒤는 알 수 없다. 작은 쪽인 새 창을 먼저 본다.
+    for (const w of [...windows.keys(), pageWindow]) {
+      if (w.document === from || !isVisible(w)) continue;
+      const frame = frameOf(w);
+      const at = { x: x - w.screenX - frame.x, y: y - w.screenY - frame.y };
+      if (at.x < 0 || at.y < 0 || at.x >= w.innerWidth || at.y >= w.innerHeight) continue;
+      const element = w.document.elementFromPoint(at.x, at.y)?.closest(".dv-groupview");
+      const group = api.groups.find((g) => g.element === element);
+      const takes =
+        group &&
+        (isEditorGroup(group) || isTabWindowGroup(group) || group.id === EDITOR_AREA_GROUP);
+      return { group: takes ? group : undefined };
+    }
+    return undefined;
+  }
+  let lit: Element | undefined;
+  const light = (element: Element | undefined) => {
+    if (element === lit) return;
+    lit?.removeAttribute(DROP_MARK);
+    element?.setAttribute(DROP_MARK, "");
+    lit = element;
+  };
+  const stopOutside = onDragOutside(api, {
+    over(panel, at) {
+      const from = panel.group.element.ownerDocument;
+      light(at && isEditorPanel(panel) ? under(from, at)?.group?.element : undefined);
+    },
+    drop(panel, at) {
+      light(undefined);
+      if (!isEditorPanel(panel)) return;
+      const place = under(panel.group.element.ownerDocument, at);
+      if (place) {
+        const { group } = place;
+        if (!group) return;
+        panel.api.moveTo({ group: group.id === EDITOR_AREA_GROUP ? newEditorGroup(api) : group });
+        panel.api.setActive();
+        settleWindows();
+        raiseWindowOf(panel.group.element.ownerDocument);
+        onMoved?.(panel);
+        return;
+      }
+      if (isTabWindowGroup(panel.group) && self.isAlone(panel.group)) return;
+      void self.open(panel, besideWindow(panel, at)).then((ok) => onMoved?.(panel, ok));
+    },
+  });
+
+  const self = {
     /**
      * 에디터 탭을 새 창으로 옮긴다. 옮겼으면 `true`. 열지 못했으면(다른 창을 여는 중이거나 앱이 거절했다) 탭은 있던 자리에 있다. 사람의
      * 손짓을 처리하는 자리에서 기다림 없이 부른다(머리 주석).
@@ -216,8 +294,12 @@ export function createTabWindows(
       added.dispose();
       closing.dispose();
       moved.dispose();
+      stopFrames();
+      stopOutside();
+      light(undefined);
     },
   };
+  return self;
 }
 
 export type TabWindows = ReturnType<typeof createTabWindows>;

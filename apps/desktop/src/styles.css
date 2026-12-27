@@ -331,6 +331,16 @@ body > :not(#root, #pw-editor-tooltips, .dv-popout-window) {
   z-index: 2200 !important;
 }
 
+/* 다른 창에서 끌어온 탭을 받을 그룹(src/layout/tab-windows.ts). 창 안에서 놓을 자리를 칠하는 dockview 의 색과 같다. */
+[data-window-drop]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  background: var(--dv-drag-over-background-color);
+}
+
 /* 에디터 탭의 새 창에 뜬 메뉴. 자리는 앱이 잡는다(src/window/overlay-window.tsx `usePlaceInWindow`). */
 .pw-placed {
   position: fixed !important;

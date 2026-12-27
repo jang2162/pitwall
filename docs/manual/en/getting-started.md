@@ -40,6 +40,16 @@ The edges of the window hold the tool windows, such as **Git**, **Database**, **
 
 In **Terminal** and **Run**, hold `⌘` and click a web address or the path of a file in the project to open it. Web addresses open in your browser. Files open in the editor. Point at a link to see what it opens. Right-click it to copy the address or the path.
 
+You can also keep a file in its own window, for example on a second screen:
+
+| To do this | Do this |
+| --- | --- |
+| Move a file to a new window | Drag its tab out of the window, or right-click the tab and select **Move to New Window** |
+| Add another file to that window | Drag its tab onto the window |
+| Move the file back | Close the window, or right-click the tab and select **Move to Project Window** |
+
+The window belongs to its project tab. It closes with the project tab, and it does not open again the next time you start Pitwall. The files are then in the project window.
+
 ## 4. Open more projects
 
 Each project opens in its own tab at the top of the window. A project has one tab. If you open it again, Pitwall shows that tab.
