@@ -44,7 +44,7 @@ beforeEach(() => {
   api = dock();
   restoreLayout(api, storage());
   docks = trackDockLayout(api, root);
-  tabWindows = createTabWindows(api, { native: opened.native, limitMs: 50 });
+  tabWindows = createTabWindows(api, { native: opened.native, limitMs: 50, askMs: 20 });
 });
 afterEach(() => {
   forgetRevived();
@@ -96,6 +96,32 @@ describe("where it opens", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     opened.answersBeside(() => Promise.reject(new Error("no")));
     expect(await tabWindows.open(file("a"))).toBe(true);
+    expect(places()).toEqual([[48, 48]]);
+  });
+
+  it("does not wait for an app that never answers", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    opened.answersBeside(() => new Promise(() => {}));
+    expect(await tabWindows.open(file("a"))).toBe(true);
+    // 다음 창도 열린다.
+    expect(await tabWindows.open(file("b"))).toBe(true);
+    expect(places()).toEqual([
+      [48, 48],
+      [48, 48],
+    ]);
+  });
+
+  it("does not move a window for an answer that came too late", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let answer: () => void = () => {};
+    opened.answersBeside(
+      (_from, size) =>
+        new Promise((done) => (answer = () => done({ left: 500, top: 500, ...size }))),
+    );
+    expect(await tabWindows.open(file("a"))).toBe(true);
+    answer();
+    await Promise.resolve();
+    expect([places(), inWindows()]).toEqual([[[48, 48]], [["a"]]]);
   });
 
   it("opens nothing when the tab closed while asking", async () => {

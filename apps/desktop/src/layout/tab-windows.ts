@@ -34,6 +34,15 @@ export const TAB_WINDOW_PAGE = "/tab-window.html";
 /** 열리기를 기다리는 시간. 넘으면 닫고 탭을 되돌린다. */
 const OPEN_LIMIT_MS = 10_000;
 
+/**
+ * 새 창의 자리를 앱에 묻고 기다리는 시간. 넘으면 어림한 자리에 연다. 브라우저는 사람의 손짓 뒤 잠깐 동안만 창을 열게 한다(WebKit 은 1초쯤) —
+ * 그보다 짧아야 한다.
+ */
+const ASK_LIMIT_MS = 500;
+
+/** 어림한 자리. 주 화면의 메뉴 막대(노치가 있으면 38px) 아래에 제목 줄이 보인다. */
+const ROUGHLY = { left: 48, top: 48 };
+
 export interface TabWindowBox {
   left: number;
   top: number;
@@ -128,10 +137,12 @@ export function createTabWindows(
   {
     native = tauriTabWindows,
     limitMs = OPEN_LIMIT_MS,
+    askMs = ASK_LIMIT_MS,
     onMoved,
   }: {
     native?: TabWindowsNative;
     limitMs?: number;
+    askMs?: number;
     /** 끌어서 옮긴 뒤. `ok` 가 `false` 면 새 창을 열지 못했다. */
     onMoved?(panel: IDockviewPanel, ok?: boolean): void;
   } = {},
@@ -272,18 +283,27 @@ export function createTabWindows(
     },
   });
 
-  /** 지금 창 옆의 상자. 앱이 답하지 못하면 창은 뜨되 자리는 어림이다. */
+  /** 지금 창 옆의 상자. 앱이 제때 답하지 못하면 창은 뜨되 자리는 어림이다. */
   async function besideNow(panel: IDockviewPanel): Promise<TabWindowBox> {
     const size = sizeFor(panel);
     const doc = panel.group.element.ownerDocument;
     const known = [...windows.values()].find((w) => w.document === doc);
+    const ask = async () => native.beside((await known?.label) ?? null, size);
+    let late: ReturnType<typeof setTimeout> | undefined;
     try {
-      const box = await native.beside((await known?.label) ?? null, size);
+      const box = await Promise.race([
+        ask(),
+        new Promise<never>((_, reject) => {
+          late = setTimeout(() => reject(new Error(`no answer in ${askMs} ms`)), askMs);
+        }),
+      ]);
       if (box) return box;
     } catch (error) {
       console.warn("[tab-windows] cannot ask where to open a window", error);
+    } finally {
+      clearTimeout(late);
     }
-    return { left: 0, top: 0, ...size };
+    return { ...ROUGHLY, ...size };
   }
 
   const self = {
