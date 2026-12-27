@@ -18,6 +18,14 @@ use crate::transport::Transport;
 const VERSION: &str = "1.2.3";
 const CHANNEL: &str = "dev";
 
+/// 크기 상한을 올리면 시간 상한도 따라가야 한다: 가장 큰 Relay 를 올리는 데는 0.5 Mbps, 받는 데는 1.5 Mbps 면 된다.
+#[test]
+fn the_time_limits_allow_the_largest_relay_on_a_slow_line() {
+    let needed = |limit: std::time::Duration| MAX_BINARY_BYTES * 8 / limit.as_secs();
+    assert!(needed(crate::ssh::RUN_TIMEOUT) <= 500_000, "upload");
+    assert!(needed(FETCH_TIMEOUT) <= 1_500_000, "download");
+}
+
 const FAKE_RELAY: &str = r#"#!/bin/sh
 case "$1" in
   --verify) exit 1 ;;

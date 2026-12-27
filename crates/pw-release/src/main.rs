@@ -133,6 +133,10 @@ fn run(args: Vec<String>) -> Result<(), String> {
                 entry.size as f64 / 1048576.0,
                 relay::MAX_BINARY_BYTES as f64 / 1048576.0
             );
+            if let Some(text) = relay::near_limit(entry.size, relay::MAX_BINARY_BYTES) {
+                // GitHub Actions 는 이 꼴의 줄을 실행 화면의 경고로 올린다. 다른 곳에서는 그냥 읽히는 한 줄이다.
+                println!("::warning title={}::{text}", entry.name);
+            }
             let out = required(&options, "out")?;
             let text = serde_json::to_string_pretty(&entry).map_err(|e| e.to_string())? + "\n";
             std::fs::write(out, text).map_err(|e| format!("cannot write {out}: {e}"))

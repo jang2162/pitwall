@@ -330,7 +330,19 @@ fn a_binary_over_the_size_limit_fails_the_build() {
     assert!(relay::describe(&file, "x", size).is_ok());
     let e = relay::describe(&file, "x", size - 1).unwrap_err();
     assert!(e.to_string().contains("over the relay binary limit"), "{e}");
-    assert_eq!(MAX_BINARY_BYTES, 56 * 1024 * 1024, "18-m7-plan M7-P13");
+    assert_eq!(MAX_BINARY_BYTES, 64 * 1024 * 1024, "18-m7-plan M7-P13");
+}
+
+/// 상한을 넘기 전에 알린다: 95% 까지는 조용하고, 넘으면 크기와 상한을 말한다. 0.4.0 의 x86_64 가 그때의 상한에 이만큼 가까웠다.
+#[test]
+fn a_binary_near_the_size_limit_is_pointed_out() {
+    assert_eq!(relay::near_limit(950, 1000), None);
+    assert!(relay::near_limit(951, 1000).is_some());
+    let text = relay::near_limit(58_540_552, 56 * 1024 * 1024).unwrap();
+    assert!(
+        text.contains("99.7%") && text.contains("55.8 of 56.0 MiB"),
+        "{text}"
+    );
 }
 
 /// 앱의 updater 공개키(운영 키의 공개 쪽)가 Relay 매니페스트를 검증할 수 있는 꼴이고, 시험 키와 다르다.

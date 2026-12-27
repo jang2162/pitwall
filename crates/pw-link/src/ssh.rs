@@ -44,9 +44,9 @@ pub const STDERR_LIMIT: usize = 4096;
 pub const STDOUT_LIMIT: usize = 64 * 1024;
 /// 원격 명령 인자 하나의 최대 길이.
 pub const MAX_ARG: usize = 256;
-/// [`Ssh::run`] 한 번의 기본 시간 상한. 창에서 사람의 답을 기다린 시간은 세지 않는다. 가장 긴 일은 Relay 업로드(56 MiB 까지 —
-/// 느린 링크 ~1 Mbps 에서 8분 남짓)라 넉넉히 둔다. 상한을 넘으면 ssh 를 끝내고 [`SshError::TimedOut`](M7-07 이 넘긴 일반 상한).
-pub const RUN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+/// [`Ssh::run`] 한 번의 기본 시간 상한. 창에서 사람의 답을 기다린 시간은 세지 않는다. 가장 긴 일은 Relay 업로드(64 MiB 까지 —
+/// 느린 링크 ~1 Mbps 에서 9분)라 0.5 Mbps 까지 견디게 둔다. 상한을 넘으면 ssh 를 끝내고 [`SshError::TimedOut`](M7-07 이 넘긴 일반 상한).
+pub const RUN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(18 * 60);
 
 /// ssh 가 연결 · 인증 · 호스트 키에서 실패하면 내는 종료 코드. [`Ssh::run`] 은 이 코드를 늘 ssh 의 실패로 본다 — **원격 스크립트 ·
 /// `pitwall-relay` 하위 명령은 255 로 끝나지 않는다**(M7-07 · M7-08 이 스크립트를 더할 때도).

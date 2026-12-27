@@ -29,10 +29,22 @@ pub const MANIFEST_FILE: &str = "relay-manifest.json";
 /// 매니페스트 꼴의 판. 읽는 쪽은 이 값만 받는다.
 pub const SCHEMA: u32 = 1;
 
-/// Relay 바이너리 하나의 크기 상한(메인 판정 M7-P13 「원격 디스크: 바이너리 한 판 < 56 MiB」 — 처음 40 MiB 에서 M7-05 가 잰 값
-/// (`relay` 프로필 x86_64 49.1 MiB) + 여유로 고쳤다). 빌드(`relay-build` · 릴리스 잡 · `relay-live`)가 [`describe`] 에서 넘으면
+/// Relay 바이너리 하나의 크기 상한(메인 판정 M7-P13 「원격 디스크: 바이너리 한 판 < 64 MiB」 — 잰 값 + 여유다. 까닭과 앞의
+/// 값은 거기에 있다). 빌드(`relay-build` · 릴리스 잡 · `relay-live`)가 [`describe`] 에서 넘으면
 /// 실패한다. 값을 바꾸는 것은 M7-P13 을 바꾸는 일이다 — 계획 문서와 함께 고친다.
-pub const MAX_BINARY_BYTES: u64 = 56 * 1024 * 1024;
+pub const MAX_BINARY_BYTES: u64 = 64 * 1024 * 1024;
+
+/// 크기가 상한의 95% 를 넘었으면 알릴 글. 빌드는 실패하지 않는다 — 상한을 넘어 릴리스가 멈추기 전에 알게 한다.
+pub fn near_limit(size: u64, max: u64) -> Option<String> {
+    (size.saturating_mul(100) > max.saturating_mul(95)).then(|| {
+        format!(
+            "the relay binary uses {:.1}% of its size limit ({:.1} of {:.1} MiB — 18-m7-plan M7-P13)",
+            size as f64 * 100.0 / max as f64,
+            size as f64 / 1048576.0,
+            max as f64 / 1048576.0
+        )
+    })
+}
 
 /// debug Desktop 이 Relay 개발 빌드를 찾는 폴더를 바꾸는 환경 변수(기본은 [`DEV_DIST_DIR`]). release 빌드는 읽지 않는다.
 pub const DEV_DIST_ENV: &str = "PITWALL_RELAY_DEV_DIST";

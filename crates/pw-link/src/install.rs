@@ -16,7 +16,7 @@
 //!   본다. 설정 · 환경 변수로 키를 받는 길은 없다.
 //! - **페어링**(⑧): `pitwall-relay pair --from-ssh <공개키> <이름>` 을 SSH 로 부른다(데몬 소켓 명령이 아니다 — 그 프로세스가 페어링
 //!   표 파일에 잠금을 쥐고 쓴다). 답의 머신 id 를 M7-08 이 그 호스트 항목에 기억한다. **해제**(⑨): `pitwall-relay unpair <기기 id>`.
-//! - **원격에 남기는 것**(⑦): 판마다 바이너리 하나(< 56 MiB — 메인 판정 M7-P13, 두 판까지는 M7-07 의 정리), `$DATA/relay/` 의 기기
+//! - **원격에 남기는 것**(⑦): 판마다 바이너리 하나(< 64 MiB — 메인 판정 M7-P13, 두 판까지는 M7-07 의 정리), `$DATA/relay/` 의 기기
 //!   키 · 페어링 표(Relay 가 만든다). `relay.toml` 은 만들지 않는다.
 
 use std::io;
@@ -171,6 +171,9 @@ pub trait Fetch: Send + Sync {
     fn get<'a>(&'a self, url: &'a str, max: u64) -> BoxFuture<'a, io::Result<Vec<u8>>>;
 }
 
+/// 파일 하나를 받는 시간 상한. 가장 큰 것은 Relay 바이너리(64 MiB)이고 1.5 Mbps 까지 견딘다.
+const FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(6 * 60);
+
 /// https 로 받는다(앱의 updater 와 같은 reqwest · rustls(ring) 구성 — 크레이트가 늘지 않는다).
 pub struct HttpsFetch {
     client: reqwest::Client,
@@ -183,7 +186,7 @@ impl HttpsFetch {
         }
         let client = reqwest::Client::builder()
             .https_only(true)
-            .timeout(std::time::Duration::from_secs(300))
+            .timeout(FETCH_TIMEOUT)
             .build()
             .map_err(io::Error::other)?;
         Ok(Self { client })

@@ -169,14 +169,14 @@ test("the relay footprint is judged against the M7-P13 starting values", () => {
     idle_rss_kib: 23 * 1024,
     project_rss_kib: 81 * 1024,
     first_status_ms: 23.4,
-    binary_bytes: 56 * 1024 * 1024,
+    binary_bytes: 64 * 1024 * 1024,
     state_kib_without_logs: 300,
   };
   const v = Object.fromEntries(relayVerdict(m).map((r) => [r.what, r]));
   assert.equal(v["idle RSS, no project"].within, true);
   assert.equal(v["RSS, one project (no LSP)"].within, false);
   assert.equal(v["daemon start → first status"].value, 23.4);
-  // 상한은 「미만」 이다 — 56 MiB 꼭 맞는 바이너리는 넘은 것이다(MAX_BINARY_BYTES 와 같은 값).
+  // 상한은 「미만」 이다 — 64 MiB 꼭 맞는 바이너리는 넘은 것이다(MAX_BINARY_BYTES 와 같은 값).
   assert.equal(v["binary, one version"].within, false);
   assert.equal(v["state without logs"].limit, P13.stateMiB);
   // 유휴 RSS(프로젝트 없음)의 상한은 32 MiB 미만이다(M7-P13 — 처음 30 MiB 에서 올렸다, 2026-12-15).
