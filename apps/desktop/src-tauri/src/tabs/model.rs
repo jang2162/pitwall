@@ -325,6 +325,11 @@ impl Model {
         }
     }
 
+    /// 키보드 포커스를 가진 창(탭 창이 아닌 것도).
+    pub fn focused(&self) -> Option<&str> {
+        self.focused.as_deref()
+    }
+
     /// 앱이 한 번만 물을 것을 묻는 창([`TabList::front`]). 물을 수 없는 탭(죽음 · 멈춤)이 보이는 창은 다른 창이 없을 때만 고른다.
     pub fn asking_window(&self) -> Option<&str> {
         let can_ask = |w: &&WindowTabs| {

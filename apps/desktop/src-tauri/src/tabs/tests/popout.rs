@@ -235,6 +235,59 @@ fn a_page_asks_where_to_open_a_window() {
     assert_eq!(ask(&a, json!(theirs)), ask(&a, Value::Null));
 }
 
+/// 새 창이 앞일 때 「프로젝트 탭 닫기」 는 그 창을 그리는 탭에 간다. 본 창에 다른 프로젝트가 보여도 같다.
+#[test]
+fn closing_the_project_tab_from_its_window_reaches_the_owner() {
+    let f = fixture();
+    number_from(&f, 600);
+    let (a, b) = (f.open("alpha"), f.open("beta"));
+    let window = open(&f, &a);
+    let main = f.window_labels()[0].clone();
+    let closes = |window: &str| crate::menu::tab_closed_from(f.handle(), Some(window));
+    assert_eq!(f.layout()[0].1, b);
+    assert_eq!(closes(&main).as_ref(), Some(&b));
+    assert_eq!(closes(&window).as_ref(), Some(&a));
+    // 닫을 탭이 없는 창이면 메뉴 항목이 흐리다.
+    assert_eq!(closes("settings"), None);
+    assert_eq!(crate::menu::tab_closed_from(f.handle(), None), None);
+
+    let (tx, heard) = mpsc::channel();
+    f.app
+        .listen_any(crate::menu::MENU_ACTION_EVENT, move |event| {
+            let _ = tx.send(event.payload().to_owned());
+        });
+    crate::menu::run_tab_action(f.handle(), "tabs.close", Some(window)).unwrap();
+    assert_eq!(heard.try_iter().collect::<Vec<_>>(), ["\"tabs.close\""]);
+}
+
+/// 새 창에서 묻고 [취소] 하면 아무것도 닫히지 않고, 본 창이 보이던 탭도 그대로다.
+#[test]
+fn a_close_refused_in_the_window_leaves_the_project_window_alone() {
+    let f = fixture();
+    number_from(&f, 700);
+    let (a, b) = (f.open("alpha"), f.open("beta"));
+    f.guard(&a);
+    let window = open(&f, &a);
+    let refuse = || {
+        f.invoke(&a, "tabs_close", json!({ "tabs": [a] })).unwrap();
+        f.answer(&a, &f.next_ask(), false);
+    };
+    f.tabs().model().set_focused(&window, true);
+    refuse();
+    assert_eq!(f.layout()[0], (strings(&[&a, &b]), b.clone()));
+    assert!(!destroyed(&window));
+    // 본 창에서 묻고 거절했으면 그 탭을 보인다.
+    f.tabs().model().set_focused(&window, false);
+    refuse();
+    assert_eq!(f.layout()[0], (strings(&[&a, &b]), a.clone()));
+
+    f.tabs().model().set_focused(&window, true);
+    f.invoke(&a, "tabs_close", json!({ "tabs": [a] })).unwrap();
+    f.answer(&a, &f.next_ask(), true);
+    f.until("the window stayed", || destroyed(&window));
+    assert_eq!(f.layout()[0], (strings(&[&b]), b));
+}
+
 /// 그릴 페이지가 사라진 창은 남지 않는다. 다른 탭의 창은 그대로다.
 #[test]
 fn a_window_goes_with_the_page_that_draws_it() {

@@ -1637,7 +1637,11 @@ pub fn answer_close<R: Runtime>(app: &AppHandle<R>, tab: &str, request: u64, clo
     let _ops = tabs.ops();
     if !close {
         if tabs.model().asked(tab) == Some(request) {
-            withdraw(app, tab, true);
+            // 그 탭의 새 창에서 묻고 답했으면 본 창은 그대로 둔다.
+            let front = tabs.model().focused().map(str::to_owned);
+            let in_own_window =
+                front.is_some_and(|w| popout::owner_of(app, &w).as_deref() == Some(tab));
+            withdraw(app, tab, !in_own_window);
         }
         return;
     }

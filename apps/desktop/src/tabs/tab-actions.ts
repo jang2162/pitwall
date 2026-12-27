@@ -1,5 +1,5 @@
 // 탭 줄의 액션(docs/design/20-project-tabs.md 「탭 줄」). 우클릭 메뉴의 항목도 모두 여기 있다 — 메뉴는 누른 탭에, 액션은 `args.tab` 이
-// 없으면 보이는 탭에 한다. 기본 키는 extensions/keymap-default/keymaps/default.toml.
+// 없으면 이 페이지의 탭에 한다. 보이는 탭이 아니다 — 이 페이지의 새 창(에디터 탭)에서 부르면 본 창에는 다른 프로젝트가 보일 수 있다. 기본 키는 extensions/keymap-default/keymaps/default.toml.
 
 import type { Action, Platform } from "@pitwall/keymap";
 
@@ -86,14 +86,14 @@ export function tabActions(deps: {
   platform: Platform;
   commands: TabCommands;
   list(): TabList | undefined;
+  /** 이 페이지의 탭 id. */
+  self(): string;
 }): Action[] {
-  const { commands, list } = deps;
+  const { commands, list, self } = deps;
   const T = deps.strings.actions;
   const several = () => (list()?.tabs.length ?? 0) > 1;
-  const onTab = (run: (tab: string) => void) => (args?: unknown) => {
-    const tab = (args as { tab?: string } | undefined)?.tab ?? list()?.active;
-    if (tab !== undefined) run(tab);
-  };
+  const onTab = (run: (tab: string) => void) => (args?: unknown) =>
+    run((args as { tab?: string } | undefined)?.tab ?? self());
   return [
     {
       id: "tabs.next",
@@ -144,10 +144,7 @@ export function tabActions(deps: {
       id: "tabs.reveal",
       label: T.reveal(deps.platform),
       keywords: ["Reveal Project in Finder", "Show Project in Explorer"],
-      enabled: () => {
-        const now = list();
-        return now?.tabs.find((t) => t.id === now.active)?.root != null;
-      },
+      enabled: () => list()?.tabs.find((t) => t.id === self())?.root != null,
       run: onTab(commands.reveal),
     },
   ];

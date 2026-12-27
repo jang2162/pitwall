@@ -229,6 +229,7 @@ const ACTION_IDS = new Set(
       strings: KO_TABS,
       platform: "mac",
       list: () => undefined,
+      self: () => "a",
       commands: {
         show() {},
         step() {},

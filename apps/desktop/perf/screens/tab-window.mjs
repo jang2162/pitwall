@@ -244,6 +244,32 @@ try {
   expect("split here", await count(page, "[data-editor-tab-header]"), tabs);
   await shot("split");
 
+  // 프로젝트 탭 닫기: 새 창에서 골라도 이 페이지의 탭을 닫고, 묻는 창은 새 창에 뜬다. 취소하면 그대로다.
+  const closing = () =>
+    page.evaluate(() =>
+      window.__calls.flatMap(({ command, args }) =>
+        ["tabs_close", "tabs_show", "tabs_answer_close"].includes(command) ? [[command, args]] : [],
+      ),
+    );
+  const self = await page.evaluate(() => window.__TAURI_INTERNALS__.metadata.currentWebview.label);
+  await win.locator(".cm-line").nth(2).click();
+  await runAction(page, "tabs.close");
+  await page.waitForFunction(() => window.__calls.some((c) => c.command === "tabs_close"));
+  expect("its own project tab closes", await closing(), [["tabs_close", { tabs: [self] }]]);
+  await page.evaluate(() =>
+    window.__native("tabs://close-requested", { request: 1, reason: "tab" }),
+  );
+  await win.locator("[role=dialog]").waitFor();
+  expect("the question is here", await count(page, "[role=dialog]"), 0);
+  await shot("close-question");
+  await win.getByRole("button", { name: "취소" }).click();
+  await win.locator("[role=dialog]").waitFor({ state: "detached" });
+  await page.waitForFunction(() => window.__calls.some((c) => c.command === "tabs_answer_close"));
+  expect("a refusal closes and shows nothing", (await closing()).slice(1), [
+    ["tabs_answer_close", { request: 1, close: false }],
+  ]);
+  expect("the window stays", win.isClosed(), false);
+
   // 창을 닫으면 글과 함께 돌아온다.
   await win.close({ runBeforeUnload: true });
   await page.waitForFunction(

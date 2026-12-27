@@ -211,6 +211,8 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
         return { left: 88, top: 138, width: args.width, height: args.height };
       case "tab_window_claim":
         return `popout-${++windows}`;
+      case "tabs_ack_close":
+        return true;
       case "tabs_drag_move":
         return false;
       default:

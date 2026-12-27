@@ -24,6 +24,7 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
   }),
 }));
 
+const appWindows = await import("../window/app-windows");
 const { keymapNativeFor, tabKeymapNative, tauriKeymapNative } = await import("./native");
 
 beforeEach(() => {
@@ -103,5 +104,29 @@ describe("a tab webview", () => {
       ]),
     );
     expect(invoke).toHaveBeenLastCalledWith("tabs_answer_close", { request: 8, close: false });
+  });
+
+  it("does not show itself when the person is in its own window, where the question opens", async () => {
+    const own = { document: { hasFocus: () => true, visibilityState: "visible" } };
+    const spy = vi.spyOn(appWindows, "currentWindow").mockReturnValue(own as unknown as Window);
+    const is = vi.spyOn(appWindows, "isOwnWindow").mockImplementation((w) => w === (own as never));
+    invoke.mockResolvedValue(true);
+    const commands = () => invoke.mock.calls.map(([command]) => command);
+    tabKeymapNative.guardClose!(async (beforeAsk) => {
+      await beforeAsk!();
+      return false;
+    });
+    const requested = listeners.get("tabs://close-requested")!;
+    requested({ payload: { request: 9, reason: "tab" } });
+    await vi.waitFor(() => expect(commands()).toContain("tabs_answer_close"));
+    expect(commands()).not.toContain("tabs_show");
+    // 새 창이 뒤에 있으면 본 창에 묻는다.
+    own.document.hasFocus = () => false;
+    invoke.mockClear();
+    requested({ payload: { request: 10, reason: "tab" } });
+    await vi.waitFor(() => expect(commands()).toContain("tabs_answer_close"));
+    expect(commands()).toContain("tabs_show");
+    spy.mockRestore();
+    is.mockRestore();
   });
 });

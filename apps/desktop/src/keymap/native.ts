@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 import { type BeforeAsk, tauriTabsNative } from "../tabs/native";
+import { currentWindow, isOwnWindow } from "../window/app-windows";
 import type { WindowKind } from "../window-kind";
 
 /** src-tauri/src/menu.rs 의 `MENU_ACTION_EVENT`. 메뉴 항목을 고르면 포커스된 창에 액션 id 를 보낸다. */
@@ -107,9 +108,13 @@ export const tabKeymapNative: KeymapNative = {
   setWindowTitle: (title) => tauriTabsNative.setTitle(title),
   closeWindow: () => tauriTabsNative.close([tauriTabsNative.self()]),
   guardClose: (shouldClose) =>
-    // 숨은 탭의 다이얼로그는 아무도 보지 못한다 — 묻기 앞에 이 탭을 보인다.
+    // 숨은 탭의 다이얼로그는 아무도 보지 못한다 — 묻기 앞에 이 탭을 보인다. 사람이 이 탭의 새 창에 있으면 다이얼로그는 거기 뜬다.
     tauriTabsNative.guardClose(() =>
-      shouldClose(() => tauriTabsNative.show(tauriTabsNative.self())),
+      shouldClose(async () => {
+        const current = currentWindow();
+        if (isOwnWindow(current) && current.document.hasFocus()) return;
+        await tauriTabsNative.show(tauriTabsNative.self());
+      }),
     ),
 };
 

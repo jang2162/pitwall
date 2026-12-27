@@ -11,7 +11,8 @@
 //! 탭을 바꾸거나 여는 것([`NEXT_TAB`] · [`PREVIOUS_TAB`] · [`NEW_TAB`])은 웹뷰로 보내지 않고 여기서 한다([`run_tab_action`]). 웹뷰로 보내면
 //! 빠르게 두 번 누른 둘째가 아직 바뀌지 않은 탭에 가서 같은 탭을 또 고르고, 멈춘 탭 · 죽은 탭에서는 다른 탭으로 갈 길이 없다. 페이지가 받은
 //! 다음 · 이전 탭의 단축키도 [`menu_step_tab`] 으로 여기를 지난다. 「프로젝트 탭
-//! 닫기」([`CLOSE_TAB`])는 웹뷰로 보낸다 — 팝업이 열린 동안 돌지 않는 규칙이 웹뷰에 있다. 죽은 탭의 오류 페이지만 여기서 닫는다.
+//! 닫기」([`CLOSE_TAB`])는 웹뷰로 보낸다 — 팝업이 열린 동안 돌지 않는 규칙이 웹뷰에 있다. 죽은 탭의 오류 페이지만 여기서 닫는다. 에디터 탭의 새 창이
+//! 앞이면 그 창을 그리는 탭을 닫는다. 닫을 탭이 없는 창(설정 · 단일 파일 창)이 앞이거나 창이 없으면 흐리다.
 //!
 //! 「탭을 새 창으로 옮기기」([`MOVE_TO_NEW_WINDOW`]) · 「탭을 다른 창으로 옮기기 ▸」([`MOVE_TO`])도 여기서 한다 — 멈춘 탭 · 죽은 탭도 옮긴다. 켜고 끔과
 //! 하위 메뉴의 창 목록은 앞에 있는 창과 탭 목록이 바뀔 때마다 [`refresh_moves`] 가 다시 만든다.
@@ -280,16 +281,18 @@ impl<T> Latest<T> {
     }
 }
 
-/// 옮기기 항목들의 상태.
+/// 앞에 있는 창에 따라 켜고 끄는 항목들의 상태.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Moves {
+    /// 「프로젝트 탭 닫기」 가 켜졌는가.
+    close: bool,
     /// 「새 창으로」 가 켜졌는가.
     to_new_window: bool,
     /// 받을 창의 (label, 보일 글).
     windows: Vec<(String, String)>,
 }
 
-/// 옮기기 항목들을 지금의 창 · 탭에 맞춘다. 어느 스레드에서 불러도 되고 기다리지 않는다. 시험 앱에는 메뉴가 없다.
+/// 옮기기 항목들과 「프로젝트 탭 닫기」 를 지금의 창 · 탭에 맞춘다. 어느 스레드에서 불러도 되고 기다리지 않는다. 시험 앱에는 메뉴가 없다.
 pub fn refresh_moves<R: Runtime>(app: &AppHandle<R>) {
     if !app
         .try_state::<MoveMenu<R>>()
@@ -302,13 +305,12 @@ pub fn refresh_moves<R: Runtime>(app: &AppHandle<R>) {
         let menu = app.state::<MoveMenu<R>>();
         // 잠금 안에서 읽는다 — 겹쳐 불리면 나중에 읽은 것이 남는다.
         let mut applied = menu.applied.turn();
-        let (to_new_window, targets) = {
-            let focused = tabs::focused_window(&app);
-            app.state::<Tabs>().moves_from(focused.as_deref())
-        };
+        let focused = tabs::focused_window(&app);
+        let (to_new_window, targets) = app.state::<Tabs>().moves_from(focused.as_deref());
         let l = app.state::<std::sync::Arc<I18n>>().localizer();
         let new_tab = label(&app, &l, "menu-new-tab");
         let now = Moves {
+            close: tab_closed_from(&app, focused.as_deref()).is_some(),
             to_new_window,
             windows: targets
                 .iter()
@@ -345,8 +347,12 @@ fn apply_moves<R: Runtime>(
 ) -> tauri::Result<()> {
     if let Some(items) = app.try_state::<KeymapMenuItems<R>>() {
         let entries = items.entries.lock().unwrap_or_else(PoisonError::into_inner);
-        for (_, item) in entries.iter().filter(|(_, i)| i.id() == MOVE_TO_NEW_WINDOW) {
-            item.set_enabled(moves.to_new_window)?;
+        for (_, item) in entries.iter() {
+            match item.id().as_ref() {
+                MOVE_TO_NEW_WINDOW => item.set_enabled(moves.to_new_window)?,
+                CLOSE_TAB => item.set_enabled(moves.close)?,
+                _ => {}
+            }
         }
     }
     while submenu.remove_at(0)?.is_some() {}
@@ -902,7 +908,7 @@ pub(crate) fn quit<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// 탭 항목을 고른 것(머리 주석). `window` 는 고른 때 포커스된 창이다. 메인 스레드에서 부른다 — 창을 바꾸는 일은 다른 스레드로 넘어간다.
-/// 탭 창이 앞에 없으면(설정 · 단일 파일 창 · 창 없음) 새 탭은 「드는 창」 에 열고, 다음 · 이전 탭은 앞에 있는 창의 옆 창으로 간다.
+/// 탭 창이 앞에 없으면(설정 · 단일 파일 창 · 에디터 탭의 새 창 · 창 없음) 새 탭은 「드는 창」 에 열고, 다음 · 이전 탭은 앞에 있는 창의 옆 창으로 간다.
 pub(crate) fn run_tab_action<R: Runtime>(
     app: &AppHandle<R>,
     action: &str,
@@ -913,6 +919,18 @@ pub(crate) fn run_tab_action<R: Runtime>(
         tabs::step(app, window.clone(), action == NEXT_TAB);
         return Ok(());
     }
+    if action == CLOSE_TAB {
+        let Some(tab) = tab_closed_from(app, window.as_deref()) else {
+            return Ok(());
+        };
+        return match window.filter(|_| tabs.is_dead(&tab)) {
+            Some(window) => {
+                tabs::close_in_background(app, window, tab);
+                Ok(())
+            }
+            None => send_action(app, &tab, action),
+        };
+    }
     let shown = window.and_then(|w| tabs.active_in(&w).map(|tab| (w, tab)));
     match (action, shown) {
         (NEW_TAB, Some((window, _))) => {
@@ -922,10 +940,6 @@ pub(crate) fn run_tab_action<R: Runtime>(
         (MOVE_TO_NEW_WINDOW, Some((window, tab))) => {
             tabs::move_in_background(app, window, tab, None)
         }
-        (CLOSE_TAB, Some((window, tab))) if tabs.is_dead(&tab) => {
-            tabs::close_in_background(app, window, tab);
-        }
-        (CLOSE_TAB, Some((_, tab))) => return send_action(app, &tab, action),
         (_, Some((window, tab))) => {
             if let Some(to) = action.strip_prefix(MOVE_TO) {
                 tabs::move_in_background(app, window, tab, Some(to.to_owned()));
@@ -934,6 +948,17 @@ pub(crate) fn run_tab_action<R: Runtime>(
         _ => {}
     }
     Ok(())
+}
+
+/// `window` 가 앞일 때 「프로젝트 탭 닫기」 가 닫는 탭: 보이는 탭, 에디터 탭의 새 창이면 그 주인.
+pub(crate) fn tab_closed_from<R: Runtime>(
+    app: &AppHandle<R>,
+    window: Option<&str>,
+) -> Option<String> {
+    let window = window?;
+    app.state::<Tabs>()
+        .active_in(window)
+        .or_else(|| tabs::popout::owner_of(app, window))
 }
 
 /// 웹뷰의 키맵이 받은 다음 · 이전 탭의 단축키. 메뉴 항목과 같은 길로 가서 빠르게 두 번 누르면 두 칸 간다. 부른 웹뷰의 창에만 닿는다.

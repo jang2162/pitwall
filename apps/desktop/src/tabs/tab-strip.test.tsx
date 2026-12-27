@@ -704,10 +704,23 @@ it("steps, opens and closes tabs with the default keys", async () => {
   await press("Backquote", true);
   await press("KeyT", true);
   await press("KeyW", true);
-  expect(calls).toEqual([["show", "a"], ["show", "b"], ["newTab"], ["close", ["c"]]]);
+  expect(calls).toEqual([["show", "a"], ["show", "b"], ["newTab"], ["close", ["a"]]]);
   await send([project("a")]);
   await press("Backquote");
   expect(calls).toHaveLength(4);
+});
+
+// 에디터 탭의 새 창은 이 페이지가 그린다. 본 창에는 다른 프로젝트가 보일 수 있다.
+it("acts on its own tab, not on the one the window shows", async () => {
+  await show([project("a"), project("b")], "b");
+  for (const action of ["tabs.close", "tabs.closeOthers", "tabs.moveToNewWindow", "tabs.reveal"])
+    await act(async () => menuAction(action));
+  expect(calls).toEqual([
+    ["close", ["a"]],
+    ["close", ["b"]],
+    ["move", "a", null],
+    ["reveal", project("a").root],
+  ]);
 });
 
 it("keeps window shortcuts off while its menu is open", async () => {

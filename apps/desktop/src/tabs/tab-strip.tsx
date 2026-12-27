@@ -126,8 +126,8 @@ export function TabStrip({ native = tauriTabsNative, reveal = revealItemInDir }:
   useReportVisible(native, list);
   useReportRendered(native, list !== undefined);
   const actions = useMemo(
-    () => tabActions({ strings, platform, commands, list: now }),
-    [strings, platform, commands, now],
+    () => tabActions({ strings, platform, commands, list: now, self: () => native.self() }),
+    [strings, platform, commands, now, native],
   );
   useRegisterActions(actions);
   return <StripView {...state} />;

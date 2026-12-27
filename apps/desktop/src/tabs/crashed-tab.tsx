@@ -46,6 +46,7 @@ export function CrashedTab({
         platform: keymapPlatform(navigator.userAgent),
         commands,
         list: () => listRef.current,
+        self: () => native.self(),
       }).map((a) => [a.id, a.run] as const),
       ["window.close", close] as const,
     ]);
