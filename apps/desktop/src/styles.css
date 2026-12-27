@@ -322,13 +322,20 @@ body {
   display: none;
 }
 
-/* 창 위에 뜨는 층(실기 F-2): body 바로 아래에서 앱 뿌리(#root)와 에디터 툴팁 층이 아닌 것 — 포털(모달 대화상자 · 그
+/* 창 위에 뜨는 층(실기 F-2): body 바로 아래에서 앱 뿌리(#root, 새 창에서는 dockview 의 상자)와 에디터 툴팁 층이 아닌 것 — 포털(모달 대화상자 · 그
    덮개 · 메뉴 · 팝업 · 토스트)과 body 에 붙는 메뉴 — 은 모두 창 안의 겹침 위에 둔다. 창 안에는 z-index 를 가진 것이 많다: CodeMirror 의 위쪽
    패널(언어 서버 · 디스크 배너 — 10), dockview 의 탭(5 · 10)과 플로팅 그룹(999 + 2i), 툴팁 층(2000), 탭 전환기 · 탐색 팝업(2100).
    z-index 가 없던 포털은 그것들 아래로 그려져 배너가 대화상자를 가렸다. 포털끼리는 DOM 순서다(나중에 연 것이 위). 인라인
    z-index 를 단 포털이 있어 !important 로 덮는다. 값은 tooltip-layer.ts `PORTAL_Z`. */
-body > :not(#root, #pw-editor-tooltips) {
+body > :not(#root, #pw-editor-tooltips, .dv-popout-window) {
   z-index: 2200 !important;
+}
+
+/* 에디터 탭의 새 창에 뜬 메뉴. 자리는 앱이 잡는다(src/window/overlay-window.tsx `usePlaceInWindow`). */
+.pw-placed {
+  position: fixed !important;
+  inset: var(--placed-top, 0) auto auto var(--placed-left, 0) !important;
+  max-height: var(--placed-max-height, 100vh) !important;
 }
 
 /* 토스트는 먼저 떠 있었어도 대화상자의 가림막 위다. 아래에 깔리면 토스트를 누른 손이 바깥을 누른 것이 되어, 치던 창이 닫힌다. 메뉴는 제

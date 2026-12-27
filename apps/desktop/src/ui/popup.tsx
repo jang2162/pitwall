@@ -10,6 +10,9 @@ import {
   useRef,
 } from "react";
 
+import { InCurrentWindow } from "../window/overlay-window";
+import { currentDocument } from "../window/app-windows";
+
 /** 팝업의 검색 칸(`Command.Input`). 테두리는 아래 선 하나이고 포커스를 받으면 강조색이 된다. */
 export const POPUP_INPUT =
   "w-full border-b border-ui-border bg-transparent px-3 py-2 outline-none placeholder:text-ui-muted-foreground focus:border-ui-accent";
@@ -24,7 +27,11 @@ const WIDTHS = {
 function keepsSelection(e: KeyboardEvent): boolean {
   if (["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(e.key)) return true;
   if (e.metaKey || e.ctrlKey) return e.key !== "Enter";
-  return e.shiftKey && /^(Arrow|Home|End|Page)/.test(e.key) && !getSelection()?.isCollapsed;
+  return (
+    e.shiftKey &&
+    /^(Arrow|Home|End|Page)/.test(e.key) &&
+    !currentDocument().getSelection()?.isCollapsed
+  );
 }
 
 /**
@@ -76,14 +83,7 @@ export function useChosen() {
   );
 }
 
-/** 떠 있는 팝업. 닫는 것은 부르는 쪽이 그리지 않는 것이다. */
-export function Popup({
-  label,
-  width = "md",
-  onClose,
-  onAfterClose,
-  children,
-}: {
+interface PopupProps {
   /** 화면 읽기 프로그램에 읽히는 이름. */
   label: string;
   width?: keyof typeof WIDTHS;
@@ -91,7 +91,18 @@ export function Popup({
   /** 팝업이 사라지고 포커스가 돌아간 뒤. 고른 일은 여기서 한다 — 먼저 하면 그 일이 연 창이 돌아갈 자리를 모른다. */
   onAfterClose?: () => void;
   children: ReactNode;
-}) {
+}
+
+/** 떠 있는 팝업. 닫는 것은 부르는 쪽이 그리지 않는 것이다. */
+export function Popup(props: PopupProps) {
+  return (
+    <InCurrentWindow>
+      <PopupHere {...props} />
+    </InCurrentWindow>
+  );
+}
+
+function PopupHere({ label, width = "md", onClose, onAfterClose, children }: PopupProps) {
   const content = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const panel = content.current?.closest<HTMLElement>("[role=dialog]");

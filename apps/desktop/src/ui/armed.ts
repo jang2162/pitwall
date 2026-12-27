@@ -3,16 +3,28 @@
 
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+import { onWindows, pageDocument } from "../window/app-windows";
 import { MODAL } from "./modal-selector";
 
 /** 잠그는 시간(밀리초). 잠긴 동안의 키 · 포인터 누름은 이 시간을 처음부터 다시 센다. */
 export const ARM_DELAY_MS = 1000;
 
+/** 다이얼로그가 뜬 창. 그 창만 본다 — 새 창에 뜬 것은 새 창이 앞에 있을 때만 풀린다(window/overlay-window.tsx). */
+const documentOf = (within: RefObject<HTMLElement | null> | undefined): Document =>
+  within?.current?.ownerDocument ?? pageDocument;
+
+/** 창이 생기거나 사라질 때마다 바뀌는 값. 사라진 창의 다이얼로그는 본 창에 다시 뜨므로 새 창에서 처음부터 다시 센다. */
+function useWindowsVersion(): number {
+  const [version, setVersion] = useState(0);
+  useEffect(() => onWindows(() => setVersion((v) => v + 1)), []);
+  return version;
+}
+
 /** `el` 이 든 다이얼로그 위에 다른 다이얼로그가 있는가. 나중에 뜬 것이 문서의 뒤에 붙고 위에 그려진다. */
 function covered(el: Element | null | undefined): boolean {
   const own = el?.closest(MODAL);
   if (!own) return false;
-  return [...document.querySelectorAll(MODAL)].some(
+  return [...own.ownerDocument.querySelectorAll(MODAL)].some(
     (other) =>
       !own.contains(other) &&
       (own.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
@@ -45,12 +57,15 @@ export function useArmed(
   within?: RefObject<HTMLElement | null>,
 ): boolean {
   const [armed, setArmed] = useState(delayMs <= 0);
+  const windows = useWindowsVersion();
   useEffect(() => {
     if (delayMs <= 0) return;
+    const doc = documentOf(within);
+    const win = doc.defaultView!;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let done = false;
     const inFront = () =>
-      document.visibilityState !== "hidden" && document.hasFocus() && !covered(within?.current);
+      doc.visibilityState !== "hidden" && doc.hasFocus() && !covered(within?.current);
     const lock = () => {
       done = false;
       clearTimeout(timer);
@@ -101,26 +116,26 @@ export function useArmed(
       under = now;
       visibility();
     });
-    if (within) stack.observe(document.body, { childList: true });
+    if (within) stack.observe(doc.body, { childList: true });
     lock();
     if (inFront()) count();
-    window.addEventListener("keydown", pressed, true);
-    window.addEventListener("pointerdown", pressed, true);
-    window.addEventListener("mousedown", pressed, true);
-    window.addEventListener("blur", away);
-    window.addEventListener("focus", back);
-    document.addEventListener("visibilitychange", visibility);
+    win.addEventListener("keydown", pressed, true);
+    win.addEventListener("pointerdown", pressed, true);
+    win.addEventListener("mousedown", pressed, true);
+    win.addEventListener("blur", away);
+    win.addEventListener("focus", back);
+    doc.addEventListener("visibilitychange", visibility);
     return () => {
       clearTimeout(timer);
       stack.disconnect();
-      window.removeEventListener("keydown", pressed, true);
-      window.removeEventListener("pointerdown", pressed, true);
-      window.removeEventListener("mousedown", pressed, true);
-      window.removeEventListener("blur", away);
-      window.removeEventListener("focus", back);
-      document.removeEventListener("visibilitychange", visibility);
+      win.removeEventListener("keydown", pressed, true);
+      win.removeEventListener("pointerdown", pressed, true);
+      win.removeEventListener("mousedown", pressed, true);
+      win.removeEventListener("blur", away);
+      win.removeEventListener("focus", back);
+      doc.removeEventListener("visibilitychange", visibility);
     };
-  }, [delayMs, epoch, answerIn, within]);
+  }, [delayMs, epoch, answerIn, within, windows]);
   return armed;
 }
 
@@ -135,6 +150,7 @@ export function useJustRevealed(
   delayMs: number,
   within: RefObject<HTMLElement | null>,
 ): (at?: number) => boolean {
+  const windows = useWindowsVersion();
   // 드러난 때. 드러난 적이 없거나 지금 가려져 있으면 없다.
   const shown = useRef<number>(undefined);
   useEffect(() => {
@@ -145,9 +161,9 @@ export function useJustRevealed(
       else if (under) shown.current = performance.now();
       under = now;
     });
-    stack.observe(document.body, { childList: true });
+    stack.observe(documentOf(within).body, { childList: true });
     return () => stack.disconnect();
-  }, [delayMs, within]);
+  }, [delayMs, within, windows]);
   return (at = performance.now()) =>
     shown.current !== undefined &&
     at < shown.current + delayMs &&

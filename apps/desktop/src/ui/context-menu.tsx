@@ -27,6 +27,13 @@ import {
 
 import { useKeymapPopup } from "../keymap/keymap-provider";
 import { keymapPlatform } from "../keymap/platform";
+import {
+  InCurrentWindow,
+  OverlaysIn,
+  usePlaceInWindow,
+  useOverlayDocument,
+} from "../window/overlay-window";
+import { pageDocument } from "../window/app-windows";
 
 export { MenuSection, MenuSeparator } from "@develma/ui";
 export type { ContextMenuPoint };
@@ -80,13 +87,7 @@ function useChosen() {
   };
 }
 
-export function ContextMenu({
-  at,
-  onClose,
-  label,
-  fallbackFocusRef,
-  children,
-}: {
+export interface ContextMenuProps {
   /** 띄울 자리. `null` 이면 닫혀 있다. */
   at: ContextMenuPoint | null;
   onClose(): void;
@@ -95,8 +96,23 @@ export function ContextMenu({
   /** 연 자리가 사라졌을 때 포커스가 갈 곳. */
   fallbackFocusRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
-}) {
+}
+
+export function ContextMenu(props: ContextMenuProps) {
+  return (
+    <InCurrentWindow open={props.at !== null}>
+      <ContextMenuHere {...props} />
+    </InCurrentWindow>
+  );
+}
+
+function ContextMenuHere({ at, onClose, label, fallbackFocusRef, children }: ContextMenuProps) {
   const { choose, onAfterClose } = useChosen();
+  const doc = useOverlayDocument();
+  const placed = usePlaceInWindow(
+    () => (at ? { doc, rect: () => new DOMRect(at.x, at.y, 1, 1) } : undefined),
+    at !== null,
+  );
   return (
     <>
       {at && <KeymapRests />}
@@ -105,6 +121,7 @@ export function ContextMenu({
         onClose={onClose}
         onAfterClose={onAfterClose}
         label={label}
+        {...(placed && { className: placed })}
         {...(fallbackFocusRef && { fallbackFocusRef })}
       >
         <ChooseContext value={choose}>{children}</ChooseContext>
@@ -126,11 +143,24 @@ export function Menu({
   const [own, setOwn] = useState(false);
   const open = isOpen ?? own;
   const chosen = useChosen();
+  // 단추 바로 앞의 보이지 않는 표지. 단추가 어느 창에 있는지를 여기서 안다.
+  const mark = useRef<HTMLSpanElement>(null);
+  const placed = usePlaceInWindow(() => {
+    const element = mark.current?.nextElementSibling;
+    if (!element) return undefined;
+    return {
+      doc: element.ownerDocument,
+      rect: () => element.getBoundingClientRect(),
+      gap: true,
+    };
+  }, open);
   return (
-    <>
+    <OverlaysIn doc={() => mark.current?.ownerDocument ?? pageDocument}>
       {open && <KeymapRests />}
+      <span hidden ref={mark} />
       <UiMenu
         {...rest}
+        {...(placed && { className: placed })}
         isOpen={open}
         onOpenChange={(next) => {
           setOwn(next);
@@ -143,7 +173,7 @@ export function Menu({
       >
         <ChooseContext value={chosen.choose}>{children}</ChooseContext>
       </UiMenu>
-    </>
+    </OverlaysIn>
   );
 }
 

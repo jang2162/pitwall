@@ -13,6 +13,8 @@ import { dbDocumentDetail } from "../db/documents/spec";
 import { gitDocumentDetail } from "../git/documents/spec";
 import { baseName, isEditorPanel, tabParams } from "./editor-tabs";
 import type { EditorWorkspace } from "./editor-workspace";
+import { listenEverywhere } from "../window/app-windows";
+import { OverWindow } from "../window/overlay-window";
 
 interface SwitcherState {
   /** 최근 순서의 패널 id. */
@@ -90,50 +92,54 @@ export function useTabSwitcher(workspace: EditorWorkspace): {
       if (s && e.key === "Control") choose(s);
     };
     const onBlur = () => current.current && update(undefined);
-    window.addEventListener("keydown", onDown, true);
-    window.addEventListener("keyup", onUp, true);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onDown, true);
-      window.removeEventListener("keyup", onUp, true);
-      window.removeEventListener("blur", onBlur);
-    };
+    const offs = [
+      listenEverywhere("keydown", onDown, true),
+      listenEverywhere("keyup", onUp, true),
+      listenEverywhere("blur", onBlur),
+    ];
+    return () => offs.forEach((off) => off());
   }, [choose, update]);
 
   const api = workspace.api();
   const element = state ? (
-    <div className="fixed inset-0 z-[2100] flex items-start justify-center pt-[15vh]">
-      <div
-        role="listbox"
-        aria-label={T.switcher}
-        className="w-[420px] max-w-[90vw] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
-      >
-        <div className="px-3 pb-1 text-ui-sm text-ui-muted-foreground">{T.switcher}</div>
-        {state.ids.map((id, i) => {
-          const panel = api?.getPanel(id);
-          if (!panel) return null;
-          const { path, preview, git, db } = tabParams(panel);
-          // git · DB 문서 탭은 문서 키(`git:…` · `db:…`) 대신 탭 이름과 사람이 읽는 설명을 보인다.
-          const name = git || db ? (panel.title ?? baseName(path)) : baseName(path);
-          const detail = git ? gitDocumentDetail(git) : db ? dbDocumentDetail(db) : parentOf(path);
-          return (
-            <div
-              key={id}
-              role="option"
-              aria-selected={i === state.index}
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => choose({ ...state, index: i })}
-              className={`flex h-[24px] items-center gap-2 px-3 ${i === state.index ? "bg-ui-active" : ""}`}
-            >
-              <span className={`flex-none ${preview ? "italic" : ""}`}>{name}</span>
-              <span className="min-w-0 flex-1 truncate text-ui-sm text-ui-muted-foreground">
-                {detail}
-              </span>
-            </div>
-          );
-        })}
+    <OverWindow>
+      <div className="fixed inset-0 z-[2100] flex items-start justify-center pt-[15vh]">
+        <div
+          role="listbox"
+          aria-label={T.switcher}
+          className="w-[420px] max-w-[90vw] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg"
+        >
+          <div className="px-3 pb-1 text-ui-sm text-ui-muted-foreground">{T.switcher}</div>
+          {state.ids.map((id, i) => {
+            const panel = api?.getPanel(id);
+            if (!panel) return null;
+            const { path, preview, git, db } = tabParams(panel);
+            // git · DB 문서 탭은 문서 키(`git:…` · `db:…`) 대신 탭 이름과 사람이 읽는 설명을 보인다.
+            const name = git || db ? (panel.title ?? baseName(path)) : baseName(path);
+            const detail = git
+              ? gitDocumentDetail(git)
+              : db
+                ? dbDocumentDetail(db)
+                : parentOf(path);
+            return (
+              <div
+                key={id}
+                role="option"
+                aria-selected={i === state.index}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => choose({ ...state, index: i })}
+                className={`flex h-[24px] items-center gap-2 px-3 ${i === state.index ? "bg-ui-active" : ""}`}
+              >
+                <span className={`flex-none ${preview ? "italic" : ""}`}>{name}</span>
+                <span className="min-w-0 flex-1 truncate text-ui-sm text-ui-muted-foreground">
+                  {detail}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </OverWindow>
   ) : null;
 
   return { open, element };

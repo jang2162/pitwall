@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { useAppStrings } from "../i18n/app-strings";
 import { useKeymapPopup } from "../keymap/keymap-provider";
+import { InCurrentWindow, useOverlayDocument } from "../window/overlay-window";
 import { Button } from "./button";
 
 export interface DialogProps extends Pick<
@@ -61,6 +62,7 @@ const DOUBLE_PRESS_MS = 500;
  */
 function useEarlyPressOutside(): () => boolean {
   const early = useRef(false);
+  const doc = useOverlayDocument();
   useEffect(() => {
     const openedAt = performance.now();
     const onPress = (e: PointerEvent) => {
@@ -71,18 +73,26 @@ function useEarlyPressOutside(): () => boolean {
     const onKey = () => {
       early.current = false;
     };
-    document.addEventListener("pointerdown", onPress, true);
-    document.addEventListener("keydown", onKey, true);
+    doc.addEventListener("pointerdown", onPress, true);
+    doc.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener("pointerdown", onPress, true);
-      document.removeEventListener("keydown", onKey, true);
+      doc.removeEventListener("pointerdown", onPress, true);
+      doc.removeEventListener("keydown", onKey, true);
     };
-  }, []);
+  }, [doc]);
   return () => early.current;
 }
 
 /** 떠 있는 대화상자. 닫는 것은 부르는 쪽이 그리지 않는 것이다. */
-export function Dialog({ onClose, children, testId, marks, ...rest }: DialogProps) {
+export function Dialog(props: DialogProps) {
+  return (
+    <InCurrentWindow>
+      <DialogHere {...props} />
+    </InCurrentWindow>
+  );
+}
+
+function DialogHere({ onClose, children, testId, marks, ...rest }: DialogProps) {
   useKeymapPopup(true);
   const isEarlyPressOutside = useEarlyPressOutside();
   const T = useAppStrings().parts;
@@ -132,11 +142,13 @@ export function ConfirmDialog({
   const descriptionId = useId();
   if (danger)
     return (
-      <DangerConfirm
-        {...{ title, description, confirmLabel, cancelLabel, blocked, testId, onAnswer }}
-      >
-        {children}
-      </DangerConfirm>
+      <InCurrentWindow>
+        <DangerConfirm
+          {...{ title, description, confirmLabel, cancelLabel, blocked, testId, onAnswer }}
+        >
+          {children}
+        </DangerConfirm>
+      </InCurrentWindow>
     );
   return (
     <Dialog

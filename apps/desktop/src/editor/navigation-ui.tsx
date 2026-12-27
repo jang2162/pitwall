@@ -27,6 +27,8 @@ import { isComposingKey } from "../ui/ime";
 import { baseName } from "./editor-tabs";
 import type { EditorWorkspace } from "./editor-workspace";
 import type { NavLocation } from "./navigation";
+import { listenEverywhere, onEachWindow } from "../window/app-windows";
+import { OverWindow } from "../window/overlay-window";
 
 /** MouseEvent.button 의 뒤로 · 앞으로(마우스 4 · 5번 버튼). */
 const MOUSE_BACK = 3;
@@ -117,8 +119,7 @@ function RecentLocations({
   useEffect(() => list.current?.focus(), []);
   useEffect(() => {
     const onBlur = () => onClose(false);
-    window.addEventListener("blur", onBlur);
-    return () => window.removeEventListener("blur", onBlur);
+    return listenEverywhere("blur", onBlur);
   }, [onClose]);
 
   const choose = (i: number) => {
@@ -142,55 +143,59 @@ function RecentLocations({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[2100] flex items-start justify-center pt-[15vh]"
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose(true);
-      }}
-    >
+    <OverWindow>
       <div
-        ref={list}
-        tabIndex={-1}
-        onKeyDown={onKeyDown}
-        role="listbox"
-        aria-label={T.recentLocations}
-        data-testid="recent-locations"
-        className={`w-[560px] max-w-[90vw] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg ${FOCUS_RING_INSET}`}
+        className="fixed inset-0 z-[2100] flex items-start justify-center pt-[15vh]"
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) onClose(true);
+        }}
       >
-        <div className="px-3 pb-1 text-ui-sm text-ui-muted-foreground">{T.recentLocations}</div>
-        {entries.length === 0 && (
-          <div className="px-3 py-1 text-ui-muted-foreground">{T.empty}</div>
-        )}
-        {entries.map((loc, i) => {
-          const doc = workspace.documents.get(loc.path);
-          const text =
-            doc?.status === "text" && loc.line <= doc.live.text.lines
-              ? doc.live.text.line(loc.line).text.trim()
-              : undefined;
-          return (
-            <div
-              // 같은 자리가 두 번 들 수 있다(뒤로 · 앞으로 양쪽) — 차례로 가른다.
-              key={`${i}:${loc.path}:${loc.line}`}
-              role="option"
-              aria-selected={i === index}
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => choose(i)}
-              className={`flex flex-col px-3 py-0.5 ${i === index ? "bg-ui-active" : ""}`}
-            >
-              <div className="flex items-center gap-2">
-                <span className="flex-none">{`${baseName(loc.path)}:${loc.line}`}</span>
-                <span className="min-w-0 flex-1 truncate text-ui-sm text-ui-muted-foreground">
-                  {parentOf(loc.path)}
-                </span>
+        <div
+          ref={list}
+          tabIndex={-1}
+          onKeyDown={onKeyDown}
+          role="listbox"
+          aria-label={T.recentLocations}
+          data-testid="recent-locations"
+          className={`w-[560px] max-w-[90vw] rounded-md border border-ui-border bg-ui-panel py-1 text-ui-foreground shadow-lg ${FOCUS_RING_INSET}`}
+        >
+          <div className="px-3 pb-1 text-ui-sm text-ui-muted-foreground">{T.recentLocations}</div>
+          {entries.length === 0 && (
+            <div className="px-3 py-1 text-ui-muted-foreground">{T.empty}</div>
+          )}
+          {entries.map((loc, i) => {
+            const doc = workspace.documents.get(loc.path);
+            const text =
+              doc?.status === "text" && loc.line <= doc.live.text.lines
+                ? doc.live.text.line(loc.line).text.trim()
+                : undefined;
+            return (
+              <div
+                // 같은 자리가 두 번 들 수 있다(뒤로 · 앞으로 양쪽) — 차례로 가른다.
+                key={`${i}:${loc.path}:${loc.line}`}
+                role="option"
+                aria-selected={i === index}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => choose(i)}
+                className={`flex flex-col px-3 py-0.5 ${i === index ? "bg-ui-active" : ""}`}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="flex-none">{`${baseName(loc.path)}:${loc.line}`}</span>
+                  <span className="min-w-0 flex-1 truncate text-ui-sm text-ui-muted-foreground">
+                    {parentOf(loc.path)}
+                  </span>
+                </div>
+                {text !== undefined && (
+                  <div className="truncate font-mono text-ui-sm text-ui-muted-foreground">
+                    {text}
+                  </div>
+                )}
               </div>
-              {text !== undefined && (
-                <div className="truncate font-mono text-ui-sm text-ui-muted-foreground">{text}</div>
-              )}
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </OverWindow>
   );
 }
 
@@ -217,7 +222,10 @@ export function useNavigationUi(workspace: EditorWorkspace): ReactNode {
     [workspace, strings, openRecent],
   );
   useRegisterActions(actions);
-  useEffect(() => listenMouseNavigation(window, workspace, popupOpen), [workspace, popupOpen]);
+  useEffect(
+    () => onEachWindow((w) => listenMouseNavigation(w, workspace, popupOpen)),
+    [workspace, popupOpen],
+  );
   return entries ? (
     <RecentLocations workspace={workspace} entries={entries} onClose={close} />
   ) : null;
