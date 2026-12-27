@@ -475,10 +475,19 @@ mod fake {
         let args = ssh_args(40001, "db.internal", 5432, "bastion").unwrap();
         let spawn = |name: &str, args: &[OsString]| {
             let program = bin.path().join(name);
-            write_script(&program, "#!/bin/sh\nsleep 30\n");
+            // macOS 의 `/bin/sh` 는 뜨면서 bash 로 다시 exec 하고, 그 사이에는 프로세스의 argv 를 읽을 수 없다. 본문이 돌기 시작한
+            // 뒤에 묻는다 — 아니면 끄지 않은 까닭이 「읽지 못함」 일 수 있다.
+            write_script(&program, "#!/bin/sh\n: > \"$0.up\"\nsleep 30\n");
             let mut command = std::process::Command::new(&program);
             command.args(args).process_group(0);
-            command.spawn().unwrap()
+            let child = command.spawn().unwrap();
+            let up = bin.path().join(format!("{name}.up"));
+            let limit = std::time::Instant::now() + Duration::from_secs(20);
+            while !up.exists() {
+                assert!(std::time::Instant::now() < limit, "{name} did not start");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            child
         };
         let dead = a_dead_pid();
         let write = |pid: u32, start: &str, port: u16, args: &[OsString]| {
