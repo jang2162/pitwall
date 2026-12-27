@@ -94,7 +94,7 @@ async function listen<T>(event: string, listener: (payload: T) => void): Promise
 }
 
 /** [`listen`] 을 곧바로 풀 수 있는 꼴로. */
-function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
+export function subscribe<T>(event: string, listener: (payload: T) => void): () => void {
   let disposed = false;
   let unlisten: (() => void) | undefined;
   listen<T>(event, listener)

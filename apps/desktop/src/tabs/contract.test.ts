@@ -54,6 +54,7 @@ import {
   TABS_CHANGED_EVENT,
   TABS_FAILED_EVENT,
   TABS_OVERVIEW_EVENT,
+  TAB_WINDOW_CLOSING_EVENT,
   WINDOW_FULL_SCREEN_CHANGED_EVENT,
   WINDOW_THEME_CHANGED_EVENT,
 } from "./contract";
@@ -79,6 +80,7 @@ describe("the contract with src-tauri/src/tabs", () => {
       dragOver: TAB_DRAG_OVER_EVENT,
       failed: TABS_FAILED_EVENT,
       fullScreenChanged: WINDOW_FULL_SCREEN_CHANGED_EVENT,
+      windowClosing: TAB_WINDOW_CLOSING_EVENT,
       overview: TABS_OVERVIEW_EVENT,
       themeChanged: WINDOW_THEME_CHANGED_EVENT,
     });

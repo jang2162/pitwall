@@ -33,7 +33,8 @@
     "failed": "tabs://failed",
     "fullScreenChanged": "window://full-screen-changed",
     "overview": "tabs://overview",
-    "themeChanged": "window://theme-changed"
+    "themeChanged": "window://theme-changed",
+    "windowClosing": "tab-window://closing"
   },
   "list": {
     "revision": 7,

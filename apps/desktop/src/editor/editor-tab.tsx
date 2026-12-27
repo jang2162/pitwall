@@ -28,6 +28,7 @@ import { useAppStrings } from "../i18n/app-strings";
 import { useFirstShortcut, useKeymap } from "../keymap/keymap-provider";
 import { isTabWindowGroup } from "../layout/dock-groups";
 import { useProjectStrings } from "../layout/strings";
+import { Revivable } from "../layout/revive";
 import { useTabWindowsOf } from "../layout/tab-windows-context";
 import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../ui/context-menu";
 import { setTooltip } from "../ui/tooltip-dom";
@@ -52,6 +53,14 @@ function useTabParams(
 }
 
 export function EditorTabHeader(props: IDockviewPanelHeaderProps<EditorTabParams>) {
+  return (
+    <Revivable id={props.api.id}>
+      <Header {...props} />
+    </Revivable>
+  );
+}
+
+function Header(props: IDockviewPanelHeaderProps<EditorTabParams>) {
   const project = useProjectStrings();
   const T = project.editor;
   const openWith = useAppStrings().openWith;

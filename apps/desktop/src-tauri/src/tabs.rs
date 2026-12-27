@@ -194,6 +194,14 @@ impl Tabs {
         ACK_WITHIN
     }
 
+    fn leave_within(&self) -> Duration {
+        #[cfg(test)]
+        if let Some(within) = *self.ack_soon.lock().unwrap() {
+            return within;
+        }
+        popout::leave_within()
+    }
+
     fn render_within(&self) -> Duration {
         #[cfg(test)]
         return self.render_within.lock().unwrap().unwrap_or_default();
@@ -1882,11 +1890,14 @@ pub fn close_cancelled<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// OS 가 창을 닫으려 한다(닫기 단추 · `Window::close`). 탭 창이면 닫기를 막고(참) 탭에 묻는다 — Tauri 의 `onCloseRequested` 는 OS 창
-/// label 로만 가서 탭에 닿지 않는다.
+/// label 로만 가서 탭에 닿지 않는다. 에디터 탭의 새 창이면 탭을 옮길 틈을 준다([`popout::closing`]).
 pub fn on_close_requested<R: Runtime>(app: &AppHandle<R>, window: &str) -> bool {
     let Some(tabs) = app.try_state::<Tabs>() else {
         return false;
     };
+    if popout::is_popout(window) {
+        return popout::closing(app, window);
+    }
     let reason = {
         let model = tabs.model();
         if model.window(window).is_none() {

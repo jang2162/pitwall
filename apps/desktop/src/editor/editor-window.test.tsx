@@ -915,7 +915,7 @@ it("keeps the view, the unsaved text and its undo in a separate window and back"
   });
   expect(asked).toBe(true);
   await clickButton(document.body, "취소");
-  await act(async () => windows.closeByPerson(0));
+  await act(async () => windows.leaves(0));
   await settle();
   expect(view!.dom.ownerDocument).toBe(document);
   expect(views()).toContain(view);

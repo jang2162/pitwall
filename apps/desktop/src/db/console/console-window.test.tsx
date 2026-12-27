@@ -34,6 +34,7 @@ import { openTab, tabParams } from "../../editor/editor-tabs";
 import type { KeymapNative } from "../../keymap/native";
 import { expectOnTooltipLayer, showTestTooltip } from "../../test-support/editor-tooltips";
 import { act, endTest, it } from "../../test-support/ended-test";
+import { revive } from "../../layout/revive";
 import { createThemeStore } from "../../theme/theme-store";
 import { ThemeStoreProvider } from "../../theme/theme-switcher";
 import { parseTheme } from "../../theme/tokens";
@@ -649,6 +650,25 @@ it("asks for :name values, sends them apart from the SQL and confirms the values
   });
   // 친 값은 콘솔 파일에 적히지 않는다.
   expect(JSON.stringify(callsOf("project.console.write"))).not.toContain("drop table");
+});
+
+// 탭을 새로 그리면(layout/revive.tsx) 앞 화면이 막 친 글을 쓰는 사이에 새 화면이 읽는다. 앞질러 읽으면 옛 글이 뜨고 다음 편집이 막 친 글을 덮는다.
+it("keeps what was just typed when the tab is drawn again before it was written", async () => {
+  await mount();
+  await openConsole();
+  let written = () => {};
+  host.writeGate = new Promise((done) => (written = done));
+  const before = view();
+  await act(async () => before.dispatch({ changes: { from: 0, insert: "-- kept\n" } }));
+  await act(async () => revive([dock!.activePanel!.id]));
+  await settle();
+  written();
+  await vi.waitFor(async () => {
+    await settle();
+    expect(view()).not.toBe(before);
+    expect(view().state.doc.toString()).toMatch(/^-- kept\n/);
+  });
+  host.writeGate = null;
 });
 
 it("runs nothing when the values are cancelled", async () => {

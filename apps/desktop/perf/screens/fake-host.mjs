@@ -77,6 +77,7 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
   let nextConn = 1;
   let nextStream = 1;
   const calls = (window.__calls = []);
+  let windows = 0;
   const listeners = new Map();
   const conns = new Map();
   const streams = [];
@@ -202,9 +203,12 @@ export function installFakeNative({ defaults, answers, label, tabs, fixedTime, f
       case "tabs_move_targets":
         return [];
       case "take_pending_project_opens":
-        return [];
+        return (window.__opens ?? []).splice(0);
       case "path_kind":
         return "missing";
+      // 에디터 탭의 새 창의 label.
+      case "tab_window_claim":
+        return `popout-${++windows}`;
       case "tabs_drag_move":
         return false;
       default:

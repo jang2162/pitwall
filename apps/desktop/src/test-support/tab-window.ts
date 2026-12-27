@@ -31,6 +31,7 @@ export function fakeTabWindows() {
     }
     return made;
   });
+  let tellClosing: (label: string) => void = () => {};
   const native: TabWindowsNative = {
     claim: async () => {
       const label = `popout-${windows.length}`;
@@ -39,14 +40,22 @@ export function fakeTabWindows() {
     },
     close: async (label) => void closed.push(label),
     raise: async (label) => void raised.push(label),
+    onClosing(listener) {
+      tellClosing = listener;
+      return () => (tellClosing = () => {});
+    },
   };
   return {
-    /** 사람이 `at` 번째 창의 닫기 단추를 누른다. */
-    closeByPerson(at: number) {
-      const window = windows[at]!;
-      window.dispatchEvent(new Event("beforeunload"));
-      if (!window.closed) window.close();
+    /** 사람이 `at` 번째 창의 닫기 단추를 누른다. 앱은 창을 없애지 않고 페이지에 알린다. */
+    closeByPerson: (at: number) => tellClosing(claimed[at]!),
+    /** 앱이 알리지 못하고 창이 사라진다. 문서가 떠나는 사건은 온다. */
+    leaves(at: number, gone = () => {}) {
+      windows[at]!.dispatchEvent(new Event("pagehide"));
+      gone();
+      windows[at]!.close();
     },
+    /** 창이 아무 사건 없이 사라진다. 브라우저는 그 문서에 든 요소의 듣기를 모두 뗀다 — 시험은 창을 없앤 것까지만 흉내 낸다. */
+    vanishes: (at: number) => windows[at]!.close(),
     windows,
     asked,
     claimed,

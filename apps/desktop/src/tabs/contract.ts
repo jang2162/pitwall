@@ -15,6 +15,8 @@ export const TABS_OVERVIEW_EVENT = "tabs://overview";
 export const WINDOW_THEME_CHANGED_EVENT = "window://theme-changed";
 /** 이 웹뷰가 든 창이 전체 화면에 들어갔거나 나오기 시작했다. payload 는 전체 화면인가(`boolean`). */
 export const WINDOW_FULL_SCREEN_CHANGED_EVENT = "window://full-screen-changed";
+/** 에디터 탭의 새 창을 사람이 닫는다(payload 는 그 창의 label). */
+export const TAB_WINDOW_CLOSING_EVENT = "tab-window://closing";
 
 export type TabKind = "project" | "newTab";
 

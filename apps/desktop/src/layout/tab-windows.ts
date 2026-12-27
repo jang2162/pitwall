@@ -2,6 +2,8 @@
 // 탭 줄과 편집기를 그대로 옮겨 그린다. 편집기를 다시 만들지 않으므로 저장하지 않은 글 · 되돌리기 기록 · 언어 세션이 남는다. 창을 여닫는
 // 네이티브 쪽은 src-tauri/src/tabs/popout.rs 다.
 //
+// - **창이 사라지기 전에 탭을 옮긴다.** 창이 사라지면 브라우저가 그 문서에 든 요소의 사건 듣기를 모두 뗀다 — 뒤늦게 옮긴 탭은 글은 쳐져도 단추 · 메뉴가
+//   듣지 않는다. 닫기 단추는 앱이 먼저 알려 주고(`onClosing`), 그 밖의 길은 `pagehide` 에서 옮긴다. 둘 다 놓친 탭은 새로 그린다(revive.tsx).
 // - 창이 닫히면(닫기 단추 · 이 페이지가 닫음) 그 안의 탭은 떠나온 그룹으로 돌아온다. dockview 에 맡기지 않는다 — 돌아갈 그룹이 없으면
 //   grid 의 뿌리에 새 자리를 만들어 뼈대(project-layout.ts 머리 주석)를 깨뜨린다.
 // - 페이지가 `window.close()` 로 닫아도 네이티브 창은 빈 채로 남는다 — 앱에 없애 달라고 한다. 그 창의 label 은 연 직후에 받아 둔다(`claim`).
@@ -11,6 +13,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel } from "dockview-react";
 
 import { isEditorPanel } from "../editor/editor-tabs";
+import { TAB_WINDOW_CLOSING_EVENT } from "../tabs/contract";
+import { subscribe } from "../tabs/native";
 import {
   addWindow,
   isVisible,
@@ -22,6 +26,7 @@ import {
 import { settleWindows } from "../window/settle";
 import { onDragOutside, type ScreenPoint } from "./dock-drag";
 import { EDITOR_AREA_GROUP, isEditorGroup, isTabWindowGroup, newEditorGroup } from "./dock-groups";
+import { revive } from "./revive";
 
 /** 새 창의 페이지(public/tab-window.html). 앱은 이 주소만 연다. */
 export const TAB_WINDOW_PAGE = "/tab-window.html";
@@ -43,12 +48,15 @@ export interface TabWindowsNative {
   close(window: string): Promise<void>;
   /** 이 페이지의 새 창을 앞으로 가져온다. */
   raise(window: string): Promise<void>;
+  /** 사람이 이 페이지의 새 창을 닫는다(label). 창은 `close` 를 부를 때까지 잠깐 기다린다. 해제 함수를 돌려준다. */
+  onClosing(listener: (window: string) => void): () => void;
 }
 
 export const tauriTabWindows: TabWindowsNative = {
   claim: (place) => invoke<string | null>("tab_window_claim", { place }),
   close: (window) => invoke("tab_window_close", { window }),
   raise: (window) => invoke("tab_window_raise", { window }),
+  onClosing: (listener) => subscribe<string>(TAB_WINDOW_CLOSING_EVENT, listener),
 };
 
 interface TabWindow {
@@ -160,18 +168,28 @@ export function createTabWindows(
       document: opened.document,
       forget: addWindow(opened, () => raise(opened)),
     });
+    opened.addEventListener("pagehide", () => empty(opened), { once: true });
     settleWindows();
   });
-  const closing = api.onWillClosePopoutWindow(({ window }) => {
+  /** 창의 탭을 모두 본 창으로 옮기고 창을 치운다. `lost` 면 이미 사라진 창에서 건지는 것이다. */
+  function empty(window: Window, lost = false) {
     const known = windows.get(window);
-    const doc = known?.document;
-    bringHome(
-      api.groups
-        .filter((g) => isTabWindowGroup(g) && doc && g.element.ownerDocument === doc)
-        .flatMap((g) => g.panels),
-      known?.from,
-    );
+    if (!known) return;
+    const doc = known.document;
+    const panels = api.groups
+      .filter((g) => isTabWindowGroup(g) && doc && g.element.ownerDocument === doc)
+      .flatMap((g) => g.panels);
+    bringHome(panels, known.from);
+    if (lost && panels.length > 0) {
+      console.warn("[layout] a tab window went away with its tabs; drawing them again");
+      revive(panels.map((p) => p.id));
+    }
     drop(window);
+  }
+  const closing = api.onWillClosePopoutWindow(({ window }) => empty(window, window.closed));
+  const stopClosing = native.onClosing((label) => {
+    for (const [window, known] of windows)
+      void known.label?.then((own) => own === label && empty(window)).catch(() => {});
   });
 
   // 가려져 있던 탭은 보일 때에야 그 창의 문서에 든다.
@@ -298,6 +316,7 @@ export function createTabWindows(
 
     dispose() {
       added.dispose();
+      stopClosing();
       closing.dispose();
       moved.dispose();
       stopFrames();
