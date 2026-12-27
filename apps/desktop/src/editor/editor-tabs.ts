@@ -100,13 +100,18 @@ const isHere = (group: DockviewGroupPanel): boolean =>
  * 에디터 그룹이 아니다(layout/dock-groups.ts) — 거기에는 넣지 않는다.
  */
 export function targetGroup(api: DockviewApi, recent: readonly string[] = []): DockviewGroupPanel {
+  return knownGroup(api, recent) ?? newEditorGroup(api);
+}
+
+/** `targetGroup` 이 새로 만들지 않고 고를 수 있는 그룹. */
+function knownGroup(api: DockviewApi, recent: readonly string[]): DockviewGroupPanel | undefined {
   const active = api.activeGroup;
   if (active && isHere(active)) return active;
   for (const id of recent) {
     const panel = api.getPanel(id);
     if (panel && isHere(panel.group)) return panel.group;
   }
-  return api.groups.find(isEditorGroup) ?? newEditorGroup(api);
+  return api.groups.find(isEditorGroup);
 }
 
 let serial = 0;
@@ -178,8 +183,9 @@ export function openTab(
   // 아니라 문서 키다.
   if (git === undefined && db === undefined)
     ({ path, worktree } = qualifyOpen(path, worktree, machine));
-  const group = targetGroup(api, recent);
-  const existing = findTab(api, path, { group, recent });
+  // 그룹은 새 탭을 둘 때에야 만든다 — 다른 창에 열려 있는 파일이면 빈 그룹만 남는다.
+  const known = knownGroup(api, recent);
+  const existing = findTab(api, path, { group: known, recent });
   if (existing) {
     if (!preview) keepTab(existing);
     existing.api.setActive();
@@ -187,6 +193,7 @@ export function openTab(
     if (!preview) raiseWindowOf(existing.group.element.ownerDocument);
     return { panel: existing, created: false };
   }
+  const group = known ?? newEditorGroup(api);
   const replaced = preview
     ? group.panels.find((p) => isEditorPanel(p) && tabParams(p).preview && !tabParams(p).pinned)
     : undefined;

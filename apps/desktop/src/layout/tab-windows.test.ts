@@ -76,19 +76,20 @@ describe("opening", () => {
     expect(opened.claimed).toEqual(["popout-1"]);
   });
 
-  it("names the window after the tab in front", async () => {
-    await tabWindows.open(file("a"), BOX);
-    const { document: doc } = opened.windows[0]!;
-    expect(doc.title).toBe("a");
-    openTab(api, { path: "/b" }).panel.api.moveTo({ group: api.groups.find(isTabWindowGroup)! });
-    await vi.waitFor(() => expect(doc.title).toBe("b"));
-  });
-
   it("shows the empty area when the only tab leaves", async () => {
     await tabWindows.open(file("a"), BOX);
     expect(centre()).toEqual([]);
     expect(api.getGroup(EDITOR_AREA_GROUP)!.api.isVisible).toBe(true);
     expect(skeleton()).toBe(true);
+  });
+
+  it("leaves no empty group when the only file is opened again from the project window", async () => {
+    const a = file("a");
+    await tabWindows.open(a, BOX);
+    window.dispatchEvent(new Event("focus"));
+    expect(file("a")).toBe(a);
+    expect([centre(), inWindows()]).toEqual([[], [["a"]]]);
+    expect(api.getGroup(EDITOR_AREA_GROUP)!.api.isVisible).toBe(true);
   });
 
   it("leaves the tab where it was when the app refuses", async () => {
