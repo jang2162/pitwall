@@ -243,11 +243,18 @@ body {
   --app-tree-guide: var(--app-inner-line);
   /* 상태바 위의 선. 카드로 나누는 프로젝트 창에는 없다. */
   --app-frame-line-width: var(--app-window-line-width);
+  /* 포커스가 있는 칸의 안쪽 링(ui/focus-ring.ts). */
+  --app-focus-line: color-mix(in srgb, var(--pw-ui-accent) 50%, transparent);
+  --app-focus-width: 1px;
+  --app-focus-inset: 1px;
 }
 @media (prefers-contrast: more) {
   :root {
     --app-window-line: var(--pw-ui-foreground);
     --app-inner-line: var(--pw-ui-mutedForeground);
+    --app-focus-line: var(--pw-ui-accent);
+    --app-focus-width: 2px;
+    --app-focus-inset: 0px;
   }
 }
 

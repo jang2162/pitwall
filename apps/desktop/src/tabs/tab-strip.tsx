@@ -30,7 +30,7 @@ import {
 import { useFirstShortcut, useKeymap, useRegisterActions } from "../keymap/keymap-provider";
 import { keymapPlatform } from "../keymap/platform";
 import { Button } from "../ui/button";
-import { FOCUS_RING_INSET } from "../ui/focus-ring";
+import { FOCUS_RING_STRONG } from "../ui/focus-ring";
 import { Tooltip } from "../ui/tooltip";
 import type { TabList, TabMoveTarget } from "./contract";
 import { type TabsNative, tauriTabsNative } from "./native";
@@ -509,7 +509,7 @@ function TabItem({
           onClick={(e) => {
             if (e.button === 0 && !takeSuppressedClick(tab.id)) onPick();
           }}
-          className={`${FOCUS_RING_INSET} flex h-full min-w-0 flex-1 touch-none items-center gap-1 pr-6 pl-2.5 text-left`}
+          className={`${FOCUS_RING_STRONG} flex h-full min-w-0 flex-1 touch-none items-center gap-1 pr-6 pl-2.5 text-left`}
         >
           {tab.dead && (
             <TriangleAlert

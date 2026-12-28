@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { useEditorWorkspace } from "../../editor/editor-workspace";
 import { useKeymap } from "../../keymap/keymap-provider";
 import { keymapPlatform } from "../../keymap/platform";
+import { FOCUS_RING_THIN } from "../../ui/focus-ring";
 import { Split } from "../../ui/split";
 import { useProjectStrings } from "../../layout/strings";
 import { useNotify } from "../../notifications/notifications";
@@ -442,7 +443,7 @@ export function HistoryDocument({
                     );
                   else e.preventDefault();
                 }}
-                className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ui-accent focus-visible:ring-inset"
+                className={`min-h-0 flex-1 overflow-auto ${FOCUS_RING_THIN} focus-visible:ring-inset`}
               >
                 <div style={{ height: virtual.getTotalSize(), position: "relative" }}>
                   {virtual.getVirtualItems().map((item) => {

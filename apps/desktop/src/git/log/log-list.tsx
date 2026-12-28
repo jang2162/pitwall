@@ -23,6 +23,7 @@ import {
 } from "react";
 
 import { useKeymap } from "../../keymap/keymap-provider";
+import { FOCUS_RING_THIN } from "../../ui/focus-ring";
 import {
   colorAtLane,
   type Ctx,
@@ -340,7 +341,7 @@ export function LogList(props: LogListProps) {
         aria-label={props.label}
         aria-rowcount={model.rows.length}
         tabIndex={0}
-        className="absolute inset-0 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-ui-accent"
+        className={`absolute inset-0 overflow-auto ${FOCUS_RING_THIN}`}
         onScroll={schedule}
         onPointerDown={(e) => {
           lastFocus.current = undefined;

@@ -27,6 +27,7 @@ import { XtermView } from "../terminal/xterm-view";
 import { useTheme } from "../theme/theme-switcher";
 import { Button } from "../ui/button";
 import { useProjectStrings } from "../layout/strings";
+import { FOCUS_RING_THIN } from "../ui/focus-ring";
 import { Split } from "../ui/split";
 import { ConfirmDialog } from "../ui/dialog";
 import { errorText } from "./run-configs";
@@ -278,7 +279,7 @@ export function RunHistory({ tabs }: { tabs: RunTabs }) {
                     aria-label={H.title}
                     aria-activedescendant={active ? `${rowId}-${active.runId}` : undefined}
                     onKeyDown={move}
-                    className="outline-none focus-visible:ring-1 focus-visible:ring-ui-accent focus-visible:ring-inset"
+                    className={`${FOCUS_RING_THIN} focus-visible:ring-inset`}
                   >
                     {entries.map((e) => (
                       <HistoryRow

@@ -81,6 +81,8 @@ const rgb = (c) =>
   c.startsWith("#")
     ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
     : (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+/** 계산된 색의 불투명도. `color-mix` 는 엔진에 따라 `rgba(…, a)` 나 `color(srgb … / a)` 다. */
+const alphaOf = (c) => Number(c.match(/(?:\/|rgba\([^)]*,)\s*([\d.]+)\)$/)?.[1] ?? 1);
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 12);
 
 /** 페이지 안에서 돈다: 포커스 요소와 그 표시. 링은 요소 자신의 outline · box-shadow, 또는 요소 · 바로 위 감싸개의 `::after` 테두리. */
@@ -216,16 +218,21 @@ function accentText() {
             (row.top + row.bottom) / 2 > top + 2 &&
             (row.top + row.bottom) / 2 < bottom - 2
           )
-            r.ringPixelOnRow = px(left + 1, (row.top + row.bottom) / 2);
-          r.ringPixelTop = px((left + right) / 2, top + 1);
+            r.ringPixelOnRow = [1, 3].map((dx) => px(left + dx, (row.top + row.bottom) / 2));
+          r.ringPixelTop = [1, 3].map((dy) => px((left + right) / 2, top + dy));
         }
         steps.push(r);
         return r;
       };
       const ringDrawn = (r) => r.ring !== null;
-      /** 링 자리의 픽셀이 링 색인가 — 행 배경에 가려지지 않았는가. */
-      const ringVisibleOn = (r, key) =>
-        r.ring?.color !== undefined && r[key] !== undefined && near(r[key], rgb(r.ring.color));
+      /** 링 자리의 픽셀이 바로 안쪽의 바탕에 링 색을 섞은 것인가 — 행 배경에 가려지지 않았는가. 링은 강조색이고 반투명일 수 있다. */
+      const ringVisibleOn = (r, key) => {
+        if (r.ring?.color === undefined || r[key] === undefined) return false;
+        const [drawn, under] = r[key];
+        const alpha = alphaOf(r.ring.color);
+        const mixed = rgb(r.accent).map((v, i) => v * alpha + under[i] * (1 - alpha));
+        return near(drawn, mixed);
+      };
       /** 포커스가 그 선택자에 들 때까지 Tab(최대 40번). */
       const tabTo = async (selector) => {
         for (let i = 0; i < 40; i++) {

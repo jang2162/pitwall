@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { DOM_BUTTON } from "./button";
-import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_INSET } from "./focus-ring";
+import { FOCUS_FRAME, FOCUS_FRAME_CHILD, FOCUS_RING_STRONG, FOCUS_RING_INSET } from "./focus-ring";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -75,20 +75,20 @@ describe("isFocusIndicator", () => {
 });
 
 describe("focus ring classes", () => {
-  it("draw the button's focus ring (same width and ui.accent) inside the box, above the rows, only on focus-visible", () => {
+  it("draw a thin ring inside the box, above the rows, only on focus-visible", () => {
     const ring = FOCUS_RING_INSET.split(" ");
-    // 기본 링을 끄고, 위에 얹은 겹(::after)의 2px accent 테두리를 focus-visible 일 때만 보인다.
+    // 기본 링을 끄고, 위에 얹은 겹(::after)의 테두리를 focus-visible 일 때만 보인다.
     expect(ring).toEqual(
       expect.arrayContaining([
         "relative",
         "outline-none",
         "after:absolute",
-        "after:inset-0",
+        "after:inset-(--app-focus-inset)",
         "after:z-10",
         "after:pointer-events-none",
         "after:hidden",
-        "after:border-2",
-        "after:border-ui-accent",
+        "after:border-(length:--app-focus-width)",
+        "after:border-(color:--app-focus-line)",
         "focus-visible:after:block",
       ]),
     );
@@ -103,10 +103,30 @@ describe("focus ring classes", () => {
       "has-[>:focus-visible]:after:block",
     ]);
     expect(FOCUS_FRAME_CHILD).toBe("outline-none");
-    // DOM 으로 만드는 단추도 같은 굵기 · 색이다(단추는 바깥 outline, 영역은 안쪽 겹). 부품의 링 색은 theme/ui-theme.ts 가 잇는다.
+    // 단추는 칸보다 굵고 진하다(바깥 outline, 잘리는 자리는 안쪽 겹). 부품의 링 색은 theme/ui-theme.ts 가 잇는다.
     const button = DOM_BUTTON.split(" ");
     expect(button).toContain("focus-visible:outline-2");
     expect(button).toContain("focus-visible:outline-ui-accent");
+    expect(FOCUS_RING_STRONG.split(" ")).toEqual(
+      expect.arrayContaining(["after:border-2", "after:border-ui-accent"]),
+    );
+  });
+
+  it("is half the accent at 1px, and the full accent at 2px when more contrast is asked for", () => {
+    const css = readFileSync(join(root, "styles.css"), "utf8");
+    const more = css.slice(css.indexOf("@media (prefers-contrast: more)"));
+    const values = (text: string) =>
+      Object.fromEntries(
+        [...text.matchAll(/--app-focus-(line|width|inset): ([^;]+);/g)]
+          .slice(0, 3)
+          .map((m) => [m[1], m[2]]),
+      );
+    expect(values(css)).toEqual({
+      line: "color-mix(in srgb, var(--pw-ui-accent) 50%, transparent)",
+      width: "1px",
+      inset: "1px",
+    });
+    expect(values(more)).toEqual({ line: "var(--pw-ui-accent)", width: "2px", inset: "0px" });
   });
 });
 
@@ -157,7 +177,7 @@ describe("webview sources", () => {
         if (isComment(line)) return [];
         if (!/(^|[\s"'`])outline-none([\s"'`]|$)/.test(line)) return [];
         if (classesOf(line).some(isFocusIndicator)) return [];
-        if (line.includes("FOCUS_RING_INSET")) return [];
+        if (/FOCUS_RING_(INSET|STRONG|THIN)/.test(line)) return [];
         // 감싸개 안의 스크롤 영역에 주는 상수 자체 — 아래 짝 시험이 본다.
         if (path === "ui/focus-ring.ts" && /const FOCUS_FRAME_CHILD =/.test(line)) return [];
         const tag = owner(lines, i);

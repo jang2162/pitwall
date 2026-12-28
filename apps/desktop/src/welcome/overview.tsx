@@ -49,6 +49,7 @@ import { useHost, useRpcQuery } from "../rpc/host";
 import { rpcQueryKey } from "../rpc/queries";
 import { useRunStrings } from "../run/strings";
 import { Button } from "../ui/button";
+import { FOCUS_RING_THIN } from "../ui/focus-ring";
 import { useWelcomeStrings } from "./strings";
 import type { Source } from "./linked-machines";
 import { runsUnasked } from "./remote-access";
@@ -387,7 +388,7 @@ function RequestLine({
       data-request={r.id}
       data-origin={machine}
       tabIndex={-1}
-      className="flex min-h-[30px] flex-wrap items-center gap-x-2 px-3 py-0.5 outline-none focus-visible:ring-1 focus-visible:ring-ui-accent focus-visible:ring-inset"
+      className={`flex min-h-[30px] flex-wrap items-center gap-x-2 px-3 py-0.5 ${FOCUS_RING_THIN} focus-visible:ring-inset`}
     >
       <span className="w-[180px] flex-none truncate font-semibold max-[760px]:w-auto max-[760px]:max-w-full">
         <AgentText text={names.nameOf(r.projectId, machine)} />
