@@ -118,6 +118,12 @@ struct Inner {
     live: Mutex<VecDeque<Arc<Live>>>,
     next: AtomicU64,
     answer_wait: Duration,
+    /// 시험이 [`Flows::end`] 의 두 걸음 사이에 끼어드는 자리.
+    #[cfg(test)]
+    between: Mutex<Option<Box<dyn Fn() + Send>>>,
+    /// 시험이 [`Flows::status`] 의 두 읽기 사이에 끼어드는 자리.
+    #[cfg(test)]
+    reading: Mutex<Option<Box<dyn Fn() + Send>>>,
 }
 
 /// 누가 돌리는가.
@@ -645,6 +651,12 @@ pub enum FlowState {
     Unknown,
 }
 
+impl FlowState {
+    fn ended(self) -> bool {
+        !matches!(self, Self::Running | Self::Asking)
+    }
+}
+
 /// A flow that runs or ran in this app run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -767,9 +779,45 @@ struct Live {
     by_agent: bool,
     /// 끝난 단계의 결과 앞부분. 메모리에만 있고 창만 읽는다([`Flows::result`]).
     results: Mutex<BTreeMap<String, FlowStepResult>>,
-    /// 이을 수 있는 앞 결과.
+    /// 이을 수 있는 앞 결과. 상태가 끝으로 바뀌기 전에 놓인다([`Flows::end`]).
     kept: Mutex<Later>,
     status: Mutex<(FlowStatus, Option<oneshot::Sender<bool>>)>,
+}
+
+impl Live {
+    /// 끝난 실행의 앞 결과. 도는 중이면 놓였어도 `None` 이다. 두 잠금을 함께 잡지 않으므로 상태를 먼저 읽는다 — 끝난 상태를 본 뒤에는
+    /// 결과가 이미 놓여 있다.
+    fn kept_at_end(&self) -> Option<MutexGuard<'_, Later>> {
+        let state = lock(&self.status).0.state;
+        state.ended().then(|| lock(&self.kept))
+    }
+
+    fn not_ended() -> RpcError {
+        RpcError::new(code::CONFLICT, "this run has not ended yet")
+    }
+
+    /// 이을 계획이 쓸 앞 결과. 버렸거나 이을 것이 없으면 `None`.
+    fn later(&self) -> Result<Option<Box<Kept>>, RpcError> {
+        match &*self.kept_at_end().ok_or_else(Self::not_ended)? {
+            Later::Kept(kept) => Ok(Some(kept.clone())),
+            _ => Ok(None),
+        }
+    }
+
+    /// 앞 결과를 가져간다. 먼저 온 것만 받는다.
+    fn take_later(&self) -> Result<Box<Kept>, RpcError> {
+        let mut kept = self.kept_at_end().ok_or_else(Self::not_ended)?;
+        match std::mem::replace(&mut *kept, Later::Gone) {
+            Later::Kept(k) => Ok(k),
+            other => {
+                *kept = other;
+                Err(RpcError::new(
+                    code::CONFLICT,
+                    "this run was resumed already, or its results are gone",
+                ))
+            }
+        }
+    }
 }
 
 /// 끝난 뒤 이을 수 있는가.
@@ -816,6 +864,10 @@ impl Flows {
                 live: Mutex::default(),
                 next: AtomicU64::new(1),
                 answer_wait,
+                #[cfg(test)]
+                between: Mutex::default(),
+                #[cfg(test)]
+                reading: Mutex::default(),
             }),
         }
     }
@@ -1221,12 +1273,7 @@ impl Flows {
             kept.push_back(Arc::clone(&live));
             while kept.len() > KEPT {
                 // 도는 것은 버리지 않는다.
-                let Some(at) = kept.iter().position(|l| {
-                    !matches!(
-                        lock(&l.status).0.state,
-                        FlowState::Running | FlowState::Asking
-                    )
-                }) else {
+                let Some(at) = kept.iter().position(|l| lock(&l.status).0.state.ended()) else {
                     break;
                 };
                 kept.remove(at);
@@ -1296,14 +1343,6 @@ impl Flows {
                 (FlowState::Unknown, None, Some(message))
             }
         };
-        {
-            let mut status = lock(&live.status);
-            status.0.state = state;
-            status.0.outputs = outputs;
-            status.0.error = error;
-            status.0.ask = None;
-            status.1 = None;
-        }
         let collected = std::mem::take(&mut *lock(&machine.collected));
         let unknown = lock(&machine.unknown).take();
         let later = (state != FlowState::Done)
@@ -1317,7 +1356,7 @@ impl Flows {
                 )
             })
             .flatten();
-        self.keep(&live, later);
+        self.end(&live, later, state, outputs, error);
         let word = match state {
             FlowState::Done => "done",
             FlowState::Stopped => "stopped",
@@ -1327,6 +1366,28 @@ impl Flows {
         machine.output.write(format!("{word}\r\n").as_bytes());
         self.changed(&live);
         machine.output.exited(exit);
+    }
+
+    /// 앞 결과를 먼저 두고 상태를 끝으로 바꾼다. 거꾸로면 끝났는데 이을 수 없다고 답하는 틈이 생긴다.
+    fn end(
+        &self,
+        live: &Live,
+        later: Option<Kept>,
+        state: FlowState,
+        outputs: Option<Value>,
+        error: Option<String>,
+    ) {
+        self.keep(live, later);
+        #[cfg(test)]
+        if let Some(between) = lock(&self.inner.between).as_ref() {
+            between();
+        }
+        let mut status = lock(&live.status);
+        status.0.state = state;
+        status.0.outputs = outputs;
+        status.0.error = error;
+        status.0.ask = None;
+        status.1 = None;
     }
 
     /// 앞 결과를 둔다. 도는 사이에 버리라고 했으면 두지 않고, 모두 합쳐 상한을 넘으면 오래된 것부터 버린다.
@@ -1358,10 +1419,7 @@ impl Flows {
         run_id: &str,
     ) -> Result<Resume, RpcError> {
         let live = self.find(window.project_id(), run_id)?;
-        let kept = match &*lock(&live.kept) {
-            Later::Kept(kept) => Some(kept.clone()),
-            _ => None,
-        };
+        let kept = live.later()?;
         let mut out = Resume {
             flow_id: live.target.id.clone(),
             target: live.target.clone(),
@@ -1408,19 +1466,7 @@ impl Flows {
         launched_by: LaunchedBy,
     ) -> Result<RunInfo, RpcError> {
         let live = self.find(window.project_id(), run_id)?;
-        let taken = {
-            let mut kept = lock(&live.kept);
-            match std::mem::replace(&mut *kept, Later::Gone) {
-                Later::Kept(k) => k,
-                other => {
-                    *kept = other;
-                    return Err(RpcError::new(
-                        code::CONFLICT,
-                        "this run was resumed already, or its results are gone",
-                    ));
-                }
-            }
-        };
+        let taken = live.take_later()?;
         let resumed = Resumed {
             run_id: run_id.to_owned(),
             reports: lock(&live.status).0.steps.clone(),
@@ -1464,8 +1510,13 @@ impl Flows {
 
     pub(crate) fn status(&self, project_id: &str, run_id: &str) -> Result<FlowStatus, RpcError> {
         let live = self.find(project_id, run_id)?;
-        let resumable = matches!(&*lock(&live.kept), Later::Kept(_));
+        // 상태를 먼저 읽는다([`Live::kept_at_end`] 와 같은 까닭).
         let status = lock(&live.status).0.clone();
+        #[cfg(test)]
+        if let Some(reading) = lock(&self.inner.reading).as_ref() {
+            reading();
+        }
+        let resumable = status.state.ended() && matches!(&*lock(&live.kept), Later::Kept(_));
         Ok(FlowStatus {
             resumable,
             ..status
@@ -2224,6 +2275,109 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    fn flows() -> Flows {
+        let runtime = Arc::new(pw_runtime::Runtime::new(pw_runtime::LoginShell::new(
+            None,
+            Duration::from_secs(1),
+        )));
+        let connections = pw_db::config::Connections::new(
+            Arc::new(pw_db::secret::MemorySecretStore::default()),
+            Arc::new(pw_db::secret::RuntimeEnv(Arc::clone(&runtime))),
+        );
+        let sessions = DbSessions::new(Arc::new(connections), pw_db::DriverRegistry::new());
+        Flows::new(Arc::new(sessions), Runs::new(runtime))
+    }
+
+    /// 도는 실행 하나.
+    fn running(flows: &Flows) -> Arc<Live> {
+        let live = Arc::new(Live {
+            run_id: "r".to_owned(),
+            target: Target {
+                project_id: "p".to_owned(),
+                worktree: None,
+                id: "f".to_owned(),
+            },
+            project_id: "p".to_owned(),
+            name: "f".to_owned(),
+            by_agent: false,
+            results: Mutex::default(),
+            kept: Mutex::new(Later::Running),
+            status: Mutex::new((
+                FlowStatus {
+                    run_id: "r".to_owned(),
+                    flow_id: "f".to_owned(),
+                    state: FlowState::Running,
+                    steps: Vec::new(),
+                    kept: Vec::new(),
+                    resumable: false,
+                    ask: None,
+                    outputs: None,
+                    error: None,
+                },
+                None,
+            )),
+        });
+        lock(&flows.inner.live).push_back(Arc::clone(&live));
+        live
+    }
+
+    fn fail(flows: &Flows, live: &Live) {
+        let mut done = Collected::default();
+        done.add("a".to_owned(), Some(json!({ "rows": [] })));
+        let later = Kept::new(done, Prints::default(), Map::new(), None, 0);
+        assert!(later.is_some());
+        flows.end(live, later, FlowState::Failed, None, Some("no".to_owned()));
+    }
+
+    fn told(flows: &Flows) -> (FlowState, bool) {
+        let status = flows.status("p", "r").unwrap();
+        (status.state, status.resumable)
+    }
+
+    /// 앞 결과는 놓였고 상태는 아직 도는 순간: 이을 수 있다고 하지 않고, 이으라고 해도 결과를 잃지 않는다.
+    #[test]
+    fn a_run_can_go_on_from_the_moment_it_has_ended_and_not_before() {
+        let flows = flows();
+        let live = running(&flows);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        *lock(&flows.inner.between) = Some(Box::new({
+            let (flows, live, seen) = (flows.clone(), Arc::clone(&live), Arc::clone(&seen));
+            move || {
+                let refused = |e: RpcError| (e.code, e.message);
+                lock(&seen).push((
+                    told(&flows),
+                    live.later().map(|_| ()).map_err(refused),
+                    live.take_later().map(|_| ()).map_err(refused),
+                ));
+            }
+        }));
+        fail(&flows, &live);
+        let not_yet = Err((code::CONFLICT, "this run has not ended yet".to_owned()));
+        assert_eq!(
+            *lock(&seen),
+            [((FlowState::Running, false), not_yet.clone(), not_yet)]
+        );
+        assert_eq!(told(&flows), (FlowState::Failed, true));
+        assert!(live.later().unwrap().is_some());
+        assert!(live.take_later().is_ok());
+        assert_eq!(told(&flows), (FlowState::Failed, false));
+        assert!(live.take_later().is_err());
+    }
+
+    /// 상태와 앞 결과를 읽는 사이에 실행이 끝나도 두 답이 어긋나지 않는다.
+    #[test]
+    fn a_run_that_ends_while_its_status_is_read_is_told_as_running() {
+        let flows = flows();
+        let live = running(&flows);
+        *lock(&flows.inner.reading) = Some(Box::new({
+            let flows = flows.clone();
+            move || fail(&flows, &live)
+        }));
+        assert_eq!(told(&flows), (FlowState::Running, false));
+        *lock(&flows.inner.reading) = None;
+        assert_eq!(told(&flows), (FlowState::Failed, true));
     }
 
     #[test]

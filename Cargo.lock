@@ -5960,6 +5960,7 @@ dependencies = [
  "pw-db-types",
  "pw-rpc",
  "pw-run",
+ "pw-runtime",
  "regex",
  "schemars 1.2.3",
  "serde",

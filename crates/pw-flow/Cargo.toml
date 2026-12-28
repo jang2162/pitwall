@@ -30,4 +30,5 @@ toml_edit = "0.25.17"
 tracing = "0.1.44"
 
 [dev-dependencies]
+pw-runtime = { path = "../pw-runtime" }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util", "time"] }
