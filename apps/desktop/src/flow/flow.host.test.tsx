@@ -192,7 +192,11 @@ describe.runIf(port > 0)("a flow made in the window", () => {
     await soon(() => expect(id("flow-problems")!.textContent).toContain("flow-no-problem"));
     await enabled(save);
     press(save());
-    await soon(() => expect(save()).toHaveProperty("disabled", true));
+    // 저장하는 동안에도 꺼져 있다. 글자가 「저장 중」 에서 돌아와야 파일이 있다.
+    await soon(() => {
+      expect(save()).toHaveProperty("disabled", true);
+      expect(save()!.textContent).toBe("flow-save");
+    });
   }
 
   it("goes from an empty list to changed rows, and values stay text", async () => {
