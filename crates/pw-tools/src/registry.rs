@@ -77,6 +77,8 @@ pub struct ToolsRegistry {
     unpinned_index: RwLock<Option<Arc<Index>>>,
     /// 그 최신 판을 마지막으로 받아 본 (때, 성공). 잠금이 받기를 하나로 줄 세운다.
     unpinned_refresh: tokio::sync::Mutex<Option<(SystemTime, bool)>>,
+    /// 그 받기가 마지막으로 실패한 까닭(HTTP 상태 등). 성공하면 지운다.
+    unpinned_error: RwLock<Option<String>>,
     /// 디스크에서 읽은 그 최신 판의 캐시를 마지막으로 확인한 때(`latest.json` 의 `checkedAtMs`). 잠금은 디스크 읽기만 줄 세운다 —
     /// 받기(네트워크)를 기다리지 않고 캐시로 답하는 길([`Self::load_unpinned_cache`])이 받기의 잠금을 잡지 않게.
     unpinned_disk: tokio::sync::Mutex<Option<u64>>,
@@ -112,6 +114,7 @@ impl ToolsRegistry {
             state: Mutex::new(RefreshState::default()),
             unpinned_index: RwLock::new(None),
             unpinned_refresh: tokio::sync::Mutex::new(None),
+            unpinned_error: RwLock::new(None),
             unpinned_disk: tokio::sync::Mutex::new(None),
             unpinned_background: Arc::new(AtomicBool::new(false)),
             clock: Arc::new(SystemTime::now),
@@ -201,8 +204,10 @@ impl ToolsRegistry {
             return Ok(self.index());
         }
         self.latest_for(name).ok_or_else(|| {
+            let why = self.unpinned_error.read().unwrap().clone();
+            let why = why.map_or_else(String::new, |e| format!(" ({e})"));
             format!(
-                "could not get the latest tool registry for {name} — the definition built into Pitwall may be an expired preview build, so it is not installed from it; check the network and try again"
+                "could not get the latest tool registry for {name}{why} — the definition built into Pitwall may be an expired preview build, so it is not installed from it; check the network and try again"
             )
         })
     }
@@ -300,6 +305,7 @@ impl ToolsRegistry {
             Err(e) => Err(e),
         };
         let ok = result.is_ok();
+        *self.unpinned_error.write().unwrap() = result.as_ref().err().cloned();
         match result {
             Ok(index) => *self.unpinned_index.write().unwrap() = Some(Arc::new(index)),
             // 받아 둔 최신 판(또는 시작 때 읽은, 마지막으로 받은 최신 판의 캐시)은 그대로 둔다. 「마지막 캐시」(`load_last`)로는 물러나지

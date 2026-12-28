@@ -717,6 +717,8 @@ async fn without_the_latest_registry_the_unpinned_bundle_falls_back() {
     // 보이기는 지금 판으로 물러나지만 설치 · 업데이트는 하지 않는다(리뷰 F1 — 내장 정의는 만료본일 수 있다).
     let refused = r.installable_index("kotlin-lsp").unwrap_err();
     assert!(refused.contains("check the network"), "{refused}");
+    // 까닭(HTTP 상태)이 사람에게 보이는 글에도 있다. 로그를 켜지 않은 곳(CI 의 설치 예제)에는 이것뿐이다.
+    assert!(refused.contains("server answered 503"), "{refused}");
     // 다른 번들은 그대로 지금 판에서 설치한다.
     assert!(Arc::ptr_eq(
         &r.installable_index("rust-analyzer").unwrap(),
