@@ -18,6 +18,7 @@
 
 import type { Action } from "@pitwall/keymap";
 
+import { isWithin, relativePath } from "../file-tree/tree-model";
 import { isTabWindowGroup } from "../layout/dock-groups";
 import type { ProjectStrings } from "../layout/strings";
 import type { TabWindows } from "../layout/tab-windows";
@@ -44,11 +45,13 @@ export function editorActions(deps: {
   /** 클립보드에 쓴다. 시험은 가짜를 넘긴다. */
   copyText(text: string): Promise<void>;
   onCopyFailed(error: unknown): void;
+  /** 상대 경로의 기준(프로젝트 폴더). 단일 파일 창에는 없고, 그러면 「상대 경로 복사」 도 없다. */
+  projectRoot?(): string | undefined;
   /** 에디터 탭의 새 창. 단일 파일 창에는 없고, 그러면 액션도 없다. */
   tabWindows?: TabWindows;
   onWindowFailed?(): void;
 }): Action[] {
-  const { workspace } = deps;
+  const { workspace, projectRoot } = deps;
   const T = deps.strings.actions;
   const hasTab = () => workspace.tabHere() !== undefined;
   // 파일 문서 탭(git · DB 문서 탭이 아님) — 경로 복사 · 저장 · 뷰어 바꾸기는 파일에만 뜻이 있다.
@@ -169,6 +172,21 @@ export function editorActions(deps: {
         deps.copyText(tabParams(panel).path).catch(deps.onCopyFailed);
       }),
     },
+    ...(projectRoot
+      ? [
+          {
+            id: "editor.copyRelativePath",
+            label: T.copyRelativePath,
+            keywords: ["Copy Relative Path", "Copy Path From Repository Root"],
+            enabled: hasFileTab,
+            run: withTab((panel) => {
+              const { path, worktree } = tabParams(panel);
+              const root = [projectRoot(), worktree].find((r) => r && isWithin(path, r));
+              deps.copyText(relativePath(path, root)).catch(deps.onCopyFailed);
+            }),
+          },
+        ]
+      : []),
     {
       id: "editor.openAsText",
       label: T.openAsText,

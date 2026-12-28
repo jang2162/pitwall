@@ -23,6 +23,8 @@ import { create } from "zustand";
 
 import { LOCAL_MACHINE } from "../../checkout/checkout";
 import type { EditorWorkspace } from "../../editor/editor-workspace";
+import { type CopiedFile, type CopySource, setCopySource } from "../../files/copy-files";
+import { useCopyFiles } from "../../files/file-copy";
 import { useFirstShortcut, useKeymap, useRegisterActions } from "../../keymap/keymap-provider";
 import { keymapPlatform } from "../../keymap/platform";
 import { type ProjectStrings, useProjectStrings } from "../../layout/strings";
@@ -61,6 +63,8 @@ export interface ListedFile {
 
 export interface FileRequest {
   files: readonly ListedFile[];
+  /** 복사(`⌘C`)가 닿는 줄의 경로(보이는 차례). 고른 폴더면 그 안의 파일이 아니라 폴더 하나다. 없으면 `files` 의 것이다. */
+  rows?: readonly string[];
   worktree: string | undefined;
   /** 그 목록만의 항목(스테이징 · 되돌리기 …). 여는 항목과 복사 항목 사이에 둔다. */
   extra?: ReactNode;
@@ -78,6 +82,7 @@ type Command =
   | "openRevision"
   | "diff"
   | "diffLocal"
+  | "copy"
   | "copyName"
   | "copyRelativePath"
   | "copyPath";
@@ -85,7 +90,10 @@ type Command =
 interface Commands {
   openMenu(at: ContextMenuPoint, request: FileRequest): void;
   run(command: Command, request: FileRequest): void;
+  copied(request: FileRequest): Promise<CopiedFile[]>;
 }
+
+const copiedRows = ({ rows, files }: FileRequest) => [...new Set(rows ?? files.map((f) => f.path))];
 
 const current = (f: ListedFile) => f.now ?? f.path;
 
@@ -103,10 +111,18 @@ const focusedList = () =>
 export function useFileList(request: () => FileRequest, selectAll?: () => void) {
   const latest = useRef({ request, selectAll });
   latest.current = { request, selectAll };
+  const source = useRef<CopySource>({
+    any: () =>
+      windowCommands.getState().current !== undefined &&
+      copiedRows(latest.current.request()).length > 0,
+    files: () =>
+      windowCommands.getState().current?.copied(latest.current.request()) ?? Promise.resolve([]),
+  });
   return {
     listProps: {
       "data-keymap-context": "gitFiles",
       onFocus: useCallback((e: { currentTarget: Element }) => {
+        setCopySource(e.currentTarget, source);
         focused = {
           element: e.currentTarget,
           request: () => latest.current.request(),
@@ -114,6 +130,8 @@ export function useFileList(request: () => FileRequest, selectAll?: () => void) 
         };
       }, []),
     },
+    /** 창의 키맵이 쉬는 대화상자 안의 목록이 직접 부른다. */
+    copy: () => windowCommands.getState().current?.run("copy", latest.current.request()),
     /** 메뉴를 여는 사건이면 열고 `true`. 키로 열 때는 `row` 옆에. `files` 를 주면 고른 것 대신 그것의 메뉴다. */
     openMenu(event: MouseEvent | KeyboardEvent, row?: Element | null, asked = request()): boolean {
       const at = menuPoint(event, {
@@ -189,8 +207,9 @@ export function GitFiles({
       if (message) live.current.notify({ level: "error", title: message });
     },
   });
-  const live = useRef({ T, client, notify });
-  live.current = { T, client, notify };
+  const live = useRef({ T, client, notify, machine });
+  live.current = { T, client, notify, machine };
+  const copyFiles = useCopyFiles();
 
   const commands = useMemo((): Commands & {
     reveal(r: FileRequest): void;
@@ -224,6 +243,19 @@ export function GitFiles({
       const { T, notify } = live.current;
       if (quoted > 0) notify({ level: "warning", title: T.git.files.copiedQuoted(quoted) });
       if (hidden > 0) notify({ level: "warning", title: T.git.files.copiedHidden(hidden) });
+    };
+    const copied = async (request: FileRequest): Promise<CopiedFile[]> => {
+      const { worktree } = request;
+      const rows = copiedRows(request);
+      // 꼭대기를 알지 못해도 이름은 복사한다.
+      const top =
+        live.current.machine === LOCAL_MACHINE
+          ? await workTree(worktree).catch(() => undefined)
+          : undefined;
+      return rows.map((path) => ({
+        name: fileName(path),
+        ...(top !== undefined && { path: absolutePath(top, path), worktree }),
+      }));
     };
     const openDocuments = (specs: readonly GitDocumentSpec[], worktree: string | undefined) => {
       for (const spec of specs.slice(0, OPEN_MAX)) {
@@ -278,6 +310,7 @@ export function GitFiles({
           ),
           worktree,
         ),
+      copy: (request) => copyFiles(copied(request)),
       copyName: ({ files }) => copy(files.map((f) => fileName(f.path))),
       copyRelativePath: ({ files }) => copy(files.map((f) => f.path)),
       copyPath: async ({ files, worktree }) => {
@@ -287,6 +320,7 @@ export function GitFiles({
     };
     let opened = 0;
     return {
+      copied,
       run(command, request) {
         if (!command.startsWith("copy")) request.closeDialog?.();
         void Promise.resolve(jobs[command](request)).catch(failed);
@@ -335,7 +369,7 @@ export function GitFiles({
           .catch(failed);
       },
     };
-  }, [projectId, workspace, registry, platform, openWith]);
+  }, [projectId, workspace, registry, platform, openWith, copyFiles]);
 
   useEffect(() => {
     windowCommands.setState({ current: commands });
@@ -351,6 +385,8 @@ export function GitFiles({
   const keys = {
     open: useFirstShortcut("git.files.open"),
     diff: useFirstShortcut("git.files.diff"),
+    copy: useFirstShortcut("files.copy"),
+    copyRelativePath: useFirstShortcut("git.files.copyRelativePath"),
     copyPath: useFirstShortcut("git.files.copyPath"),
   };
 
@@ -388,8 +424,9 @@ export function GitFiles({
       <MenuSeparator />
       {extra}
       {extra && <MenuSeparator />}
+      {copiedRows(menu).length > 0 && item(F.copy, undefined, run("copy"), keys.copy)}
       {item(F.copyName, undefined, run("copyName"))}
-      {item(F.copyRelativePath, undefined, run("copyRelativePath"))}
+      {item(F.copyRelativePath, undefined, run("copyRelativePath"), keys.copyRelativePath)}
       {item(F.copyPath, undefined, run("copyPath"), keys.copyPath)}
       <MenuSeparator />
       {item(T.editor.actions.reveal(platform), one ?? machineReason ?? unreadable, () =>

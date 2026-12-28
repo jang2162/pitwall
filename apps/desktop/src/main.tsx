@@ -9,6 +9,7 @@ import { App } from "./App";
 import { bootDensity } from "./density/density";
 import { followFullScreen } from "./full-screen/full-screen";
 import { BundledI18nProvider } from "./i18n/i18n-provider";
+import { installPasteNames } from "./files/paste-names";
 import { FirstFrameMark, perfMarkRequested, perfScenarioRequested } from "./perf-mark";
 import { connectHost } from "./tauri-transport";
 import "./styles.css";
@@ -45,6 +46,7 @@ function preparePage() {
   pageDocument.documentElement.dataset.platform = platform.mac ? "mac" : "other";
   if (platform.mac) void followFullScreen();
   installTooltips();
+  installPasteNames();
 }
 
 /** 앱 페이지. */

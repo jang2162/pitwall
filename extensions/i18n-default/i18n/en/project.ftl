@@ -1076,6 +1076,8 @@ git-files-open = Open File
 git-files-open-revision = Open File at This Revision
 git-files-diff = Open Diff
 git-files-diff-local = Compare with File in Working Folder
+files-copy = Copy
+action-files-copy = Copy Files
 git-files-copy-name = Copy File Name
 git-files-select-all = Select All Files
 # $count: number of selected files. Accessible name of the menu

@@ -31,6 +31,7 @@ import { parseTheme } from "../theme/tokens";
 import { resetWindowFileTree } from "./project-view";
 import { fakeTreeLayout } from "./testing";
 import type { FsChanged } from "./tree-model";
+import { captureCopies } from "../test-support/copied-files";
 import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
@@ -481,4 +482,53 @@ it("re-roots at the worktree's project root when the active worktree changes", a
   expect(row("/work/demo/src")).toBeNull();
   const list = host.calls.filter((c) => c.method === "fs.list").at(-1)!;
   expect(list.params).toEqual({ projectId: "p1", worktree: "/work/wt", path: "/work/wt/demo" });
+});
+
+const COPY = { key: "c", code: "KeyC", metaKey: true };
+
+it("copies the picked files and folders in the order they are shown", async () => {
+  await mount();
+  await vi.waitFor(() => expect(row("/work/demo/src")).not.toBeNull());
+  const { copied, restore } = captureCopies();
+  await click(row("/work/demo/Cargo.toml")!);
+  await act(async () => {
+    tree().focus();
+    row("/work/demo/src")!.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }),
+    );
+  });
+  await press(COPY);
+  await vi.waitFor(() =>
+    expect(copied).toEqual([
+      [
+        { name: "src", path: "/work/demo/src" },
+        { name: "Cargo.toml", path: "/work/demo/Cargo.toml" },
+      ],
+    ]),
+  );
+  // 이름 쳐서 찾는 칸에 커서가 있으면 칸의 글을 복사하는 키다.
+  await press({ key: "c", code: "KeyC" });
+  expect(document.activeElement?.tagName).toBe("INPUT");
+  const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...COPY });
+  await act(async () => void document.activeElement!.dispatchEvent(event));
+  expect(event.defaultPrevented).toBe(false);
+  expect(copied).toHaveLength(1);
+  restore();
+});
+
+it("copies the relative path of the picked files, or of the open file from the editor", async () => {
+  await mount();
+  await vi.waitFor(() => expect(row("/work/demo/src")).not.toBeNull());
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+  const RELATIVE = { key: "Ç", code: "KeyC", metaKey: true, altKey: true, shiftKey: true };
+  await click(row("/work/demo/src")!);
+  await act(async () => tree().focus());
+  await press(RELATIVE);
+  expect(writeText).toHaveBeenLastCalledWith("src");
+  await click(row("/work/demo/Cargo.toml")!, "dblclick");
+  await vi.waitFor(() => expect(editorTabs()).toHaveLength(1));
+  await act(async () => (document.activeElement as HTMLElement).blur());
+  writeText.mockClear();
+  await press(RELATIVE);
+  expect(writeText).toHaveBeenLastCalledWith("Cargo.toml");
 });

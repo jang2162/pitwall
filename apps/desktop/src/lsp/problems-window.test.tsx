@@ -6,6 +6,7 @@
 //
 // CodeMirror 는 불러올 때 macOS 인지 정한다(navigator.platform) — 그래서 불러오기 전에 Mac 으로 둔다.
 
+import { captureCopies } from "../test-support/copied-files";
 import { EditorView } from "@codemirror/view";
 import type {
   ConfigView,
@@ -621,6 +622,25 @@ it("opens a diagnostic's place with a double click or Enter, shows the current f
   await keydown({ key: "Enter", code: "Enter" }, tree);
   await vi.waitFor(() => expect(view().state.doc.toString()).toBe("a\nb\n"));
   expect(view().state.selection.main.head).toBe(2);
+});
+
+it("copies the picked files, and leaves the key alone on a diagnostic", async () => {
+  treeHeight(400);
+  serveList(new Map([[MAIN, [diag(0, 3, "error")]]]));
+  serveCounts(() => ({ ...ZERO, error: 1 }));
+  await mount();
+  await openProblems();
+  await vi.waitFor(() => expect(problemRows()).toHaveLength(2));
+  const { copied, restore } = captureCopies();
+  const tree = document.querySelector<HTMLElement>('[data-tool-window="problems"] [role="tree"]')!;
+  await act(async () => tree.focus());
+  await act(async () => problemRows()[1]!.click());
+  await keydown({ key: "c", code: "KeyC", metaKey: true });
+  expect(copied).toEqual([]);
+  await act(async () => problemRows()[0]!.click());
+  await keydown({ key: "c", code: "KeyC", metaKey: true });
+  await vi.waitFor(() => expect(copied).toEqual([[{ name: MAIN.split("/").at(-1), path: MAIN }]]));
+  restore();
 });
 
 it("moves to the next error with F2 in the editor and wraps around (⑤)", async () => {

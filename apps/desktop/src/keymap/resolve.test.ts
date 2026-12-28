@@ -36,6 +36,7 @@ import { commitActions } from "../git/commit/commit-feature";
 import { remoteActions } from "../git/dialogs/git-remote-feature";
 import { branchActions } from "../git/git-branch-feature";
 import { gitDocumentActions } from "../git/documents/git-documents";
+import { fileCopyAction } from "../files/file-copy";
 import { gitFileActions } from "../git/files/file-menu";
 import { gitLogActions } from "../git/log/git-log-tool-window";
 import { fileHistoryAction } from "../git/history/git-history";
@@ -113,9 +114,11 @@ const ACTION_IDS = new Set(
       closeWindow: async () => {},
       copyText: async () => {},
       onCopyFailed() {},
+      projectRoot: () => undefined,
     }),
     ...fileOpsActions({
-      strings: fileTreeStrings((id) => id).actions,
+      strings: { ...fileTreeStrings((id) => id).actions, copyRelativePath: "" },
+      copyText() {},
       model: new FileTreeModel({ list: () => Promise.reject(new Error("none")) }),
       ops: { create: async () => undefined, rename: async () => undefined, remove: async () => {} },
       canOpenTerminal: () => true,
@@ -289,6 +292,7 @@ const ACTION_IDS = new Set(
       { parent: "parent", child: "child" },
       { chosen: () => undefined, goToParent() {}, goToChild() {} },
     ),
+    fileCopyAction(KO_PROJECT.git.files.copyAction, () => {}),
     ...gitFileActions(KO_PROJECT.git.files, { run: () => {} }),
     ...gitDocumentActions({
       source: () => undefined,

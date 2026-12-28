@@ -267,6 +267,8 @@ function ConflictList({
     } else if (e.code === "KeyA" && (mac ? e.metaKey : e.ctrlKey))
       // 대화상자가 떠 있는 동안 창의 키맵은 쉰다(keymap-provider.tsx) — `git.files.selectAll` 이 오지 않는다.
       setPicked(pickAll(keys, picked));
+    else if (e.code === "KeyC" && (mac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey)
+      list.copy();
     else if (e.key === "Enter" && lead) onMerge(lead);
     else return;
     e.preventDefault();

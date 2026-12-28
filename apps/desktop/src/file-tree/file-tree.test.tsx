@@ -15,7 +15,10 @@ import { fakeTreeLayout } from "./testing";
 import { FileTreeModel } from "./tree-model";
 import { ariaTreeProblems } from "../test-support/aria-tree";
 
-vi.mock("../keymap/keymap-provider", () => ({ useKeymapPopup: () => {} }));
+vi.mock("../keymap/keymap-provider", () => ({
+  useKeymapPopup: () => {},
+  useFirstShortcut: (action: string) => ({ "files.copy": "⌘C" })[action],
+}));
 
 /** 닫힌 메뉴가 포커스를 돌려주는 두 그림을 기다린다. */
 const settleFrames = () => act(async () => new Promise((r) => setTimeout(r, 60)));
@@ -50,8 +53,8 @@ function modelOf(folders: Record<string, FsEntry[]>, dimmed?: (paths: string[]) 
 
 let root: Root | undefined;
 let handlers: {
-  [K in Exclude<keyof Required<FileTreeHandlers>, "ops">]: ReturnType<typeof vi.fn>;
-} & Pick<FileTreeHandlers, "ops">;
+  [K in Exclude<keyof Required<FileTreeHandlers>, "ops" | "copyFiles">]: ReturnType<typeof vi.fn>;
+} & Pick<FileTreeHandlers, "ops" | "copyFiles">;
 
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -344,6 +347,11 @@ it("copies the absolute and the relative path and finds in the folder from the c
     await vi.waitFor(() => expect(document.querySelector("[role=menu]")).toBeNull());
     await settleFrames();
   };
+  const copy = vi.fn();
+  handlers.copyFiles = { of: (path) => ({ name: path.split("/").at(-1)!, path }), copy };
+  await render(model);
+  await pick("복사⌘C");
+  expect(copy).toHaveBeenLastCalledWith([{ name: "lib.rs", path: "/r/src/lib.rs" }]);
   await pick("절대 경로 복사");
   expect(handlers.copy).toHaveBeenLastCalledWith("/r/src/lib.rs");
   await pick("상대 경로 복사");

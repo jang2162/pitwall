@@ -1051,6 +1051,8 @@ git-files-open = 파일 열기
 git-files-open-revision = 이 리비전의 파일 열기
 git-files-diff = diff 열기
 git-files-diff-local = 작업 폴더의 파일과 비교
+files-copy = 복사
+action-files-copy = 파일 복사
 git-files-copy-name = 파일 이름 복사
 git-files-select-all = 파일 모두 선택
 # $count: 고른 파일 수. 메뉴의 접근성 이름

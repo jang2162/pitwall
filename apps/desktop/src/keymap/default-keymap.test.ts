@@ -156,6 +156,15 @@ describe("default keymap overlaps", () => {
         ["⌘D", ["editor.duplicateLine [editorFocus]", "git.files.diff [gitFiles]"]],
         // 파일 트리의 이름 바꾸기와 에디터의 rename(M4-12 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「코드」 · 「파일 트리」, 포커스로 갈린다).
         ["⇧F6", ["fileTree.rename [fileTree]", "lsp.rename [editorFocus]"]],
+        // 상대 경로 복사: 파일 트리, 파일 목록, 그 밖(열린 탭의 파일).
+        [
+          "⌥⇧⌘C",
+          [
+            "fileTree.copyRelativePath [fileTree]",
+            "editor.copyRelativePath [!toolWindowFocus]",
+            "git.files.copyRelativePath [gitFiles]",
+          ],
+        ],
         // 업데이트(풀, M2-20)와 터미널의 새 탭 — IntelliJ 처럼 터미널에 포커스가 있으면 새 탭이다.
         ["⌘T", ["terminal.newTab [terminalFocus]", "git.pull.open []"]],
         // 변경 롤백(M2) 과 테이블 데이터의 변경 되돌리기(M3-17 — 10-ui 「기본 단축키 (IntelliJ 기준)」 의 「DB」, 테이블 데이터에 포커스가 있을 때만).
@@ -200,6 +209,15 @@ describe("default keymap overlaps", () => {
         ],
         // 파일 트리의 이름 바꾸기와 에디터의 rename(M4-12).
         ["Shift+F6", ["fileTree.rename [fileTree]", "lsp.rename [editorFocus]"]],
+        // 상대 경로 복사: 파일 트리, 파일 목록, 그 밖(열린 탭의 파일).
+        [
+          "Ctrl+Alt+Shift+C",
+          [
+            "fileTree.copyRelativePath [fileTree]",
+            "editor.copyRelativePath [!toolWindowFocus]",
+            "git.files.copyRelativePath [gitFiles]",
+          ],
+        ],
         // 터미널의 복사와 결과 그리드의 다른 형식으로 복사(M3-16) — 포커스 범위가 갈린다.
         [
           "Ctrl+Shift+C",
@@ -249,6 +267,15 @@ describe("default keymap overlaps", () => {
         ],
         // 파일 트리의 이름 바꾸기와 에디터의 rename(M4-12).
         ["Shift+F6", ["fileTree.rename [fileTree]", "lsp.rename [editorFocus]"]],
+        // 상대 경로 복사: 파일 트리, 파일 목록, 그 밖(열린 탭의 파일).
+        [
+          "Ctrl+Alt+Shift+C",
+          [
+            "fileTree.copyRelativePath [fileTree]",
+            "editor.copyRelativePath [!toolWindowFocus]",
+            "git.files.copyRelativePath [gitFiles]",
+          ],
+        ],
         [
           "Ctrl+Shift+C",
           [

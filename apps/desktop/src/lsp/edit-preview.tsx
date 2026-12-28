@@ -9,6 +9,9 @@ import { unifiedMergeView } from "@codemirror/merge";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { MachineMark } from "../checkout/machine-mark";
+import { useCopyFiles } from "../files/file-copy";
+import { keymapPlatform } from "../keymap/platform";
+import { activeWorktree } from "../open-with/active-worktree";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import type { LspEditStrings } from "./edit-strings";
@@ -65,6 +68,8 @@ function EditPreview({
     setPicked(i);
     items.current[i]?.focus();
   };
+  const copyFiles = useCopyFiles();
+  const mac = keymapPlatform(navigator.userAgent) === "mac";
   const tag = (f: PreviewFile) =>
     f.op === "create"
       ? T.create
@@ -121,6 +126,18 @@ function EditPreview({
                 else if (e.key === "ArrowUp") pick(Math.max(i - 1, 0));
                 else if (e.key === "Home") pick(0);
                 else if (e.key === "End") pick(files.length - 1);
+                else if (
+                  e.code === "KeyC" &&
+                  (mac ? e.metaKey : e.ctrlKey) &&
+                  !e.shiftKey &&
+                  !e.altKey
+                )
+                  copyFiles([
+                    {
+                      name: baseName(f.path),
+                      ...(f.machine === undefined && { path: f.path, worktree: activeWorktree() }),
+                    },
+                  ]);
                 else return;
                 e.preventDefault();
               }}

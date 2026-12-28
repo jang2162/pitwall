@@ -43,7 +43,10 @@ import { useStore } from "zustand";
 
 import type { FsCopied, FsCreated, FsMoved, FsTrashed } from "@pitwall/rpc-client";
 
+import { baseName } from "../editor/editor-tabs";
 import { useEditorWorkspace } from "../editor/editor-workspace";
+import { type CopiedFile, useCopySource } from "../files/copy-files";
+import { useCopyFiles } from "../files/file-copy";
 import { useGitDecoration } from "../git/git-status";
 import { nestedRepository } from "../git/history/git-history";
 import { useGitHistoryStrings } from "../git/history/strings";
@@ -54,10 +57,16 @@ import {
   gitToneClass,
 } from "../git/git-status-mark";
 import { useAppStrings } from "../i18n/app-strings";
-import { useKeymap, useRegisterActions, useRegistryVersion } from "../keymap/keymap-provider";
+import {
+  useFirstShortcut,
+  useKeymap,
+  useRegisterActions,
+  useRegistryVersion,
+} from "../keymap/keymap-provider";
 import { showPanel } from "../layout/project-layout";
 import { useProjectStrings } from "../layout/strings";
 import { useNotify } from "../notifications/notifications";
+import { LOCAL_MACHINE } from "../checkout/checkout";
 import { useActiveMachine } from "../open-with/active-worktree";
 import { REVEAL_TOOLS, useOpenWith } from "../open-with/open-with";
 import { findInFolder } from "../search/find-in-files";
@@ -85,8 +94,8 @@ import { trackTreeDrag, type TreeDragState } from "./tree-drag";
 import { dropFolderAt, folderOf, tauriDropNative } from "./tree-drop";
 import {
   type FileTreeModel,
-  isWithin,
-  separatorOf,
+  pickedPaths,
+  relativePath,
   type TreeEntry,
   type TreeRow,
 } from "./tree-model";
@@ -102,17 +111,16 @@ function useModelVersion(model: FileTreeModel): number {
   );
 }
 
-function relativePath(path: string, root: string | undefined): string {
-  if (root === undefined || !isWithin(path, root)) return path;
-  if (path === root) return ".";
-  const sep = separatorOf(root);
-  return path.slice(root.endsWith(sep) ? root.length : root.length + 1);
-}
-
 export interface FileTreeHandlers {
   /** 파일을 연다. `preview` 면 미리보기 탭. */
   open(path: string, preview: boolean): void;
   copy(text: string): void;
+  /** 이름과 파일을 함께 복사한다(src/files/copy-files.ts). 없으면 메뉴에서 뺀다. */
+  copyFiles?: {
+    /** 복사할 파일. 다른 머신의 트리면 경로가 없다. */
+    of(path: string): CopiedFile;
+    copy(files: readonly CopiedFile[]): void;
+  };
   /** 없으면 메뉴에서 뺀다. */
   reveal?(path: string): void;
   openWith?(path: string): void;
@@ -256,6 +264,8 @@ export function FileTree({
   className?: string;
 }) {
   const strings = useFileTreeStrings();
+  const copyKey = useFirstShortcut("files.copy");
+  const relativeKey = useFirstShortcut("fileTree.copyRelativePath");
   const treeStrings = useAppStrings().tree;
   const projectStrings = useProjectStrings();
   const project = projectStrings.editor;
@@ -327,6 +337,10 @@ export function FileTree({
     },
     idPrefix: "file-tree-row",
   });
+  useCopySource(scrollRef, {
+    any: () => handlers.copyFiles !== undefined && pickedPaths(model).length > 0,
+    files: () => pickedPaths(model).map((p) => handlers.copyFiles!.of(p)),
+  });
   const rowOf = (path: string | undefined) => rows.find((r) => r.entry.path === path);
 
   const virtualizer = useVirtualizer({
@@ -387,10 +401,7 @@ export function FileTree({
     });
   };
   /** 복사할 경로: 여럿이면 고른 것 모두(폴더와 그 안의 것을 함께 골랐으면 둘 다). */
-  const copied = () =>
-    many
-      ? rows.map((r) => r.entry.path).filter((p) => picked.selected.includes(p))
-      : [target!.path];
+  const copied = () => (many ? pickedPaths(model) : [target!.path]);
   const menuFolder = (entry: TreeEntry | undefined) =>
     entry && root !== undefined ? folderOf(entry, root) : root;
 
@@ -496,10 +507,23 @@ export function FileTree({
             <MenuSeparator />
           </>
         )}
+        {handlers.copyFiles && (
+          <MenuItem
+            shortcut={copyKey}
+            disabled={!target}
+            onSelect={() => {
+              const { of, copy } = handlers.copyFiles!;
+              if (target) copy(copied().map(of));
+            }}
+          >
+            {projectStrings.git.files.copy}
+          </MenuItem>
+        )}
         <MenuItem disabled={!target} onSelect={() => target && handlers.copy(copied().join("\n"))}>
           {project.actions.copyPath}
         </MenuItem>
         <MenuItem
+          shortcut={relativeKey}
           disabled={!target}
           onSelect={() =>
             target &&
@@ -733,16 +757,30 @@ export function FileTreeToolWindow(_props: IDockviewPanelProps) {
     [workspace],
   );
 
+  const copyText = useCallback(
+    (text: string) =>
+      void navigator.clipboard.writeText(text).catch((e: unknown) =>
+        latest.current.notify({
+          level: "error",
+          title: latest.current.editorStrings.copyFailed,
+          body: errorText(e),
+        }),
+      ),
+    [],
+  );
+  const copyFiles = useCopyFiles();
+
   const actions = useMemo(
     () =>
       fileOpsActions({
-        strings: strings.actions,
+        strings: { ...strings.actions, copyRelativePath: strings.copyRelativePath },
+        copyText,
         model,
         ops,
         canOpenTerminal: () => client !== undefined,
         openInTerminal,
       }),
-    [strings, model, ops, client, openInTerminal],
+    [strings, model, ops, client, openInTerminal, copyText],
   );
   useRegisterActions(actions);
 
@@ -792,14 +830,14 @@ export function FileTreeToolWindow(_props: IDockviewPanelProps) {
           if (!preview && panel) requestAnimationFrame(() => workspace.view(panel.id)?.focus());
         });
       },
-      copy: (text) =>
-        void navigator.clipboard.writeText(text).catch((e: unknown) =>
-          latest.current.notify({
-            level: "error",
-            title: latest.current.editorStrings.copyFailed,
-            body: errorText(e),
-          }),
-        ),
+      copy: copyText,
+      copyFiles: {
+        of: (path) => ({
+          name: baseName(path),
+          ...(machine === LOCAL_MACHINE && { path, worktree: treeScope.getState().worktree }),
+        }),
+        copy: copyFiles,
+      },
       reveal: (path) => {
         const t = target(path);
         if (t) void run(t, REVEAL_TOOLS[platform]);
@@ -823,7 +861,20 @@ export function FileTreeToolWindow(_props: IDockviewPanelProps) {
     };
     // `actionsVersion` 은 읽지 않지만 바뀌면 다시 만든다(`isAvailable` 의 답이 바뀐다).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, workspace, run, openPopup, platform, ops, openInTerminal, registry, actionsVersion]);
+  }, [
+    model,
+    workspace,
+    run,
+    openPopup,
+    platform,
+    ops,
+    openInTerminal,
+    registry,
+    actionsVersion,
+    copyText,
+    copyFiles,
+    machine,
+  ]);
 
   return (
     <div

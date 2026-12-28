@@ -14,6 +14,7 @@ import "@xterm/xterm/css/xterm.css";
 import type { IDockviewPanelProps } from "dockview-react";
 import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { readClipboardText } from "../files/paste-names";
 import { useStore } from "zustand";
 
 import type { DockviewApi } from "dockview-react";
@@ -351,7 +352,7 @@ function TerminalPanel({
         focusActive,
         startRename: setEditing,
         writeClipboard: (text) => navigator.clipboard.writeText(text),
-        readClipboard: () => navigator.clipboard.readText(),
+        readClipboard: () => readClipboardText(),
         onClipboardFailed: (title, e) => notify({ level: "error", title, body: String(e) }),
       }),
     [T, tabs, notify, focusActive, openTarget, closeTab],

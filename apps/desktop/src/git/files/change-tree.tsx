@@ -104,6 +104,9 @@ export function ChangeTree<F extends TreeFile>({
   const scroller = useRef<HTMLDivElement>(null);
   const request = (of: Picked) => ({
     files: tree.reached(new Set(of.selected)).map(listed),
+    rows: nodes
+      .filter((node) => of.selected.includes(tree.keyOf(node)))
+      .map((node) => (node.kind === "folder" ? node.path : node.item.path)),
     worktree,
   });
   const ui = useTree({

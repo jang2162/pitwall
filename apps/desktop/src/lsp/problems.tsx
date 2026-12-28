@@ -23,6 +23,7 @@ import { useStore } from "zustand";
 
 import { targetView } from "../editor/editor-ops";
 import { type EditorWorkspace, useEditorWorkspace } from "../editor/editor-workspace";
+import { useCopySource } from "../files/copy-files";
 import { useKeymap, useRegisterActions } from "../keymap/keymap-provider";
 import { type ProjectStrings, useProjectStrings } from "../layout/strings";
 import { useActiveWorktree } from "../open-with/active-worktree";
@@ -435,6 +436,18 @@ function ProblemsView({
       else if (row) goTo(row.path, row.diagnostic);
     },
     idPrefix: "problem",
+  });
+
+  const pickedFiles = () => rows.filter((r) => r.kind === "file" && ui.isPicked(rowKey(r)));
+  useCopySource(scrollRef, {
+    any: () => pickedFiles().length > 0,
+    // 진단은 이 머신의 언어 서버 것이다.
+    files: () =>
+      pickedFiles().map(({ path }) => ({
+        name: baseName(path),
+        path,
+        worktree: connection.worktree,
+      })),
   });
 
   const virtualizer = useVirtualizer({

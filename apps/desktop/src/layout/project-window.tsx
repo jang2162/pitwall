@@ -91,6 +91,7 @@ import { useTabSwitcher } from "../editor/tab-switcher";
 import { useUnsavedPrompt } from "../editor/unsaved-dialog";
 import { FileTreeToolWindow } from "../file-tree/file-tree";
 import { treeScope, useProjectView, windowFileTree } from "../file-tree/project-view";
+import { FileCopy } from "../files/file-copy";
 import { FileWatch } from "../fs/file-watch";
 import { DbConnectionFeature } from "../db/connection/connection-feature";
 import { DbExplorerToolWindow } from "../db/explorer/explorer-feature";
@@ -1495,6 +1496,7 @@ function ProjectWindowBody({
         onWindowFailed: () =>
           notify({ level: "error", title: strings.editor.actions.newWindowFailed }),
         copyText: (text) => navigator.clipboard.writeText(text),
+        projectRoot: () => windowFileTree().getRoot(),
         onCopyFailed: (e) =>
           notify({ level: "error", title: strings.editor.copyFailed, body: errorText(e) }),
       }),
@@ -1586,6 +1588,7 @@ function ProjectWindowBody({
                             {activeProject !== undefined && (
                               <GitDocuments projectId={activeProject} workspace={workspace} />
                             )}
+                            <FileCopy />
                             {activeProject !== undefined && (
                               <GitFiles projectId={activeProject} workspace={workspace} />
                             )}

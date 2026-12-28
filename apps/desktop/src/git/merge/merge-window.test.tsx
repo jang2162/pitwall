@@ -5,6 +5,7 @@
 // 저장소에 풀고 계속하면 머지 커밋이 그 바이트로 생기는지 본다). 이 시험은 창이 그 `expected` 를 보내는지와 [계속] · [중단] 이 맞는
 // RPC 를 부르는지 본다 — 둘을 이어 「창에서 커밋까지」다.
 
+import { captureCopies } from "../../test-support/copied-files";
 import { EditorView } from "@codemirror/view";
 import { ActionRegistry } from "@pitwall/keymap";
 import type {
@@ -1047,6 +1048,19 @@ it("selects conflicts and copies their paths, leaving the pick buttons to their 
     );
   });
   expect(grid.querySelectorAll('[aria-selected="true"]')).toHaveLength(paths.length);
+  // 대화상자가 떠 있는 동안 창의 키맵은 쉰다. 목록이 직접 받는다.
+  const files = captureCopies();
+  await act(async () => {
+    grid.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "c", code: "KeyC", metaKey: true, bubbles: true }),
+    );
+  });
+  await vi.waitFor(() =>
+    expect(files.copied.map((c) => c.map((f) => f.name))).toEqual([
+      paths.map((p) => p.split("/").at(-1)),
+    ]),
+  );
+  files.restore();
   await act(async () => {
     conflictRow(paths[0]!)!.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),

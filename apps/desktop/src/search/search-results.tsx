@@ -12,6 +12,8 @@ import { File, Square } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import { useEditorWorkspace } from "../editor/editor-workspace";
+import { LOCAL_MACHINE } from "../checkout/checkout";
+import { type CopiedFile, useCopySource } from "../files/copy-files";
 import type { UsageFile } from "../lsp/navigation";
 import { NOTHING, type Picked } from "../ui/tree/selection";
 import { TreeArrow, treeRowClass } from "../ui/tree/tree-row";
@@ -107,6 +109,11 @@ function PinnedResults({ session, query }: { session: FindSession; query: string
           </button>
         )
       }
+      place={({ path }) =>
+        snapshot.machine === undefined || snapshot.machine === LOCAL_MACHINE
+          ? { path, worktree: snapshot.params?.worktree ?? undefined }
+          : {}
+      }
       open={(file, line) => openSnapshotRow(workspace, snapshot, { file, line })}
     />
   );
@@ -120,6 +127,9 @@ function PinnedUsages({ title, files }: { title: string; files: readonly UsageFi
       files={files}
       version={files}
       label={title}
+      place={({ path, worktree, machine }) =>
+        machine === undefined || machine === LOCAL_MACHINE ? { path, worktree } : {}
+      }
       open={(file, line) =>
         void workspace.navigateTo(
           {
@@ -144,6 +154,7 @@ function ResultTree<F extends TreeFile>({
   label,
   status,
   action,
+  place,
   open,
 }: {
   files: readonly F[];
@@ -152,6 +163,8 @@ function ResultTree<F extends TreeFile>({
   label: string;
   status?: ReactNode;
   action?: ReactNode;
+  /** 복사할 파일의 자리. 다른 머신의 파일이면 빈 것이다. */
+  place(file: F): Pick<CopiedFile, "path" | "worktree">;
   open(file: F, line: SearchLine): void;
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -189,6 +202,13 @@ function ResultTree<F extends TreeFile>({
       else if (row) open(row.file, row.line);
     },
     idPrefix: "search-result",
+  });
+
+  const pickedFiles = () =>
+    rows.flatMap((r) => (r.kind === "file" && ui.isPicked(rowKey(r)) ? [r.file] : []));
+  useCopySource(scrollRef, {
+    any: () => pickedFiles().length > 0,
+    files: () => pickedFiles().map((f) => ({ name: baseName(f.path), ...place(f) })),
   });
 
   const virtualizer = useVirtualizer({

@@ -4,6 +4,7 @@
 // 고르기 · 상세 · 여럿을 고른 합친 변경 · 비교, 우클릭의 쓰기(브랜치 · cherry-pick · reset 확인 · 되돌리기), 라벨 끌어 놓기, ref 바뀜에 다시 받기.
 // canvas 는 기록기(testing.ts)로 바꿔 그린 것을 본다. M2-15 의 액션(`git.showCommit` 등)은 레지스트리에 가짜로 둔다.
 
+import { captureCopies } from "../../test-support/copied-files";
 import { TOAST } from "../../test-support/toasts";
 import { ActionRegistry } from "@pitwall/keymap";
 import type {
@@ -1630,6 +1631,31 @@ it("selects all, extends with ⇧ arrows and copies paths from the keyboard", as
   await press({ key: "c", code: "KeyC", metaKey: true, shiftKey: true });
   await vi.waitFor(() => expect(copied).toHaveBeenCalled());
   expect(copied.mock.lastCall![0].split("\n")).toHaveLength(3);
+});
+
+it("copies files with their place on disk, and a folder as itself", async () => {
+  workTreeHas();
+  await openFiles();
+  const { copied, restore } = captureCopies();
+  await clickFile("Cargo.lock");
+  const folder = document.querySelector<HTMLElement>('[data-git-change-folder="src/main"]')!;
+  await act(async () => {
+    folder.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, metaKey: true }),
+    );
+  });
+  await act(async () => folder.closest<HTMLElement>("[role=tree]")!.focus());
+  await press({ key: "c", code: "KeyC", metaKey: true });
+  // 폴더 먼저 보인다. 고른 폴더 안의 파일은 따로 넣지 않는다.
+  await vi.waitFor(() =>
+    expect(copied).toEqual([
+      [
+        { name: "main", path: "/work/demo/src/main" },
+        { name: "Cargo.lock", path: "/work/demo/Cargo.lock" },
+      ],
+    ]),
+  );
+  restore();
 });
 
 it("drops the files of a folded folder from the selection", async () => {

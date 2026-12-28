@@ -3,6 +3,7 @@
 // 옵션이 `search.text` 인자로 가고, 입력을 바꾸면 이전 스트림에 `stream.cancel` 이 가고, 상한을 넘으면 「더 있음」, 결과에서 Enter →
 // 그 줄이 열린다. 고정(⌘Enter) · 「검색 결과」 툴 윈도우 · 파일 트리 「이 폴더에서 찾기」 · 미리보기의 일치 강조도 본다.
 
+import { captureCopies } from "../test-support/copied-files";
 import type {
   ConfigView,
   FsEntry,
@@ -561,6 +562,12 @@ it("pins the results to the Search Results tool window with ⌘Enter and opens a
   expect(ariaTreeProblems(tree)).toEqual([]);
   tree.focus();
   await press({ code: "ArrowDown", key: "ArrowDown" }, tree);
+  const { copied, restore } = captureCopies();
+  await press({ code: "KeyC", key: "c", metaKey: true }, tree);
+  await vi.waitFor(() =>
+    expect(copied).toEqual([[{ name: "lib.rs", path: "/work/demo/src/lib.rs" }]]),
+  );
+  restore();
   await press({ code: "ArrowDown", key: "ArrowDown" }, tree);
   await press({ code: "Enter", key: "Enter" }, tree);
   await vi.waitFor(() =>

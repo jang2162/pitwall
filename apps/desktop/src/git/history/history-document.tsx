@@ -315,6 +315,8 @@ export function HistoryDocument({
     return {
       worktree,
       noHistory: true,
+      // 줄은 커밋이지 파일이 아니다.
+      rows: [],
       files: of.map((r) => ({
         path: r.path,
         now: path,

@@ -4,6 +4,7 @@
 
 import { type MouseEvent, type ReactNode, useState } from "react";
 
+import { readClipboardText } from "../files/paste-names";
 import { useProjectStrings } from "../layout/strings";
 import { useNotify } from "../notifications/notifications";
 import { ContextMenu, MenuItem, MenuSeparator, useContextMenu } from "../ui/context-menu";
@@ -23,8 +24,7 @@ export function useConsoleMenu(view: XtermView | undefined): {
   const copy = (text: string) =>
     void navigator.clipboard.writeText(text).catch(failed(T.copyFailed));
   const paste = () =>
-    void navigator.clipboard
-      .readText()
+    void readClipboardText()
       .then((text) => view?.term.paste(text))
       .catch(failed(T.pasteFailed));
   return {

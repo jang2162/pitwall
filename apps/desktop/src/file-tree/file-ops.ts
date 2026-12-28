@@ -25,7 +25,14 @@ import type { EditorWorkspace } from "../editor/editor-workspace";
 import type { NotificationInput } from "../notifications/notifications";
 import type { FileTreeStrings } from "./strings";
 import { folderOf } from "./tree-drop";
-import { type FileTreeModel, isWithin, joinPath, parentOf } from "./tree-model";
+import {
+  type FileTreeModel,
+  isWithin,
+  joinPath,
+  parentOf,
+  pickedPaths,
+  relativePath,
+} from "./tree-model";
 
 /** Finder 드롭 들여오기의 결과(apps/desktop/src-tauri/src/drop_import.rs → crates/pw-fs `Imported`). */
 export interface DropImported {
@@ -308,7 +315,8 @@ function selectedEntry(model: FileTreeModel): string | undefined {
  * 「파일 트리」 묶음 — `when = "fileTree"` 라 트리에 포커스가 있을 때만 키로 돈다.
  */
 export function fileOpsActions(deps: {
-  strings: FileTreeStrings["actions"];
+  strings: FileTreeStrings["actions"] & Pick<FileTreeStrings, "copyRelativePath">;
+  copyText(text: string): void;
   model: FileTreeModel;
   ops: Pick<FileOps, "create" | "rename" | "remove">;
   canOpenTerminal(): boolean;
@@ -351,6 +359,18 @@ export function fileOpsActions(deps: {
       keywords: ["Delete", "Move to Trash", "삭제", "휴지통"],
       enabled: () => model.targets().length > 0,
       run: () => void ops.remove(model.targets()),
+    },
+    {
+      id: "fileTree.copyRelativePath",
+      label: T.copyRelativePath,
+      keywords: ["Copy Relative Path", "Copy Path From Project Root"],
+      enabled: () => pickedPaths(model).length > 0,
+      run: () =>
+        deps.copyText(
+          pickedPaths(model)
+            .map((path) => relativePath(path, model.getRoot()))
+            .join("\n"),
+        ),
     },
     {
       id: "fileTree.openInTerminal",

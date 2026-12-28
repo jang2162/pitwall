@@ -95,6 +95,7 @@ function Header(props: IDockviewPanelHeaderProps<EditorTabParams>) {
   const closeLabel = T.actions.closeTab;
   // macOS 의 기본 키는 「탭 또는 창 닫기」(`window.close` — 활성 탭이 있으면 그 탭)에 있다.
   const closeTabKey = useFirstShortcut("editor.closeTab");
+  const relativeKey = useFirstShortcut("editor.copyRelativePath");
   const closeEitherKey = useFirstShortcut("window.close");
   const closeKey = closeTabKey ?? closeEitherKey;
   useLayoutEffect(() => {
@@ -192,6 +193,11 @@ function Header(props: IDockviewPanelHeaderProps<EditorTabParams>) {
         )}
         <MenuSeparator />
         <MenuItem onSelect={() => run("editor.copyPath")}>{T.actions.copyPath}</MenuItem>
+        {registry.get("editor.copyRelativePath") && (
+          <MenuItem shortcut={relativeKey} onSelect={() => run("editor.copyRelativePath")}>
+            {T.actions.copyRelativePath}
+          </MenuItem>
+        )}
         <MenuItem onSelect={() => run("editor.reveal")}>{T.actions.reveal(platform)}</MenuItem>
         <MenuItem onSelect={() => run("openWith.popup")}>{openWith.action}</MenuItem>
         {!params.git && !params.db && registry.isAvailable("git.showFileHistory") && (

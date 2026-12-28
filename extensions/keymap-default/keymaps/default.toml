@@ -450,6 +450,31 @@ action = "fileTree.delete"
 mac = "delete"
 when = "fileTree"
 
+# 복사(src/files/copy-files.ts)는 파일을 보이는 트리와 목록이 함께 쓴다. 찾기 칸은 목록의 밖이라 칸에서는 글의 복사다. 상대 경로 복사는
+# IntelliJ 의 Copy Reference 와 같은 키다. 에디터의 것은 툴 윈도우 밖에서만 듣는다 — 다른 창에서 누른 키가 보이지 않는 탭의 경로를
+# 복사하지 않게.
+
+[[bindings]]
+action = "files.copy"
+mac = "cmd+c"
+win = "ctrl+c"
+linux = "ctrl+c"
+when = "fileTree || gitFiles || searchResults || problems"
+
+[[bindings]]
+action = "fileTree.copyRelativePath"
+mac = "cmd+alt+shift+c"
+win = "ctrl+alt+shift+c"
+linux = "ctrl+alt+shift+c"
+when = "fileTree"
+
+[[bindings]]
+action = "editor.copyRelativePath"
+mac = "cmd+alt+shift+c"
+win = "ctrl+alt+shift+c"
+linux = "ctrl+alt+shift+c"
+when = "!toolWindowFocus"
+
 # 터미널(src/terminal/terminal-keys.ts, 10-ui 「키맵 엔진 설계 (`packages/keymap`)」 의 「터미널」). 터미널이 포커스를 가지면 키는 대부분 셸로 가고, `when` 이 `terminalFocus` 를
 # 읽는 바인딩과 창 단위 액션만 앱이 받는다. macOS 의 복사 · 붙여넣기는 네이티브 Edit 메뉴의 ⌘C · ⌘V 가 한다. 터미널의 ⌘W 는 탭을 닫는다
 # (IntelliJ 와 같다) — 메뉴 「닫기」(`window.close`)가 같은 키라 메뉴로 또 오는 것은 keymap-provider.tsx 의 중복 가드가 버린다.
@@ -603,6 +628,13 @@ action = "git.files.copyPath"
 mac = "cmd+shift+c"
 win = "ctrl+shift+c"
 linux = "ctrl+shift+c"
+when = "gitFiles"
+
+[[bindings]]
+action = "git.files.copyRelativePath"
+mac = "cmd+alt+shift+c"
+win = "ctrl+alt+shift+c"
+linux = "ctrl+alt+shift+c"
 when = "gitFiles"
 
 [[bindings]]

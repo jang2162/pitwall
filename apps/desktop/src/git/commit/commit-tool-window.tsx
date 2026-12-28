@@ -527,6 +527,13 @@ function CommitList({
     const conflict = items.length === 1 && items[0]!.group === "conflicts" ? items[0] : undefined;
     return {
       worktree: activeWorktree(),
+      rows: rows.flatMap((row) => {
+        if (!of.selected.includes(rowKey(row))) return [];
+        if (row.kind === "file") return [row.item.path];
+        if (row.kind === "folder") return [row.path];
+        // 묶음(변경 · 스테이징됨)은 폴더가 아니다. 그 안의 파일이다.
+        return row.kind === "group" ? groups[row.group].map((i) => i.path) : [];
+      }),
       files: items.map((item) => {
         const diff = previewSpec(item);
         return {

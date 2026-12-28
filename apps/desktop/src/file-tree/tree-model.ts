@@ -633,3 +633,20 @@ export class FileTreeModel {
     return rows;
   }
 }
+
+/** 고른 줄의 경로(보이는 차례). 이어 붙인 줄이면 맨 안 폴더다. */
+export function pickedPaths(model: FileTreeModel): string[] {
+  const chosen = new Set(model.picked().selected);
+  return model
+    .rows()
+    .filter((r) => chosen.has(r.entry.path) || r.through.some((p) => chosen.has(p)))
+    .map((r) => r.entry.path);
+}
+
+/** `root` 기준 경로. 밖이면 그대로다. */
+export function relativePath(path: string, root: string | undefined): string {
+  if (root === undefined || !isWithin(path, root)) return path;
+  if (path === root) return ".";
+  const sep = separatorOf(root);
+  return path.slice(root.endsWith(sep) ? root.length : root.length + 1);
+}
