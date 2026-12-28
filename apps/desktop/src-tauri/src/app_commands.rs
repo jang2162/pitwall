@@ -44,6 +44,9 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("path_kind", &[Welcome]),
     // 설정 창(src/settings/native.ts)과 프로젝트 창의 DB 결과 그리드 「다른 형식으로 복사」(src/db/grid/clipboard.ts).
     ("write_clipboard", &[Settings, Project]),
+    // 파일 목록의 복사(src/files/copy-files.ts). 이름은 붙여넣는 에디터 · 터미널이 있는 창이 받는다(src/files/paste-names.ts).
+    ("copy_files", &[Project]),
+    ("copied_names", &[Project, File]),
     // MCP 승인 요청을 듣는 창의 OS 알림(src/mcp/approval-native.ts, approval_notice.rs — 16-m5-plan M5-14).
     ("mcp_approval_notify", &[Welcome, Settings, Project]),
     // 디버그 세션이 멈춘 창의 주의 요청(src/debug/debug-native.ts, debug_attention.rs — 17-m6-plan M6-18 ④).
@@ -224,6 +227,8 @@ mod tests {
             tab_and(&[
                 "take_pending_project_opens",
                 "import_drop",
+                "copy_files",
+                "copied_names",
                 "perf_report",
                 "reopen_project_window",
                 "start_project",
@@ -238,7 +243,11 @@ mod tests {
         );
         assert_eq!(
             allowed_in("file-1"),
-            common_and(&["take_pending_project_opens", "open_file_as_project"])
+            common_and(&[
+                "take_pending_project_opens",
+                "open_file_as_project",
+                "copied_names"
+            ])
         );
         assert!(allowed_in("main-1").is_empty());
         assert!(!allowed("welcome-1", "no_such_command"));

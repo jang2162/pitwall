@@ -178,6 +178,23 @@ impl Roots {
             Err(Denied::Outside(path.to_path_buf()))
         }
     }
+
+    /// 다른 앱에 파일로 건넬 자리(클립보드). 루트 안에 실제로 있는 파일 · 폴더가 아니면 `None` 이다.
+    ///
+    /// 링크는 링크 자신의 자리를 준다 — Finder 는 링크를 링크로 복사한다. 다만 가리키는 곳도 루트 안이어야 한다: 메일 · 메신저처럼
+    /// 내용을 읽는 앱은 링크를 따라가므로, 클론한 저장소의 링크 하나로 루트 밖 파일이 나가지 않게 한다.
+    pub fn handable(&self, path: &Path) -> Option<PathBuf> {
+        let real = self.readable(path).ok()?.real;
+        let target = fs::metadata(&real).ok()?;
+        if !target.is_file() && !target.is_dir() {
+            return None;
+        }
+        if !fs::symlink_metadata(path).ok()?.is_symlink() {
+            return Some(real);
+        }
+        let folder = self.readable(path.parent()?).ok()?.real;
+        Some(folder.join(path.file_name()?))
+    }
 }
 
 /// 쓰기를 받은 루트. 연결 범위가 그 루트에 쓰도록 허락했다는 판정([`crate::Fs::write_roots`])을 지난 것만 이것이 된다 — 쓸 경로를
@@ -467,6 +484,64 @@ mod tests {
             roots.writable(&base.join("proj")),
             Err(Denied::Outside(_))
         ));
+    }
+
+    #[test]
+    fn only_what_is_on_disk_inside_the_roots_is_handed_out() {
+        let (_tmp, base) = real_tmp();
+        fs::create_dir_all(base.join("proj/src")).unwrap();
+        fs::write(base.join("proj/src/a.rs"), "a").unwrap();
+        fs::write(base.join("secret"), "s").unwrap();
+        let roots = Roots::new([base.join("proj")]);
+
+        let file = base.join("proj/src/a.rs");
+        assert_eq!(roots.handable(&file), Some(file));
+        assert_eq!(
+            roots.handable(&base.join("proj/src")),
+            Some(base.join("proj/src"))
+        );
+        assert_eq!(roots.handable(&base.join("proj")), Some(base.join("proj")));
+        assert_eq!(roots.handable(&base.join("proj/src/gone.rs")), None);
+        assert_eq!(roots.handable(&base.join("secret")), None);
+        assert_eq!(roots.handable(&base.join("proj/src/../../secret")), None);
+        assert_eq!(roots.handable(Path::new("src/a.rs")), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_handed_out_as_itself_and_only_when_its_target_is_inside() {
+        use std::os::unix::fs::symlink;
+        let (_tmp, base) = real_tmp();
+        fs::create_dir_all(base.join("proj/src")).unwrap();
+        fs::create_dir_all(base.join("out")).unwrap();
+        fs::write(base.join("proj/src/a.rs"), "a").unwrap();
+        fs::write(base.join("out/secret"), "s").unwrap();
+        symlink("src/a.rs", base.join("proj/inside")).unwrap();
+        symlink("src", base.join("proj/folder")).unwrap();
+        symlink("../out/secret", base.join("proj/outside")).unwrap();
+        symlink("../out", base.join("proj/way-out")).unwrap();
+        symlink("nowhere", base.join("proj/broken")).unwrap();
+        // 루트 밖의 링크가 루트 안을 가리켜도 그 링크의 자리는 루트 밖이다.
+        symlink(base.join("proj/src/a.rs"), base.join("out/back")).unwrap();
+        let roots = Roots::new([base.join("proj")]);
+
+        assert_eq!(
+            roots.handable(&base.join("proj/inside")),
+            Some(base.join("proj/inside"))
+        );
+        // 링크 폴더를 지나온 파일은 실제 자리로 준다.
+        assert_eq!(
+            roots.handable(&base.join("proj/folder/a.rs")),
+            Some(base.join("proj/src/a.rs"))
+        );
+        for path in [
+            "proj/outside",
+            "proj/way-out/secret",
+            "proj/broken",
+            "out/back",
+        ] {
+            assert_eq!(roots.handable(&base.join(path)), None, "{path}");
+        }
     }
 
     #[cfg(unix)]

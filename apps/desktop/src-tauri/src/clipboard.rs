@@ -35,7 +35,7 @@ pub fn write_clipboard<R: Runtime>(
 }
 
 /// `max` 바이트를 넘는 글은 클립보드에 닿기 전에 거절한다.
-fn write_within<R: Runtime>(
+pub(crate) fn write_within<R: Runtime>(
     app: &AppHandle<R>,
     text: String,
     max: usize,

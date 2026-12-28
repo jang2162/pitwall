@@ -25,6 +25,7 @@ mod density;
 mod detach;
 mod diag;
 mod drop_import;
+mod file_copy;
 mod full_screen;
 mod i18n;
 mod instance;
@@ -460,6 +461,7 @@ fn main() {
         .manage(windows::PendingOpens::default())
         .manage(windows::FileWindows::default())
         .manage(windows::WebviewStore(webview_store))
+        .manage(file_copy::FileCopy::new(Arc::clone(&fs)))
         .manage(drop_import::DropImport::new(fs, host.tasks().clone()))
         .manage(diagnostics)
         .manage(perf)

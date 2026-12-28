@@ -212,6 +212,8 @@ pub fn install<R: Runtime>(builder: Builder<R>, router: Arc<HostRouter>) -> Buil
             crate::shell_command::install_shell_command,
             crate::clipboard::write_clipboard,
             crate::drop_import::import_drop,
+            crate::file_copy::copy_files,
+            crate::file_copy::copied_names,
             crate::perf::perf_first_frame,
             crate::perf::perf_hidden,
             crate::perf::perf_visible,
