@@ -30,8 +30,10 @@ mod live {
 
     use pw_lsp::edit::{LspFileChange, LspTextEdit, LspWorkspaceEdit};
     use pw_lsp::live::LiveServer;
-    use pw_lsp::manager::ManagerOptions;
+    use pw_lsp::manager::{ManagerOptions, code};
     use pw_lsp::methods::LspInstanceState;
+    use pw_lsp::server::{DEFAULT_REQUEST_TIMEOUT, RequestError};
+    use pw_rpc::RpcError;
     use serde_json::{Value, json};
 
     use super::common;
@@ -596,28 +598,47 @@ mod live {
         let params = json!({ "docId": o.doc, "version": 0, "offset": offset,
                               "trigger": { "kind": "character", "character": "." } });
         let want = ["area", "width", "height"];
-        let list = until(&mut o.win, spec, "lsp.completion", params.clone(), |l| {
+        let complete = |l: &Value| {
             let got = labels(l);
             want.iter().all(|w| got.iter().any(|g| names(g, w)))
-        })
-        .await;
+        };
+        let list = until(&mut o.win, spec, "lsp.completion", params.clone(), complete).await;
         assert_eq!(list["staleVersion"], false);
-        // JVM 서버는 첫 완성 목록을 색인이 끝나기 전에 준다 — kotlin-lsp 는 `Indexing` 진행의 끝물(77 % → 끝)에 요청을 10 s 넘게 잡아
-        // 두어 5003 이 났다(15-m4-plan.md 「M4 에서 하지 않는 것」 의 「lsp-live … 한 번씩 난 실패」 — Docker ubuntu arm64 를 1.5 코어로 묶어 6회 중 1회 그
-        // 끝물이 아래 열 번과 겹쳤다). 잴 것은 준비된 서버의 응답 시간이므로 그 서버의 진행이 다 닫힌 뒤에 잰다.
+        // JVM 서버는 첫 완성 목록을 색인이 끝나기 전에 준다. kotlin-lsp 는 색인 끝물에도, `Indexing` 진행을 닫은 **직후의 첫 요청**에도 10 s 넘게
+        // 답하지 않을 때가 있다(느린 기계 — 15-m4-plan.md 「M4 에서 하지 않는 것」). 그래서 진행이 닫힌 뒤에 맞는 목록을 한 번 더 받고 나서 잰다.
         if spec.jvm() {
-            idle(&mut o, spec).await;
+            let seen = idle(&mut o, spec).await;
+            let ended = Instant::now();
+            until(&mut o.win, spec, "lsp.completion", params.clone(), complete).await;
+            eprintln!(
+                "{}: progress {seen:?} closed {} ms after opening, the next full list took {} ms",
+                spec.server.executable(),
+                (ended - o.opened_at).as_millis(),
+                ended.elapsed().as_millis()
+            );
         }
-        // 응답 시간(서버가 준비된 뒤 같은 자리 열 번 — Pitwall 왕복 포함).
+        // 같은 자리 열 번(Pitwall 왕복 포함). 서버가 느린 것은 실패가 아니다 — 몇 번 시한에 걸렸는지 적기만 한다. 실패는 답의 내용이 틀릴 때와,
+        // 서버가 답하지 않는데 Pitwall 이 제 시한에 놓지 않고 요청을 붙들 때다.
         let mut times = Vec::new();
+        let mut timeouts = 0;
         for _ in 0..10 {
             let started = Instant::now();
-            o.win.call("lsp.completion", params.clone()).await.unwrap();
-            times.push(started.elapsed().as_millis());
+            let answer = o.win.call("lsp.completion", params.clone()).await;
+            let took = started.elapsed();
+            assert!(
+                took < DEFAULT_REQUEST_TIMEOUT + RELEASE_MARGIN,
+                "Pitwall held the request for {took:?}: {answer:?}"
+            );
+            match answer {
+                Ok(list) => assert!(complete(&list), "an incomplete list: {:?}", labels(&list)),
+                Err(e) if timed_out(&e) => timeouts += 1,
+                Err(e) => panic!("{}: {e:?}", spec.server.executable()),
+            }
+            times.push(took.as_millis());
         }
         times.sort_unstable();
         eprintln!(
-            "METRIC server={} completion_p50_ms={} completion_max_ms={} rss_kib={:?}",
+            "METRIC server={} completion_p50_ms={} completion_max_ms={} completion_timeouts={timeouts} rss_kib={:?}",
             spec.server.executable(),
             times[times.len() / 2],
             times[times.len() - 1],
@@ -626,9 +647,19 @@ mod live {
         o.win.session.close();
     }
 
-    /// 그 서버의 진행(`$/progress` — `lsp.status.get` 의 `progress`)이 하나도 열려 있지 않을 때까지 기다린다. 시한은 [`Spec::deadline`].
-    async fn idle(o: &mut Opened, spec: &Spec) {
+    /// 시한이 지난 뒤 답이 창에 닿기까지 봐주는 시간. 바쁜 기계에서도 넉넉하다(부하 20 에서 28 ms).
+    const RELEASE_MARGIN: Duration = Duration::from_secs(5);
+
+    /// 서버가 시한 안에 답하지 않았다(5003 의 다른 까닭 — 서버가 끝남 등 — 이 아니다).
+    fn timed_out(e: &RpcError) -> bool {
+        e.code == code::SERVER_UNAVAILABLE && e.message == RequestError::Timeout.to_string()
+    }
+
+    /// 그 서버의 진행(`$/progress` — `lsp.status.get` 의 `progress`)이 하나도 열려 있지 않을 때까지 기다린다. 시한은 [`Spec::deadline`]. 기다리는 동안
+    /// 본 진행의 제목을 차례대로 돌려준다 — 비었으면 진행을 하나도 보지 못하고 넘어간 것이다.
+    async fn idle(o: &mut Opened, spec: &Spec) -> Vec<String> {
         let deadline = Instant::now() + spec.deadline();
+        let mut seen: Vec<String> = Vec::new();
         loop {
             let status = o
                 .win
@@ -642,7 +673,12 @@ mod live {
                 .filter(|i| i["server"] == spec.server.server_id() && !i["progress"].is_null())
                 .collect();
             if busy.is_empty() {
-                return;
+                return seen;
+            }
+            for title in busy.iter().filter_map(|i| i["progress"]["title"].as_str()) {
+                if seen.last().is_none_or(|last| last != title) {
+                    seen.push(title.to_owned());
+                }
             }
             assert!(
                 Instant::now() < deadline,
