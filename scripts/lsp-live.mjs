@@ -16,7 +16,17 @@
 // 시험을 다는 법은 crates/pw-lsp/src/live.rs 머리 주석.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -275,6 +285,75 @@ function folderBytes(dir) {
   return total;
 }
 
+const MASON = "mason-org/mason-registry";
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+/**
+ * 최신 registry 를 토큰으로 물어 설치기의 캐시(`crates/pw-tools/src/source.rs` 의 `Cache`)에 넣고 그 판을 돌려준다. 설치기는 하루 안에 본
+ * 판이 캐시에 있으면 GitHub API 를 부르지 않는다. 앱은 토큰 없이 묻고, 러너는 IP 를 나눠 써서 그 한도(시간당 60)에 걸려 403 을 받는다
+ * (main run 52379276372). 토큰은 api.github.com 에만 보낸다. 산출물은 앱처럼 그 판의 `checksums.txt` 와 견준다.
+ */
+export async function primeRegistry(cache, { token, unzip, get = fetch, now = Date.now() }) {
+  const read = async (url, headers = {}) => {
+    const answer = await get(url, { headers, signal: AbortSignal.timeout(60_000) });
+    if (!answer.ok) throw new Error(`${url}: ${answer.status}`);
+    return Buffer.from(await answer.arrayBuffer());
+  };
+  const release = await read(`https://api.github.com/repos/${MASON}/releases/latest`, {
+    accept: "application/vnd.github+json",
+    authorization: `Bearer ${token}`,
+  });
+  const { tag_name: version } = JSON.parse(release);
+  // 폴더 이름과 주소가 된다.
+  if (!/^\d{4}-\d{2}-\d{2}(-[a-z0-9]+)+$/.test(version)) throw new Error(`odd tag ${version}`);
+  const from = `https://github.com/${MASON}/releases/download/${version}`;
+  const sums = (await read(`${from}/checksums.txt`)).toString();
+  const sum = (name) =>
+    sums
+      .split("\n")
+      .map((line) => line.trim().split(/\s+\*?/))
+      .find(([, file]) => file === name)?.[0];
+  const zip = await read(`${from}/registry.json.zip`);
+  if (sha256(zip) !== sum("registry.json.zip")) throw new Error(`${version}: zip checksum`);
+  const tmp = join(cache, `.prime-${process.pid}`);
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(tmp, { recursive: true });
+  try {
+    writeFileSync(join(tmp, "registry.json.zip"), zip);
+    unzip(join(tmp, "registry.json.zip"), join(tmp, "registry.json"));
+    rmSync(join(tmp, "registry.json.zip"));
+    const json = sha256(readFileSync(join(tmp, "registry.json")));
+    if (json !== sum("registry.json")) throw new Error(`${version}: registry.json checksum`);
+    const meta = { version, fetchedAtMs: now, zipSha256: sha256(zip), jsonSha256: json };
+    writeFileSync(join(tmp, "meta.json"), JSON.stringify(meta));
+    rmSync(join(cache, version), { recursive: true, force: true });
+    renameSync(tmp, join(cache, version));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  writeFileSync(join(cache, "latest.json"), JSON.stringify({ checkedAtMs: now, version }));
+  return version;
+}
+
+/** 앱과 같은 코드로 푼다(`crates/pw-tools/examples/registry_tool.rs`). */
+function unzipRegistry(zip, json) {
+  const tool = ["run", "-q", "-p", "pw-tools", "--example", "registry_tool", "--"];
+  const done = spawnSync("cargo", [...tool, "unzip", zip, json], { cwd: root, stdio: "inherit" });
+  if (done.status !== 0) throw new Error("registry_tool unzip failed");
+}
+
+/** 토큰이 있을 때만 캐시를 채운다. 채우지 못해도 설치기가 스스로 받아 본다. */
+async function prime(dir, token) {
+  try {
+    const cache = join(dir, "state", "cache", "registry");
+    const version = await primeRegistry(cache, { token, unzip: unzipRegistry });
+    console.log(`   registry ${version} put in the cache of the installer`);
+  } catch (e) {
+    console.log(`   could not prepare the registry, the installer asks itself: ${e.message}`);
+  }
+}
+
 /** Pitwall 의 설치기로 그 서버를 받는다(이미 그 판이면 받지 않는다). 걸린 시간 · 설치 폴더 크기를 찍는다(CI 단계 보고). */
 function install(server, spec) {
   const dir = serversDir();
@@ -331,10 +410,15 @@ function cargo(args, env, { capture }) {
   return result;
 }
 
-async function runTarget(server, config, { ci, install: wantInstall }) {
+async function runTarget(server, config, { ci, install: wantInstall, token }) {
   const target = TARGETS[server];
   let program = givenProgram(target);
-  if (!program && wantInstall) program = install(server, config.install[server]);
+  if (!program && wantInstall) {
+    const spec = config.install[server];
+    // 고정하지 않는 번들만 최신 registry 를 묻는다(결정 D86).
+    if (token && spec.checksum === "vendor") await prime(serversDir(), token);
+    program = install(server, spec);
+  }
   if (!program) {
     const message = `${server}: ${target.env} is not set — not run`;
     return ci
@@ -402,10 +486,13 @@ async function main(argv) {
     if (!TARGETS[server])
       throw new Error(`unknown server ${server} (${Object.keys(TARGETS).join(", ")})`);
   }
+  // 설치기와 언어 서버, 그 빌드 도구에 토큰을 물려주지 않는다.
+  const token = process.env.LSP_LIVE_GITHUB_TOKEN;
+  delete process.env.LSP_LIVE_GITHUB_TOKEN;
   const results = [];
   for (const server of servers) {
     try {
-      results.push(await runTarget(server, config, { ci, install }));
+      results.push(await runTarget(server, config, { ci, install, token }));
     } catch (e) {
       if (e instanceof Interrupted) throw e;
       results.push(failure(server, e, ci));

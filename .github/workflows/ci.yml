@@ -634,6 +634,9 @@ jobs:
         run: mise run test-lsp -- --ci --install jdtls
       - name: live kotlin_lsp
         if: ${{ !cancelled() && runner.os == 'Linux' }}
+        env:
+          # 최신 registry 의 판을 물을 때만 쓴다(scripts/lsp-live.mjs 의 `primeRegistry`). 토큰 없이 물으면 러너 IP 의 한도에 걸린다.
+          LSP_LIVE_GITHUB_TOKEN: ${{ github.token }}
         run: mise run test-lsp -- --ci --install kotlin_lsp
 
   # 실 디버그 어댑터 시험(17-m6-plan.md M6-19). 어댑터마다 단계 하나 — scripts/dap-live.mjs 가 어댑터를 Pitwall 의 설치기로 받아

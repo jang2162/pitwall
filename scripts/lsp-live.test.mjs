@@ -2,7 +2,9 @@
 // 실행: node --test scripts/lsp-live.test.mjs   (`mise run test` 에 든다)
 
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
@@ -19,6 +21,7 @@ import {
   installedProgram,
   judge,
   parseToml,
+  primeRegistry,
   readConfig,
   runCount,
   selectedTests,
@@ -275,3 +278,62 @@ test("a capability with no test name, a stray name or a missing capability test 
   assert.equal(all.ok, true, all.message);
   assert.match(all.message, /no live test yet for implementationProvider/);
 });
+
+const REGISTRY = "https://github.com/mason-org/mason-registry/releases/download";
+const TAG = "2026-12-01-odd-name";
+
+/** 가짜 GitHub. 「압축」 은 풀면 그대로인 바이트다. */
+function mason({ tag = TAG, bytes = "[]", sums = bytes } = {}) {
+  const hash = createHash("sha256").update(sums).digest("hex");
+  const asked = [];
+  const answers = {
+    "https://api.github.com/repos/mason-org/mason-registry/releases/latest": JSON.stringify({
+      tag_name: tag,
+    }),
+    [`${REGISTRY}/${tag}/checksums.txt`]: `${hash}  registry.json\n${hash}  registry.json.zip\n`,
+    [`${REGISTRY}/${tag}/registry.json.zip`]: bytes,
+  };
+  const get = async (url, { headers }) => {
+    asked.push([new URL(url).host, headers.authorization]);
+    return url in answers ? new Response(answers[url]) : new Response("", { status: 404 });
+  };
+  return { asked, hash, options: { token: "t", get, unzip: copyFileSync, now: 7 } };
+}
+
+async function inCache(body) {
+  const cache = mkdtempSync(join(tmpdir(), "lsp-live-"));
+  try {
+    await body(cache);
+  } finally {
+    rmSync(cache, { recursive: true, force: true });
+  }
+}
+
+test("the latest registry is put where the installer looks, and only the API gets the token", () =>
+  inCache(async (cache) => {
+    const { asked, hash, options } = mason();
+    assert.equal(await primeRegistry(cache, options), TAG);
+    const read = (...path) => JSON.parse(readFileSync(join(cache, ...path), "utf8"));
+    assert.deepEqual(read("latest.json"), { checkedAtMs: 7, version: TAG });
+    assert.deepEqual(read(TAG, "meta.json"), {
+      version: TAG,
+      fetchedAtMs: 7,
+      zipSha256: hash,
+      jsonSha256: hash,
+    });
+    assert.deepEqual(readdirSync(join(cache, TAG)).toSorted(), ["meta.json", "registry.json"]);
+    assert.deepEqual(readdirSync(cache).toSorted(), [TAG, "latest.json"]);
+    assert.deepEqual(asked, [
+      ["api.github.com", "Bearer t"],
+      ["github.com", undefined],
+      ["github.com", undefined],
+    ]);
+  }));
+
+test("a registry with a wrong checksum or an odd tag never reaches the cache", () =>
+  inCache(async (cache) => {
+    await assert.rejects(primeRegistry(cache, mason({ sums: "{}" }).options), /checksum/);
+    await assert.rejects(primeRegistry(cache, mason({ tag: "../../x" }).options), /odd tag/);
+    assert.equal(existsSync(join(cache, "latest.json")), false);
+    assert.deepEqual(readdirSync(cache), []);
+  }));
