@@ -6,7 +6,7 @@
 //! **고정하지 않는 번들**(`registry.toml` 의 `unpinned` — 06-roadmap.md 결정 D86, kotlin-lsp): 고정 모드에서도 이 패키지만은 최신
 //! registry 의 정의를 쓴다([`ToolsRegistry::index_for`]). 최신 판은 그 패키지가 필요할 때만 받는다([`ToolsRegistry::ensure_for`] —
 //! 설치 · 업데이트 · 조회, 설치본이 있을 때의 `tools.updates`) — Kotlin 을 쓰지 않는 Desktop 은 이것 때문에 네트워크를 쓰지 않는다.
-//! 받기 · 캐시는 「최신」 모드와 같다(`checksums.txt` 확인, 하루 한 번, 실패하면 한 시간 뒤). 못 받으면 마지막으로 받은 최신 판의
+//! 받기 · 캐시는 「최신」 모드와 같다(`checksums.txt` 확인, 하루 한 번, 실패하면 한 시간 뒤 — 설치를 누르면 곧바로, [`INSTALL_RETRIES_PER_HOUR`]). 못 받으면 마지막으로 받은 최신 판의
 //! 캐시(`latest.json` 의 판)를 쓰고, 그것도 없으면 그 패키지는 설치 · 업데이트하지 않는다([`ToolsRegistry::installable_index`] — 고정
 //! 판 · 내장 스냅숏의 정의는 이미 만료된 EAP 빌드일 수 있다, 리뷰 F1). 보이기([`ToolsRegistry::index_for`])는 지금 판으로 물러난다.
 
@@ -28,6 +28,9 @@ use crate::source::{self, Cache, Endpoints, LATEST_CHECK_INTERVAL_MS, RegistryMo
 
 /// 실패한 가져오기를 다시 하는 간격.
 pub const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+/// 설치를 누르면 [`RETRY_AFTER`] 를 기다리지 않고 다시 받는 횟수의 한 시간 상한. 받기마다 GitHub API 를 한 번 부르고, 그 API 는 인증 없이 IP 마다
+/// 시간당 60회다 — 같은 망의 다른 사람 · 앱 업데이트 확인과 나눠 쓴다. 에이전트가 설치를 되풀이해도 여기서 멈춘다.
+pub const INSTALL_RETRIES_PER_HOUR: usize = 5;
 /// 설정 열쇠(`settings.toml` 의 `[tools] registry`).
 pub const SETTINGS_KEY: &str = "tools.registry";
 
@@ -79,6 +82,8 @@ pub struct ToolsRegistry {
     unpinned_refresh: tokio::sync::Mutex<Option<(SystemTime, bool)>>,
     /// 그 받기가 마지막으로 실패한 까닭(HTTP 상태 등). 성공하면 지운다.
     unpinned_error: RwLock<Option<String>>,
+    /// 설치를 눌러 다시 받은 때들(한 시간 안의 것만, [`INSTALL_RETRIES_PER_HOUR`] 개까지).
+    unpinned_retries: Mutex<Vec<SystemTime>>,
     /// 디스크에서 읽은 그 최신 판의 캐시를 마지막으로 확인한 때(`latest.json` 의 `checkedAtMs`). 잠금은 디스크 읽기만 줄 세운다 —
     /// 받기(네트워크)를 기다리지 않고 캐시로 답하는 길([`Self::load_unpinned_cache`])이 받기의 잠금을 잡지 않게.
     unpinned_disk: tokio::sync::Mutex<Option<u64>>,
@@ -115,6 +120,7 @@ impl ToolsRegistry {
             unpinned_index: RwLock::new(None),
             unpinned_refresh: tokio::sync::Mutex::new(None),
             unpinned_error: RwLock::new(None),
+            unpinned_retries: Mutex::new(Vec::new()),
             unpinned_disk: tokio::sync::Mutex::new(None),
             unpinned_background: Arc::new(AtomicBool::new(false)),
             clock: Arc::new(SystemTime::now),
@@ -206,8 +212,11 @@ impl ToolsRegistry {
         self.latest_for(name).ok_or_else(|| {
             let why = self.unpinned_error.read().unwrap().clone();
             let why = why.map_or_else(String::new, |e| format!(" ({e})"));
+            let when = self
+                .retry_wait()
+                .map_or_else(String::new, |minutes| format!(" in {minutes} min"));
             format!(
-                "could not get the latest tool registry for {name}{why} — the definition built into Pitwall may be an expired preview build, so it is not installed from it; check the network and try again"
+                "could not get the latest tool registry for {name}{why} — the definition built into Pitwall may be an expired preview build, so it is not installed from it; check the network and try again{when}"
             )
         })
     }
@@ -218,8 +227,29 @@ impl ToolsRegistry {
     pub async fn ensure_for(self: &Arc<Self>, name: &str) {
         self.ensure().await;
         if self.pinned.is_unpinned(name) {
-            self.refresh_unpinned().await;
+            self.refresh_unpinned(false).await;
         }
+    }
+
+    /// [`Self::ensure_for`] 와 같되, 앞선 받기가 실패했으면 한 시간을 기다리지 않고 다시 받는다([`INSTALL_RETRIES_PER_HOUR`] 번까지) —
+    /// 네트워크를 고치고 다시 누른 설치가 옛 실패를 그대로 돌려주지 않게. 저절로 도는 확인은 이것을 쓰지 않는다.
+    pub async fn ensure_for_install(self: &Arc<Self>, name: &str) {
+        self.ensure().await;
+        if self.pinned.is_unpinned(name) {
+            self.refresh_unpinned(true).await;
+        }
+    }
+
+    /// 설치를 눌러 다시 받을 수 있을 때까지 남은 분(올림). 지금 되면 `None`.
+    fn retry_wait(&self) -> Option<u64> {
+        let now = (self.clock)();
+        let mut retries = self.unpinned_retries.lock().unwrap();
+        retries.retain(|at| now.duration_since(*at).unwrap_or_default() < RETRY_AFTER);
+        if retries.len() < INSTALL_RETRIES_PER_HOUR {
+            return None;
+        }
+        let left = RETRY_AFTER - now.duration_since(retries[0]).unwrap_or_default();
+        Some(left.as_secs().div_ceil(60))
     }
 
     /// 고정하지 않는 번들이 쓸 최신 판을 아직 들고 있지 않으면, 마지막으로 받은 최신 판의 캐시(`latest.json` 의 판)를 읽는다 —
@@ -270,11 +300,11 @@ impl ToolsRegistry {
         let this = Arc::clone(self);
         tokio::spawn(async move {
             let _done = done;
-            this.refresh_unpinned().await;
+            this.refresh_unpinned(false).await;
         });
     }
 
-    async fn refresh_unpinned(&self) {
+    async fn refresh_unpinned(&self, installing: bool) {
         let Some(host) = self.host.get().cloned() else {
             return;
         };
@@ -296,7 +326,10 @@ impl ToolsRegistry {
             }
         };
         if !due {
-            return;
+            if !installing || !matches!(*last, Some((_, false))) || self.retry_wait().is_some() {
+                return;
+            }
+            self.unpinned_retries.lock().unwrap().push(now);
         }
         let result = match self.fetcher() {
             Ok(fetcher) => {
@@ -305,7 +338,10 @@ impl ToolsRegistry {
             Err(e) => Err(e),
         };
         let ok = result.is_ok();
-        *self.unpinned_error.write().unwrap() = result.as_ref().err().cloned();
+        // 이 까닭도 화면 · 원격 기기 · 에이전트에 보인다([`Self::refresh`] 의 것과 같다).
+        let root = host.cache.root().display().to_string();
+        *self.unpinned_error.write().unwrap() =
+            (result.as_ref().err()).map(|e| e.replace(&root, "$CACHE/registry"));
         match result {
             Ok(index) => *self.unpinned_index.write().unwrap() = Some(Arc::new(index)),
             // 받아 둔 최신 판(또는 시작 때 읽은, 마지막으로 받은 최신 판의 캐시)은 그대로 둔다. 「마지막 캐시」(`load_last`)로는 물러나지

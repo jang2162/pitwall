@@ -884,3 +884,69 @@ async fn without_a_cached_latest_registry_get_answers_from_the_current_index() {
     assert_eq!(detail.registry_version, r.index().version);
     assert!(r.installable_index("kotlin-lsp").is_err());
 }
+
+/// 받기가 실패한 뒤 설치를 다시 누르면 한 시간을 기다리지 않고 받는다. 저절로 도는 확인은 기다린다.
+#[tokio::test]
+async fn pressing_install_again_fetches_at_once_after_a_failure() {
+    let f = Fixture::new().await;
+    f.server.route("/api/latest", Reply::Status(503));
+    let json = registry_json("pinned-marker");
+    let zip = zip_of(&[("registry.json", &json)]);
+    let r = f.registry(RegistryMode::Pinned, &zip, &json, None);
+    r.ensure_for_install("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 1);
+    r.ensure_for("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 1);
+
+    let kotlin = Value::Object(Index::snapshot().get("kotlin-lsp").unwrap().raw().clone());
+    let tag = "2026-12-28-stiff-fax";
+    serve_latest(&f, tag, &serde_json::to_vec(&json!([kotlin])).unwrap());
+    r.ensure_for_install("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 2);
+    assert_eq!(r.installable_index("kotlin-lsp").unwrap().version, tag);
+    // 받았으면 눌러도 하루 동안 다시 받지 않는다.
+    r.ensure_for_install("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), 2);
+}
+
+/// 다시 누르는 것도 한 시간에 정한 횟수까지다. 다 쓰면 받지 않고, 언제 다시 되는지 알린다.
+#[tokio::test]
+async fn install_retries_stop_at_the_hourly_limit_and_say_when_to_try_again() {
+    let f = Fixture::new().await;
+    f.server.route("/api/latest", Reply::Status(403));
+    let json = registry_json("pinned-marker");
+    let zip = zip_of(&[("registry.json", &json)]);
+    let r = f.registry(RegistryMode::Pinned, &zip, &json, None);
+    let message = || r.installable_index("kotlin-lsp").unwrap_err();
+    r.ensure_for_install("kotlin-lsp").await;
+    assert!(message().ends_with("try again"), "{}", message());
+    for _ in 0..INSTALL_RETRIES_PER_HOUR + 3 {
+        f.advance(Duration::from_secs(60));
+        r.ensure_for_install("kotlin-lsp").await;
+    }
+    let tried = 1 + INSTALL_RETRIES_PER_HOUR;
+    assert_eq!(f.server.hits("/api/latest"), tried);
+    // 첫 다시 받기는 1분에 했고 지금은 8분이다.
+    assert!(message().contains("server answered 403"), "{}", message());
+    assert!(message().ends_with("try again in 53 min"), "{}", message());
+    f.advance(Duration::from_secs(53 * 60));
+    assert!(message().ends_with("try again"), "{}", message());
+    r.ensure_for_install("kotlin-lsp").await;
+    assert_eq!(f.server.hits("/api/latest"), tried + 1);
+}
+
+/// 설치를 거절하는 글에도 로컬 경로를 싣지 않는다(위 `the_last_error_does_not_show_local_paths` 와 같다).
+#[tokio::test]
+async fn the_refusal_to_install_does_not_show_local_paths() {
+    let f = Fixture::new().await;
+    let json = registry_json("pinned-marker");
+    let zip = zip_of(&[("registry.json", &json)]);
+    std::fs::write(f.cache.path().join("registry"), b"not a folder").unwrap();
+    let r = f.registry(RegistryMode::Pinned, &zip, &json, None);
+    serve_latest(&f, "2026-12-28-stiff-fax", &json);
+    r.ensure_for_install("kotlin-lsp").await;
+    let refused = r.installable_index("kotlin-lsp").unwrap_err();
+    let local = f.cache.path().display().to_string();
+    assert!(!refused.contains(&local), "{refused}");
+    assert!(refused.contains("$CACHE/registry"), "{refused}");
+}

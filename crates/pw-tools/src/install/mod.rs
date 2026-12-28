@@ -493,7 +493,7 @@ impl ToolsInstaller {
         update_only: bool,
     ) -> Result<methods::ToolInstallResult, RpcError> {
         let host = self.host()?.clone();
-        self.registry.ensure_for(name).await;
+        self.registry.ensure_for_install(name).await;
         let (resolved, licenses, registry_version) = self.resolve(name)?;
         if let Some(v) = version
             && v != resolved.version
