@@ -114,7 +114,7 @@ fn proxy() -> ExitCode {
         .enable_all()
         .build()
         .expect("tokio runtime");
-    rt.block_on(async {
+    let code = rt.block_on(async {
         let spawn = || {
             let exe = std::env::current_exe()?;
             pw_relay::proxy::spawn_daemon(&exe, &["daemon"])
@@ -140,7 +140,11 @@ fn proxy() -> ExitCode {
                 ExitCode::from(1)
             }
         }
-    })
+    });
+    // stdin 을 읽는 스레드는 stdin 이 끝나야 돌아온다. 런타임을 그냥 버리면 그것을 기다려, 데몬이 닫은 뒤에도 proxy 가 남는다. 받은
+    // 바이트는 위에서 stdout 에 다 나갔다.
+    rt.shutdown_background();
+    code
 }
 
 fn mcp_socket_path(paths: &AppPaths) -> Result<std::path::PathBuf, ExitCode> {
