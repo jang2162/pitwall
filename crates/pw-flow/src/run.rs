@@ -14,6 +14,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::check::run_order;
 use pw_core::BoxFuture;
+use pw_run::runs::RunPhase;
+use pw_run::runs::ssh::shown_secs;
 
 use crate::file::{
     CommandSource, CommandStep, Flow, FlowStep, Output, Param, QueryStep, SshSource, SshStep, Step,
@@ -44,6 +46,8 @@ pub enum StepFailure {
     TimedOut,
     /// 사람이 멈췄다.
     Stopped,
+    /// 서버에 보내기 전에 사람이 멈췄다 — 돌지 않은 것이 확실하다.
+    NotStarted,
     /// 사람이 거부했다.
     Refused(String),
     /// 답이 시한까지 오지 않았다.
@@ -70,6 +74,11 @@ pub enum FailureKind {
     Connection(String),
     /// 서버에 연결하지 못했다 — 아무것도 돌지 않았다. ssh 가 준 글.
     Server(String),
+    /// 연결 시간 제한이 지났다 — 아무것도 돌지 않았다.
+    ConnectTimedOut {
+        limit: Duration,
+        said: String,
+    },
     RowsDiffer(RowsDiffer),
 }
 
@@ -213,10 +222,16 @@ pub struct StepReport {
     pub server: Option<String>,
     /// How many times it ran.
     pub tries: u32,
+    /// With `running`: what an `ssh` step still waits for. The command has not started on the server while this is set.
+    #[serde(default)]
+    pub phase: Option<RunPhase>,
     /// Why it failed. Kept in memory only: it can quote values.
     pub error: Option<String>,
     /// The kind of failure, when Pitwall knows it.
     pub reason: Option<StepReason>,
+    /// With `connectTimedOut`: the connection time limit, in seconds.
+    #[serde(default)]
+    pub connect_limit_secs: Option<u32>,
     /// With a `reason`: the original words of the command or the database. Kept in memory only, like `error`.
     pub detail: Option<String>,
     /// With `rowsDiffer`.
@@ -240,6 +255,10 @@ pub enum StepReason {
     Connection,
     /// The server could not be reached. Nothing ran there.
     Server,
+    /// The server was not reached within the connection time limit. Nothing ran there.
+    ConnectTimedOut,
+    /// With `stopped`: it was stopped before the command was sent. Nothing ran on the server.
+    NotStarted,
     /// With `unknown`: the command may still run on the server.
     MayStillRun,
     /// With `unknown`: the database did not say whether the change was saved.
@@ -275,8 +294,10 @@ impl StepReport {
             db_user: None,
             server: None,
             tries: 0,
+            phase: None,
             error: None,
             reason: None,
+            connect_limit_secs: None,
             detail: None,
             rows_differ: None,
         }
@@ -430,10 +451,11 @@ fn failed(machinery: &mut impl Machinery, mut report: StepReport, why: StepFailu
         StepFailure::Refused(_) => Some(StepReason::Refused),
         StepFailure::Unanswered => Some(StepReason::Unanswered),
         StepFailure::Changed(_) => Some(StepReason::Changed),
+        StepFailure::NotStarted => Some(StepReason::NotStarted),
         _ => None,
     };
     let message = match why {
-        StepFailure::Stopped => {
+        StepFailure::Stopped | StepFailure::NotStarted => {
             report.state = StepState::Stopped;
             machinery.report(&report);
             return FlowEnd::Stopped;
@@ -460,6 +482,10 @@ fn failed(machinery: &mut impl Machinery, mut report: StepReport, why: StepFailu
                 FailureKind::Exited(said) => (Some(StepReason::Exited), Some(said)),
                 FailureKind::Connection(said) => (Some(StepReason::Connection), Some(said)),
                 FailureKind::Server(said) => (Some(StepReason::Server), Some(said)),
+                FailureKind::ConnectTimedOut { limit, said } => {
+                    report.connect_limit_secs = Some(shown_secs(limit));
+                    (Some(StepReason::ConnectTimedOut), Some(said))
+                }
                 FailureKind::RowsDiffer(rows) => {
                     report.rows_differ = Some(rows);
                     (Some(StepReason::RowsDiffer), None)
@@ -500,6 +526,8 @@ async fn tries(
         }
         _ => 0,
     };
+    // 앞 시도 가운데 명령이 돌았던 것이 있다. 그러면 뒤 시도가 붙지 못했어도 「돌지 않음」 이라고 하지 않는다.
+    let mut ran = false;
     loop {
         // 다시 할 때도 본다 — 기다리는 사이에 바뀌었을 수 있다.
         machinery.unchanged().await.map_err(StepFailure::Changed)?;
@@ -507,6 +535,9 @@ async fn tries(
             return Err(StepFailure::Stopped);
         }
         report.tries += 1;
+        if report.tries > 1 {
+            machinery.report(report);
+        }
         let error = match once(step, at, scope, machinery, report).await {
             Ok(value) => return Ok(value),
             Err(e @ (StepFailure::Failed { .. } | StepFailure::TimedOut))
@@ -514,12 +545,33 @@ async fn tries(
             {
                 e
             }
+            Err(StepFailure::NotStarted) if ran => return Err(StepFailure::Stopped),
             Err(e) => return Err(e),
         };
         tracing::info!(target: "pw_flow", step = %step.id, tries = report.tries, timed_out = error == StepFailure::TimedOut, "a flow step failed and is tried again");
         let wait = RETRY_WAIT[(report.tries as usize - 1).min(RETRY_WAIT.len() - 1)];
+        // 연결하지 못한 것만 화면에 「다시 연결」 로 보인다. 다른 실패는 명령이 돌았을 수 있다.
+        let unsent = matches!(
+            &error,
+            StepFailure::Failed {
+                kind: FailureKind::Server(_) | FailureKind::ConnectTimedOut { .. },
+                ..
+            }
+        );
+        ran |= !unsent;
+        if unsent {
+            report.phase = Some(RunPhase::retry_wait(wait));
+            machinery.report(report);
+            report.phase = None;
+        }
         tokio::select! {
-            () = cancel.cancelled() => return Err(StepFailure::Stopped),
+            () = cancel.cancelled() => {
+                return Err(if ran {
+                    StepFailure::Stopped
+                } else {
+                    StepFailure::NotStarted
+                });
+            }
             () = tokio::time::sleep(wait) => {}
         }
     }

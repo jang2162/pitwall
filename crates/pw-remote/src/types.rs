@@ -194,16 +194,7 @@ impl RemoteAgentApproval {
 
 /// 서버의 에이전트 칸(24-ssh-commands-plan.md 「서버 목록의 새 칸」). 읽지 못한 값은 엄한 쪽으로 읽은 것이다.
 #[derive(
-    Debug,
-    Clone,
-    Copy,
-    Default,
-    PartialEq,
-    Eq,
-    Serialize,
-    Deserialize,
-    specta::Type,
-    schemars::JsonSchema,
+    Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
 )]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteAccess {
@@ -211,6 +202,9 @@ pub struct RemoteAccess {
     /// 에이전트에게 이름을 보이고 명령을 받는다.
     pub agent: bool,
     pub agent_approval: RemoteAgentApproval,
+    /// 명령을 보낼 때의 연결 시간 제한(`30s` · `5m` · `1h`). 없으면 기본값이다(26-ssh-connect-plan.md 「연결 시간 제한」).
+    #[serde(default)]
+    pub connect_timeout: Option<String>,
 }
 
 #[derive(

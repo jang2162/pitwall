@@ -12,7 +12,7 @@ use pw_rpc::RpcError;
 use tokio_util::sync::CancellationToken;
 
 use super::history::mask::RunSecrets;
-use super::ssh::{SshAgentRule, SshCommand, SshEnd, SshLaunch, SshSink};
+use super::ssh::{RunPhase, SshAgentRule, SshCommand, SshEnd, SshEvent, SshLaunch, SshSink};
 use super::step::StepIdentity;
 use super::{Resolved, Runs, config_of, lock};
 use crate::config::{RunConfig, RunKindConfig, shown, validate};
@@ -202,12 +202,13 @@ impl SshStep {
         )
     }
 
-    /// 보내고 끝을 기다린다. 표준 출력이 `limit` 을 넘으면 멈춘다. 다시 하지 않는다.
+    /// 보내고 끝을 기다린다. 표준 출력이 `limit` 을 넘으면 멈춘다. 연결을 기다리는 상태는 `phase` 에 준다. 다시 하지 않는다.
     pub async fn run(
         &self,
         filled: (&[String], &BTreeMap<String, String>),
         limit: usize,
         cancel: &CancellationToken,
+        mut phase: impl FnMut(Option<RunPhase>) + Send + 'static,
     ) -> Result<SshStepDone, RpcError> {
         #[derive(Default)]
         struct Got {
@@ -222,7 +223,11 @@ impl SshStep {
         let stop = cancel.child_token();
         let sink: SshSink = {
             let (got, stop) = (Arc::clone(&got), stop.clone());
-            Box::new(move |stderr, bytes| {
+            Box::new(move |event| {
+                let (stderr, bytes) = match event {
+                    SshEvent::Output { stderr, bytes } => (stderr, bytes),
+                    SshEvent::Phase(now) => return phase(now),
+                };
                 let mut got = lock(&got);
                 if stderr {
                     got.err.extend_from_slice(bytes);

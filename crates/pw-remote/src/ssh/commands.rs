@@ -7,15 +7,18 @@
 //! - 푼 값([`Ready`])은 그때의 주소와 ssh 옵션을 쥔다. 보낼 때 다시 풀지 않고 그 주소를 명령줄에 못박는다.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use pw_core::BoxFuture;
 use pw_core::config::{AppPaths, ConfigSource};
 use pw_link::remote_hosts::{self, AgentAccess, AgentApproval, RemoteHostSettings};
-use pw_link::ssh::command::{SshCommandEnd, SshScript, SshStream, StopCause};
+use pw_link::ssh::command::{self, SshCommandEnd, SshScript, SshStream, StopCause};
 use pw_link::ssh::resolve::SshAddress;
 use pw_link::ssh::{Ssh, SshError};
 use pw_rpc::{RpcError, code};
-use pw_run::runs::ssh::{SshAgentRule, SshCommand, SshCommands, SshDestination, SshEnd, SshSink};
+use pw_run::runs::ssh::{
+    RunPhase, SshAgentRule, SshCommand, SshCommands, SshDestination, SshEnd, SshEvent, SshSink,
+};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -87,13 +90,16 @@ impl SavedServers {
             || remote_hosts::unreadable_production(settings.as_ref())
             || self.same_as_a_production_server(&hosts, &address).await;
         let fingerprint = serde_json::json!({ "address": address, "sshArgs": host.ssh_args });
+        let limit = connect_limit(host, &address);
         Ok(Ready {
             name: name.to_owned(),
             shown: address.shown(),
             fingerprint: fingerprint.to_string(),
             access: host.access,
             production,
-            ssh: Arc::new(ssh.pinned(&address)),
+            ssh: Arc::new(ssh.pinned(&address).timeout(limit)),
+            #[cfg(test)]
+            limit,
         })
     }
 
@@ -118,6 +124,16 @@ impl SavedServers {
         }
         false
     }
+}
+
+/// 연결 시간 제한: 호스트의 칸, 기본값보다 긴 `ConnectTimeout`, 기본값의 차례다. `ConnectTimeout` 이 이 값보다 짧으면 ssh 가 먼저 끝낸다.
+fn connect_limit(host: &RemoteHostSettings, address: &SshAddress) -> Duration {
+    host.connect_timeout.unwrap_or_else(|| {
+        address
+            .connect_timeout
+            .unwrap_or_default()
+            .clamp(pw_link::connect_limit::DEFAULT, pw_link::connect_limit::MAX)
+    })
 }
 
 fn shown(name: &str) -> String {
@@ -225,6 +241,8 @@ struct Ready {
     access: AgentAccess,
     production: bool,
     ssh: Arc<Ssh>,
+    #[cfg(test)]
+    limit: Duration,
 }
 
 fn script(command: SshCommand) -> SshScript {
@@ -289,17 +307,35 @@ impl SshDestination for Ready {
         let ssh = Arc::clone(&self.ssh);
         Box::pin(async move {
             let end = ssh
-                .command_once(&script(command), &cancel, |stream, bytes| {
-                    if !bytes.is_empty() {
-                        output(stream == SshStream::Stderr, bytes);
+                .command_once(&script(command), &cancel, |event| match event {
+                    command::SshEvent::Output(_, []) => {}
+                    command::SshEvent::Output(stream, bytes) => output(SshEvent::Output {
+                        stderr: stream == SshStream::Stderr,
+                        bytes,
+                    }),
+                    command::SshEvent::Waiting { asking: true, .. } => {
+                        output(SshEvent::Phase(Some(RunPhase::prompt())));
                     }
+                    command::SshEvent::Waiting { counted, limit, .. } => {
+                        output(SshEvent::Phase(Some(RunPhase::connecting(counted, limit))));
+                    }
+                    command::SshEvent::Connected => output(SshEvent::Phase(None)),
                 })
                 .await;
             match end {
                 SshCommandEnd::Exited { code } => SshEnd::Exited { code },
-                SshCommandEnd::NotConnected(e) => SshEnd::NotConnected {
-                    message: e.to_string(),
+                SshCommandEnd::NotConnected(e) => match e {
+                    // 첫 줄은 우리 말이고 그 뒤가 ssh 의 말이다.
+                    SshError::TimedOut { seconds, stderr } => SshEnd::NotConnected {
+                        message: format!("ssh did not connect within {seconds} s\n{stderr}"),
+                        timed_out: Some(Duration::from_secs(seconds)),
+                    },
+                    e => SshEnd::NotConnected {
+                        message: e.to_string(),
+                        timed_out: None,
+                    },
                 },
+                SshCommandEnd::NotStarted => SshEnd::NotStarted,
                 SshCommandEnd::Stopped { cause, confirmed } => SshEnd::Stopped {
                     timed_out: cause == StopCause::TimedOut,
                     confirmed,

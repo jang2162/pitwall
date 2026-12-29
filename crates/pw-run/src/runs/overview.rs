@@ -8,7 +8,8 @@ use pw_core::{Filter, Subscription};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    LaunchedBy, RunId, RunInfo, RunReady, RunState, Runs, TOPIC_EXITED, TOPIC_READY, TOPIC_STARTED,
+    LaunchedBy, RunId, RunInfo, RunPhase, RunReady, RunState, Runs, TOPIC_EXITED, TOPIC_PHASE,
+    TOPIC_READY, TOPIC_STARTED,
 };
 
 /// 도는 실행 하나.
@@ -26,6 +27,9 @@ pub struct RunOverviewItem {
     pub state: RunState,
     /// 서버의 준비 상태. 서버가 아니면 `null`.
     pub ready: Option<RunReady>,
+    /// SSH 명령이 연결을 기다린다([`RunInfo::phase`]).
+    #[serde(default)]
+    pub phase: Option<RunPhase>,
     /// 에이전트가 띄웠다.
     pub by_agent: bool,
     /// 시작 시각(Unix 밀리초).
@@ -77,6 +81,7 @@ impl RunOverview {
                     kind: info.kind,
                     state: info.state,
                     ready: info.ready,
+                    phase: info.phase,
                     started_at: info.started_at,
                 })
                 .collect(),
@@ -91,8 +96,10 @@ impl RunOverview {
 /// 실행이 바뀌는 것을 듣는다. Host 에 붙지 않았으면 `None`.
 pub(super) fn subscribe(runs: &Runs) -> Option<Subscription> {
     let host = runs.inner.host.get()?;
-    Some(
-        host.bus
-            .subscribe(Filter::all().topics([TOPIC_STARTED, TOPIC_READY, TOPIC_EXITED])),
-    )
+    Some(host.bus.subscribe(Filter::all().topics([
+        TOPIC_STARTED,
+        TOPIC_READY,
+        TOPIC_PHASE,
+        TOPIC_EXITED,
+    ])))
 }

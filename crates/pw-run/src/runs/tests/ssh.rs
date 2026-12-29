@@ -10,7 +10,8 @@ use tokio_util::sync::CancellationToken;
 use super::super::confirm::{RunConfirmRequired, code::CONFIRM_REQUIRED};
 use super::super::exec_tool::RunToolStarted;
 use super::super::ssh::{
-    RunRemoteReason, SshAgentRule, SshCommand, SshCommands, SshDestination, SshEnd, SshSink,
+    RunPhase, RunRemoteReason, SshAgentRule, SshCommand, SshCommands, SshDestination, SshEnd,
+    SshEvent, SshSink,
 };
 use super::*;
 
@@ -29,6 +30,9 @@ struct Servers {
     sent: Mutex<Vec<(String, SshCommand)>>,
     /// 끝나지 않는다 — 취소되면 멈춘다.
     hang: std::sync::atomic::AtomicBool,
+    /// `connected` 를 알릴 때까지 연결을 기다린다.
+    connecting: std::sync::atomic::AtomicBool,
+    connected: tokio::sync::Notify,
     cancelled: AtomicUsize,
     end: Mutex<Option<SshEnd>>,
 }
@@ -96,9 +100,27 @@ impl SshDestination for Resolved {
         let all = Arc::clone(&self.all);
         lock(&all.sent).push((self.server.address.clone(), command));
         Box::pin(async move {
-            output(false, b"out hunter2-");
-            output(false, b"token\n");
-            output(true, "err 한글\n".as_bytes());
+            if all.connecting.load(Ordering::SeqCst) {
+                let limit = Duration::from_secs(60);
+                output(SshEvent::Phase(Some(RunPhase::connecting(
+                    Duration::ZERO,
+                    limit,
+                ))));
+                tokio::select! {
+                    () = cancel.cancelled() => return SshEnd::NotStarted,
+                    () = all.connected.notified() => output(SshEvent::Phase(None)),
+                }
+            }
+            for (stderr, text) in [
+                (false, "out hunter2-"),
+                (false, "token\n"),
+                (true, "err 한글\n"),
+            ] {
+                output(SshEvent::Output {
+                    stderr,
+                    bytes: text.as_bytes(),
+                });
+            }
             if all.hang.load(Ordering::SeqCst) {
                 cancel.cancelled().await;
                 all.cancelled.fetch_add(1, Ordering::SeqCst);
@@ -612,6 +634,7 @@ async fn a_failed_connection_is_recorded_as_one() {
         });
     *lock(&servers.end) = Some(SshEnd::NotConnected {
         message: "ssh: connect to host box port 22: refused".into(),
+        timed_out: None,
     });
     let run = f.start("disk");
     let exit = f.runs.find(&f.project, &run.run_id).unwrap().exited().await;
@@ -630,6 +653,80 @@ async fn a_failed_connection_is_recorded_as_one() {
         assert!(since.elapsed() < Duration::from_secs(20), "{page}");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+}
+
+/// 연결을 기다리는 동안은 그렇게 알리고, 연결되면 지운다. 그 사이에 멈추면 돌지 않은 것이다.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_says_that_it_still_connects() {
+    let (f, servers) = setup();
+    servers.connecting.store(true, Ordering::SeqCst);
+    let mut events = f
+        .bus
+        .subscribe(Filter::all().topics([TOPIC_PHASE, TOPIC_STARTED]));
+    let mut told = async |connecting: bool| {
+        let wait = async {
+            loop {
+                let Some(Received::Event(event)) = events.recv().await else {
+                    panic!("no event");
+                };
+                let info: RunInfo = serde_json::from_value(event.payload.clone()).unwrap();
+                if info.phase.is_some() == connecting {
+                    break info;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), wait)
+            .await
+            .unwrap()
+    };
+    let first = f.start("disk");
+    let info = told(true).await;
+    let phase = info.phase.unwrap();
+    assert_eq!(
+        (info.state, phase.kind, phase.limit_secs),
+        (RunState::Running, RunPhaseKind::Connecting, Some(60))
+    );
+    servers.connected.notify_one();
+    let run = f.runs.find(&f.project, &first.run_id).unwrap();
+    assert_eq!(run.exited().await.code, Some(3));
+    assert_eq!(run.info().phase, None);
+
+    let second = f.start("disk");
+    let exit = f
+        .runs
+        .stop_and_wait(&f.project, &second.run_id)
+        .await
+        .unwrap();
+    let end = exit.remote.unwrap();
+    assert_eq!(
+        (end.reason, end.may_still_run, end.started),
+        (RunRemoteReason::Stopped, false, Some(false))
+    );
+}
+
+/// 0.5.1 이 읽는 칸(`reason` · `mayStillRun`)은 그대로이고 새 칸은 지나칠 수 있다. 0.5.1 이 적은 기록도 읽는다.
+#[test]
+fn ends_can_be_read_by_the_version_before_and_the_other_way() {
+    use super::super::RunRemoteEnd;
+    /// 0.5.1 의 모양.
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Before {
+        reason: RunRemoteReason,
+        may_still_run: bool,
+    }
+    let new = RunRemoteEnd {
+        reason: RunRemoteReason::NotConnected,
+        may_still_run: false,
+        started: Some(false),
+        connect_timed_out: true,
+    };
+    let text = serde_json::to_string(&new).unwrap();
+    let old: Before = serde_json::from_str(&text).unwrap();
+    assert_eq!((old.reason, old.may_still_run), (new.reason, false));
+    let read: RunRemoteEnd =
+        serde_json::from_str("{\"reason\":\"stopped\",\"mayStillRun\":true}").unwrap();
+    assert_eq!((read.started, read.connect_timed_out), (None, false));
 }
 
 /// 뜻이 없는 칸과 사슬은 쓸 수 없는 구성이다. 서버 이름은 옵션처럼 보일 수 없고, 구성에서 승인 방식 · 운영 표시를 줄 수 없다.

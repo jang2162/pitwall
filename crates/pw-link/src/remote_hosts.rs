@@ -10,9 +10,12 @@
 //! 항목은 빼고 경고한다(다른 항목은 쓴다) — 틀린 포워딩 하나는 그 포워딩만 뺀다. `local_host` 가 루프백인지는 여기서 보지 않는다:
 //! 항목은 남기고 열 때 열지 않은 까닭을 목록에 보인다(결정 M7-D12 — `crate::forward::local_addr`).
 
+use std::time::Duration;
+
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::connect_limit::parse as connect_timeout;
 use crate::forward::ForwardSetting;
 use crate::ssh::{SshTarget, check_options};
 
@@ -59,6 +62,8 @@ pub struct RemoteHostSettings {
     pub direct: Option<u16>,
     /// SSH 로 붙는가(직접 연결이 안 될 때 떨어지는 길). `false` 면 직접 연결만.
     pub ssh: bool,
+    /// 명령을 보낼 때의 연결 시간 제한. 원격 작업공간과 DB 터널은 읽지 않는다.
+    pub connect_timeout: Option<Duration>,
     pub access: AgentAccess,
 }
 
@@ -93,6 +98,7 @@ pub fn read(
             Ok(mut host) => {
                 host.port_forwards = forwards(item, i, &mut warnings);
                 host.access = access(item, i, &mut warnings);
+                host.connect_timeout = connect_limit(item, i, &mut warnings);
                 hosts.push(host);
             }
             Err(why) => warnings.push(format!("remote_hosts[{i}] is ignored: {why}")),
@@ -149,6 +155,18 @@ fn access(item: &Value, i: usize, warnings: &mut Vec<String>) -> AgentAccess {
         agent,
         approval,
     }
+}
+
+/// 항목의 `connect_timeout`. 틀린 값은 항목을 빼지 않고 없는 것으로 읽고 경고한다.
+fn connect_limit(item: &Value, i: usize, warnings: &mut Vec<String>) -> Option<Duration> {
+    let value = item.get("connect_timeout")?;
+    let limit = value.as_str().and_then(connect_timeout);
+    if limit.is_none() {
+        warnings.push(format!(
+            "remote_hosts[{i}].connect_timeout must be a whole number with a unit (`s`, `m`, `h`) from `5s` to `1h`; the default is used"
+        ));
+    }
+    limit
 }
 
 /// 프로젝트 설정에 `remote_hosts` 가 있으면 그것이 효과가 없다는 경고.
@@ -312,6 +330,7 @@ fn entry(item: &Value) -> Result<RemoteHostSettings, String> {
         port_forwards: Vec::new(),
         direct,
         ssh,
+        connect_timeout: None,
         access: AgentAccess::default(),
     })
 }
@@ -373,6 +392,7 @@ mod tests {
                 port_forwards: Vec::new(),
                 direct: Some(7420),
                 ssh: true,
+                connect_timeout: None,
                 access: AgentAccess::default(),
             }]
         );
@@ -498,6 +518,51 @@ mod tests {
             ]
         );
         assert_eq!(warnings.len(), 5, "{warnings:?}");
+    }
+
+    /// 연결 시간 제한: 없거나 읽지 못하면 없는 것이고, 틀린 값은 항목을 남기고 경고한다.
+    #[test]
+    fn a_connection_limit_that_cannot_be_read_is_the_default_with_a_warning() {
+        let read_one = |value: Value| {
+            let (hosts, warnings) = read(
+                Some(&serde_json::json!([{ "host": "a", "connect_timeout": value }])),
+                None,
+            );
+            (
+                hosts[0].connect_timeout.map(|d| d.as_secs()),
+                warnings.len(),
+            )
+        };
+        for (text, secs) in [
+            ("5s", 5),
+            ("90s", 90),
+            ("5m", 300),
+            ("1h", 3600),
+            ("60m", 3600),
+        ] {
+            assert_eq!(read_one(text.into()), (Some(secs), 0), "{text}");
+        }
+        for text in [
+            "",
+            "s",
+            "4s",
+            "2h",
+            "61m",
+            "500ms",
+            "5 m",
+            "-5s",
+            "1.5m",
+            "5M",
+            "분",
+            "99999999999999999999h",
+        ] {
+            assert_eq!(read_one(text.into()), (None, 1), "{text}");
+        }
+        for value in [serde_json::json!(60), serde_json::json!(true), Value::Null] {
+            assert_eq!(read_one(value.clone()), (None, 1), "{value}");
+        }
+        let (hosts, warnings) = read(Some(&serde_json::json!([{ "host": "a" }])), None);
+        assert_eq!((hosts[0].connect_timeout, warnings.len()), (None, 0));
     }
 
     #[test]

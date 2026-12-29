@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use pw_link::ssh::command::{SshCommandEnd, SshScript, SshStream, StopCause};
+use pw_link::ssh::command::{SshCommandEnd, SshEvent, SshScript, SshStream, StopCause};
 use pw_link::ssh::{Ssh, SshError, SshTarget};
 use tokio_util::sync::CancellationToken;
 
@@ -51,7 +51,10 @@ async fn run(ssh: &Ssh, script: &SshScript, cancel_on: Option<&str>) -> Ran {
     let (out, err) = (Mutex::new(Vec::new()), Mutex::new(Vec::new()));
     let cancel = CancellationToken::new();
     let end = ssh
-        .command_once(script, &cancel, |stream, bytes| {
+        .command_once(script, &cancel, |event| {
+            let SshEvent::Output(stream, bytes) = event else {
+                return;
+            };
             let sink = match stream {
                 SshStream::Stdout => &out,
                 SshStream::Stderr => &err,
@@ -192,18 +195,9 @@ async fn live_ssh_command_stopped_while_the_login_shell_starts_never_runs() {
         cancel.cancel();
         Instant::now()
     };
-    let (end, since) = tokio::join!(slow.command_once(&command, &cancel, |_, _| {}), stopped);
+    let (end, since) = tokio::join!(slow.command_once(&command, &cancel, |_| {}), stopped);
     let took = since.elapsed();
-    assert!(
-        matches!(
-            end,
-            SshCommandEnd::Stopped {
-                cause: StopCause::Cancelled,
-                confirmed: true
-            }
-        ),
-        "{end:?}"
-    );
+    assert!(matches!(end, SshCommandEnd::NotStarted), "{end:?}");
     assert!(took < Duration::from_secs(1), "{took:?}");
     // 늦은 셸이 다 뜰 시간이 지나도 돌지 않았다.
     let later = run(&look, &script("sleep 5; [ ! -e /tmp/ran ]"), None).await;
@@ -219,8 +213,8 @@ async fn live_ssh_command_a_dropped_connection_ends_the_remote_process() {
     let started = Mutex::new(false);
     {
         let never = CancellationToken::new();
-        let work = ssh_box.command_once(&s, &never, |_, b| {
-            if b.starts_with(b"go") {
+        let work = ssh_box.command_once(&s, &never, |event| {
+            if matches!(event, SshEvent::Output(_, b) if b.starts_with(b"go")) {
                 *started.lock().unwrap() = true;
             }
         });

@@ -84,7 +84,7 @@ pub use overview::{RunOverview, RunOverviewItem};
 pub use ports::{RunPort, TOPIC_PORTS};
 pub use process::{ProcessLauncher, ProcessSpec, PtyLauncher};
 pub use ready::{RunReady, RunReadyState, TOPIC_READY};
-pub use ssh::{RunRemoteEnd, RunRemoteReason};
+pub use ssh::{RunPhase, RunPhaseKind, RunRemoteEnd, RunRemoteReason, TOPIC_PHASE};
 pub use ssh_tool::SshToolOutput;
 
 /// 실행 하나의 id. Host 안에서 유일하다(연결마다의 번호가 아니다) — 앞은 Host 를 띄울 때 정한 무작위 글, 뒤는 차례.
@@ -301,6 +301,9 @@ pub struct RunInfo {
     /// 서버(구성에 `[ready]` 가 있다)의 준비 상태. 서버가 아니면 `null`.
     #[serde(default)]
     pub ready: Option<RunReady>,
+    /// SSH 명령이 아직 연결을 기다린다 — 원격에서 시작하지 않았다. 멈추는 중이거나 끝났으면 `null`.
+    #[serde(default)]
+    pub phase: Option<RunPhase>,
     /// 서버가 중지를 받지 않고 끝났다(끝 코드가 0 이어도). 저절로 다시 띄우지 않는다.
     #[serde(default)]
     pub unexpected_exit: bool,
@@ -391,6 +394,8 @@ pub struct Run {
     meta: RunMeta,
     /// 준비 상태([`ready`]). `status` 다음에 잠근다.
     ready: Mutex<Option<RunReady>>,
+    /// SSH 명령의 연결 상태. `status` 다음에 잠근다.
+    phase: Mutex<Option<RunPhase>>,
     /// [`ready::Condition::text`].
     waits_for: Option<String>,
     /// 기록([`history`]). 띄울 때 꺼져 있었으면 `None` — 끝도 기록하지 않는다.
@@ -482,6 +487,9 @@ impl Run {
             log_end: log.end(),
             ports: lock(&self.ports).clone(),
             ready: lock(&self.ready).clone(),
+            phase: (status.state == RunState::Running)
+                .then(|| *lock(&self.phase))
+                .flatten(),
             unexpected_exit: self.meta.ready.is_some()
                 && status.state == RunState::Exited
                 && !status.stop_was_requested,
@@ -578,6 +586,15 @@ impl RunOutput {
             && inner.meter.bytes() > inner.limits.host_total
         {
             inner.evict_over_total(&mut lock(&inner.table));
+        }
+    }
+
+    /// 연결을 기다리는 상태가 바뀌었다(`None` 이면 명령이 돈다).
+    pub fn phase(&self, phase: Option<RunPhase>) {
+        *lock(&self.run.phase) = phase;
+        self.run.bump();
+        if let Some(inner) = self.runs.upgrade() {
+            ports::announce_as(&inner, &self.run, TOPIC_PHASE);
         }
     }
 
@@ -1292,6 +1309,7 @@ impl Runs {
             chain: Mutex::default(),
             meta: new.meta,
             ready: Mutex::new(condition.as_ref().map(ready::Condition::waiting)),
+            phase: Mutex::default(),
             waits_for: condition.as_ref().map(ready::Condition::text),
         });
         // 띄우는 동안 나온 출력 · 곧바로 끝난 실행도 받도록 표에 먼저 넣는다.

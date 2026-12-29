@@ -70,6 +70,7 @@ fn info(project: &str, run_id: &str, config: &str) -> RunInfo {
         log_end: 0,
         ports: Vec::new(),
         ready: None,
+        phase: None,
         unexpected_exit: false,
     }
 }

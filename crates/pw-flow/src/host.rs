@@ -36,7 +36,7 @@ use pw_run::runs::ssh_step::{SshStep, SshStepSource};
 use pw_run::runs::step::{StepCommand, StepSource};
 use pw_run::runs::{
     DEFAULT_SIZE, LaunchedBy, NewRun, Relaunch, RunExit, RunInfo, RunKind, RunMeta, RunOutput,
-    RunRemoteEnd, RunRemoteReason, RunSecrets, Runs,
+    RunPhase, RunRemoteEnd, RunRemoteReason, RunSecrets, Runs,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -1338,6 +1338,8 @@ impl Flows {
                     remote: Some(RunRemoteEnd {
                         reason: RunRemoteReason::ConnectionLost,
                         may_still_run: reason == StepReason::MayStillRun,
+                        started: None,
+                        connect_timed_out: false,
                     }),
                 };
                 (FlowState::Unknown, None, Some(message))
@@ -1803,6 +1805,18 @@ impl Machine {
         self.plan.body.at(&self.path)
     }
 
+    /// SSH 단계가 연결을 기다리는 상태를 그 단계의 상태에 적는 것.
+    fn phases(&self, step: usize) -> impl FnMut(Option<RunPhase>) + Send + 'static {
+        let id = joined(&self.prefix, &self.body().flow.steps[step].id);
+        let (flows, live) = (self.flows.clone(), Arc::clone(&self.live));
+        move |phase| {
+            if let Some(kept) = lock(&live.status).0.steps.iter_mut().find(|s| s.id == id) {
+                kept.phase = phase;
+            }
+            flows.changed(&live);
+        }
+    }
+
     /// 묻고 기다린다. 멈춤 · 시한도 여기서 끝난다.
     async fn ask(
         &mut self,
@@ -2020,7 +2034,7 @@ impl Machinery for Machine {
         }
         let secrets = ssh.secrets(filled);
         let done = ssh
-            .run(filled, MAX_BYTES, &self.cancel)
+            .run(filled, MAX_BYTES, &self.cancel, self.phases(step))
             .await
             .map_err(|e| StepFailure::Final(reason(e)))?;
         match done.end {
@@ -2030,11 +2044,22 @@ impl Machinery for Machine {
                 stdout: done.stdout,
             }),
             SshEnd::Exited { code } => Err(exited(Some(code), &secrets, &done.stderr_tail)),
-            SshEnd::NotConnected { message } => Err(StepFailure::Failed {
+            SshEnd::NotConnected { message, timed_out } => Err(StepFailure::Failed {
                 message: format!("the server `{}` could not be reached", ssh.host()),
                 exit_code: None,
-                kind: FailureKind::Server(message),
+                kind: match timed_out {
+                    Some(limit) => FailureKind::ConnectTimedOut {
+                        limit,
+                        // 첫 줄은 까닭이 이미 말한다. ssh 가 남긴 글만 보인다.
+                        said: message
+                            .split_once('\n')
+                            .map(|(_, said)| said.trim().to_owned())
+                            .unwrap_or_default(),
+                    },
+                    None => FailureKind::Server(message),
+                },
             }),
+            SshEnd::NotStarted => Err(StepFailure::NotStarted),
             SshEnd::Stopped {
                 confirmed: false, ..
             }
@@ -2246,6 +2271,12 @@ fn log_line(r: &StepReport) -> Option<String> {
     }
     if let Some(server) = &r.server {
         add(format!("server {}", one_line(server)));
+    }
+    if matches!(
+        r.reason,
+        Some(StepReason::Server | StepReason::ConnectTimedOut | StepReason::NotStarted)
+    ) {
+        add("not connected".to_owned());
     }
     if let Some(user) = &r.db_user {
         add(format!("database user {}", one_line(user)));

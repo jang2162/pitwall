@@ -282,6 +282,9 @@ pub struct RunToolRun {
     /// For a server (its configuration has `ready`): whether it is ready. `null` for other runs.
     #[serde(default)]
     pub ready: Option<RunReady>,
+    /// Set while a command sent over SSH still connects. The command has not started on the server then.
+    #[serde(default)]
+    pub phase: Option<super::RunPhase>,
     /// The server ended without being stopped (even with exit code 0). Pitwall does not start it again.
     #[serde(default)]
     pub unexpected_exit: bool,
@@ -642,6 +645,7 @@ pub(crate) fn tool_run(info: RunInfo) -> RunToolRun {
         log_end: info.log_end,
         ports: info.ports,
         ready: info.ready,
+        phase: info.phase,
         unexpected_exit: info.unexpected_exit,
     }
 }

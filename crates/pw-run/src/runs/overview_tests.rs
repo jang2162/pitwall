@@ -68,7 +68,7 @@ async fn the_overview_shows_the_names_and_states_of_every_projects_runs() {
         now["runs"],
         json!([{
             "runId": first.run_id, "projectId": f.project, "name": "one", "kind": "process",
-            "state": "running", "ready": null, "byAgent": false, "startedAt": first.started_at,
+            "state": "running", "ready": null, "phase": null, "byAgent": false, "startedAt": first.started_at,
         }]),
         "이름과 상태만 싣는다"
     );

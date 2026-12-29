@@ -19,6 +19,7 @@
 //! - `upgrade`(기능 `bootstrap`): 판 바꾸기 · 정리 — 옛 판 데몬 조사 · [옛 판 끝내기] · 최근 두 판만 남기기(M7-07).
 
 mod claim;
+pub mod connect_limit;
 pub mod desktop;
 pub mod device;
 pub mod devices;

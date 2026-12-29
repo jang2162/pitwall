@@ -157,6 +157,34 @@ async fn the_fingerprint_follows_the_resolved_address() {
     assert!(jumped.address().contains("via"), "{}", jumped.address());
 }
 
+/// 연결 시간 제한: 호스트의 칸, 60초보다 긴 `ConnectTimeout`, 60초의 차례다. 제한이 달라도 같은 서버라 지문은 그대로다.
+#[tokio::test]
+async fn the_connection_limit_comes_from_the_host_then_from_ssh() {
+    let f = fixture();
+    let mut prints = std::collections::BTreeSet::new();
+    for (host, ssh, want) in [
+        ("", "", 60),
+        ("", "ConnectTimeout 10", 60),
+        ("", "ConnectTimeout 300", 300),
+        ("", "ConnectTimeout 90000", 3600),
+        ("; connect_timeout = \"20s\"", "ConnectTimeout 300", 20),
+        ("; connect_timeout = \"5m\"", "ConnectTimeout 10", 300),
+        ("; connect_timeout = \"soon\"", "", 60),
+        ("; connect_timeout = \"soon\"", "ConnectTimeout 300", 300),
+    ] {
+        f.ssh_config(&format!(
+            "Host alias\n  HostName h\n  User u\n  Port 22\n  {ssh}\n"
+        ));
+        f.hosts(&[&format!(
+            "nickname = \"box\"; host = \"alias\"{host}; {OPEN}"
+        )]);
+        let ready = f.servers.resolve_now("box").await.unwrap();
+        assert_eq!(ready.limit.as_secs(), want, "{host} {ssh}");
+        prints.insert(ready.fingerprint().to_owned());
+    }
+    assert_eq!(prints.len(), 1, "{prints:?}");
+}
+
 /// 에이전트에게 보이는 목록은 이름뿐이고, 닫힌 것 · 운영 · 다른 이름의 운영은 없다.
 #[tokio::test(flavor = "multi_thread")]
 async fn agents_see_only_the_names_of_open_servers() {
@@ -224,7 +252,10 @@ async fn live_ssh_command_goes_through_a_saved_server() {
                 timeout: std::time::Duration::from_secs(20),
             },
             CancellationToken::new(),
-            Box::new(move |stderr, bytes| {
+            Box::new(move |event| {
+                let SshEvent::Output { stderr, bytes } = event else {
+                    return;
+                };
                 let mut seen = sink.lock().unwrap();
                 if stderr { &mut seen.1 } else { &mut seen.0 }.extend_from_slice(bytes);
             }),

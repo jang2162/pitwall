@@ -856,9 +856,10 @@ fn old_relay(daemon: &upgrade::OldDaemon) -> RemoteOldRelay {
     }
 }
 
-fn access_of(access: remote_hosts::AgentAccess) -> crate::RemoteAccess {
+fn access_of(host: &remote_hosts::RemoteHostSettings) -> crate::RemoteAccess {
     use crate::RemoteAgentApproval as To;
     use remote_hosts::AgentApproval as From;
+    let access = host.access;
     crate::RemoteAccess {
         production: access.production,
         agent: access.agent,
@@ -868,6 +869,7 @@ fn access_of(access: remote_hosts::AgentAccess) -> crate::RemoteAccess {
             From::Session => To::Session,
             From::Never => To::Never,
         },
+        connect_timeout: host.connect_timeout.map(pw_link::connect_limit::text),
     }
 }
 
@@ -900,6 +902,7 @@ impl Backend for SshBackend {
         let mut entries: Vec<HostEntry> = configured
             .into_iter()
             .map(|h| HostEntry {
+                access: access_of(&h),
                 name: h.nickname.unwrap_or_else(|| h.target.host.clone()),
                 host: h.target.host,
                 user: h.target.user,
@@ -908,7 +911,6 @@ impl Backend for SshBackend {
                 ssh_args: h.ssh_args,
                 direct: h.direct,
                 ssh: h.ssh,
-                access: access_of(h.access),
             })
             .collect();
         if let Some(home) = &self.parts.home {

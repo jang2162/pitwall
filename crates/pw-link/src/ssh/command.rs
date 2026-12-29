@@ -65,6 +65,24 @@ pub enum SshStream {
     Stderr,
 }
 
+/// 명령을 보내는 동안 생기는 일.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SshEvent<'a> {
+    /// 원격 명령의 출력.
+    Output(SshStream, &'a [u8]),
+    /// 연결을 기다린다. 처음 한 번, 그 뒤에는 `asking` 이 바뀔 때마다 온다.
+    Waiting {
+        /// 창이 사람의 답을 기다린다. 이 동안은 `limit` 에 넣지 않는다.
+        asking: bool,
+        /// `limit` 에서 지금까지 센 시간.
+        counted: Duration,
+        /// 연결 시간 제한([`Ssh::timeout`]).
+        limit: Duration,
+    },
+    /// 원격 셸이 답했다. 이제 스크립트를 보낸다.
+    Connected,
+}
+
 /// 왜 멈췄는가.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopCause {
@@ -79,6 +97,8 @@ pub enum SshCommandEnd {
     Exited { code: i32 },
     /// 스크립트를 보내기 전에 끝났다 — 아무것도 돌지 않았다.
     NotConnected(SshError),
+    /// 스크립트를 다 보내기 전에 취소했다 — 아무것도 돌지 않았다.
+    NotStarted,
     /// 멈췄다. `confirmed` 가 거짓이면 원격에서 아직 돌고 있을 수 있다.
     Stopped { cause: StopCause, confirmed: bool },
     /// 스크립트를 보낸 뒤에 연결이 끊겼다. 결과를 모르고, 원격에서 아직 돌고 있을 수 있다.
@@ -341,13 +361,13 @@ async fn next(stream: &mut (impl AsyncRead + Unpin), buf: &mut [u8]) -> Option<u
 }
 
 impl Ssh {
-    /// 원격에서 `script` 를 한 번 돌린다. 출력은 오는 대로 `output` 에 준다(원격 명령의 것만). 연결 · 인증에는 [`Ssh::timeout`] 을 쓰고
-    /// 창에서 답을 기다리는 동안은 세지 않는다. `cancel` 이 켜지면 원격 프로세스를 끝낸다.
+    /// 원격에서 `script` 를 한 번 돌린다. 출력(원격 명령의 것만)과 연결의 상태를 오는 대로 `on` 에 준다. 연결 · 인증에는
+    /// [`Ssh::timeout`] 을 쓰고 창에서 답을 기다리는 동안은 세지 않는다. `cancel` 이 켜지면 원격 프로세스를 끝낸다.
     pub async fn command_once(
         &self,
         script: &SshScript,
         cancel: &CancellationToken,
-        mut output: impl FnMut(SshStream, &[u8]),
+        mut on: impl FnMut(SshEvent<'_>),
     ) -> SshCommandEnd {
         if let Err(why) = script.check() {
             return SshCommandEnd::NotConnected(SshError::Invalid(why));
@@ -395,29 +415,36 @@ impl Ssh {
         let mut counted = Duration::ZERO;
         // ssh 가 끝난 뒤 아무것도 오지 않은 시간.
         let mut quiet = Duration::ZERO;
+        let waiting = |asking, counted| SshEvent::Waiting {
+            asking,
+            counted,
+            limit: self.timeout,
+        };
+        let mut asked = false;
+        on(waiting(asked, counted));
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         while out_open || err_open {
             let mut seen = Vec::new();
             tokio::select! {
                 n = next(&mut stdout, &mut out_buf), if out_open => match n {
-                    None => { out_open = false; output(SshStream::Stdout, &out_marks.rest()); }
+                    None => { out_open = false; on(SshEvent::Output(SshStream::Stdout, &out_marks.rest())); }
                     Some(n) => {
                         quiet = Duration::ZERO;
                         let (text, marks) = out_marks.feed(&out_buf[..n]);
-                        output(SshStream::Stdout, &text);
+                        on(SshEvent::Output(SshStream::Stdout, &text));
                         seen = marks;
                     }
                 },
                 n = next(&mut stderr, &mut err_buf), if err_open => match n {
-                    None => { err_open = false; output(SshStream::Stderr, &err_marks.rest()); }
+                    None => { err_open = false; on(SshEvent::Output(SshStream::Stderr, &err_marks.rest())); }
                     Some(n) => {
                         quiet = Duration::ZERO;
                         if !err_marks.begun && diagnosis.len() < 4 * STDERR_LIMIT {
                             diagnosis.extend_from_slice(&err_buf[..n]);
                         }
                         let (text, _) = err_marks.feed(&err_buf[..n]);
-                        output(SshStream::Stderr, &text);
+                        on(SshEvent::Output(SshStream::Stderr, &text));
                     }
                 },
                 n = async {
@@ -435,7 +462,12 @@ impl Ssh {
                     counted = Duration::ZERO;
                 }
                 _ = tick.tick() => {
-                    if !asking.as_ref().is_some_and(|a| a()) { counted += TICK; }
+                    let now = asking.as_ref().is_some_and(|a| a());
+                    if !now { counted += TICK; }
+                    if now != asked && !ready && stopping.is_none() {
+                        asked = now;
+                        on(waiting(asked, counted));
+                    }
                     if matches!(child.try_wait(), Ok(Some(_))) { quiet += TICK; }
                 }
             }
@@ -445,6 +477,7 @@ impl Ssh {
                     Mark::Ready if !ready && stopping.is_none() => {
                         ready = true;
                         (sending, sent) = (program.as_bytes(), 0);
+                        on(SshEvent::Connected);
                         counted = Duration::ZERO;
                     }
                     Mark::Ready => {}
@@ -496,12 +529,7 @@ impl Ssh {
                     counted = Duration::ZERO;
                 }
                 // 다 가지 않은 프로그램은 돌지 않는다. 원격의 답을 기다릴 것이 없다.
-                Some(cause) if !handed => {
-                    return SshCommandEnd::Stopped {
-                        cause,
-                        confirmed: true,
-                    };
-                }
+                Some(_) if !handed => return SshCommandEnd::NotStarted,
                 Some(cause) if counted >= STOP_WAIT => {
                     return SshCommandEnd::Stopped {
                         cause,
@@ -527,11 +555,8 @@ impl Ssh {
                 None => SshCommandEnd::Lost,
             };
         }
-        if let Some(cause) = stopping {
-            return SshCommandEnd::Stopped {
-                cause,
-                confirmed: true,
-            };
+        if stopping.is_some() {
+            return SshCommandEnd::NotStarted;
         }
         SshCommandEnd::NotConnected(classify(tail(&diagnosis)))
     }
@@ -620,8 +645,8 @@ mod tests {
     #[cfg(unix)]
     async fn sent(ssh: &Ssh, script: &SshScript, cancel: &CancellationToken) -> (String, String) {
         let mut out = Vec::new();
-        let run = ssh.command_once(script, cancel, |stream, bytes| {
-            if stream == SshStream::Stdout {
+        let run = ssh.command_once(script, cancel, |event| {
+            if let SshEvent::Output(SshStream::Stdout, bytes) = event {
                 out.extend_from_slice(bytes);
             }
         });
@@ -677,8 +702,8 @@ mod tests {
             );
             let cancel = CancellationToken::new();
             let endless = script("printf ready; while :; do sleep 0.1; done");
-            let run = ssh.command_once(&endless, &cancel, |_, bytes| {
-                if bytes.ends_with(b"ready") {
+            let run = ssh.command_once(&endless, &cancel, |event| {
+                if matches!(event, SshEvent::Output(_, b) if b.ends_with(b"ready")) {
                     cancel.cancel();
                 }
             });
@@ -747,11 +772,69 @@ mod tests {
         };
         let command = script(&text);
         let ((end, _), since) = tokio::join!(sent(&ssh, &command, &cancel), stopped);
-        assert_eq!(end, "Stopped { cause: Cancelled, confirmed: true }");
+        assert_eq!(end, "NotStarted");
         assert!(since.elapsed() < Duration::from_secs(1), "{since:?}");
         std::fs::write(dir.path().join("go"), "").unwrap();
         exists(&dir.path().join("done")).await;
         assert!(!ran.exists());
+    }
+
+    /// 창이 답을 기다리는 동안은 세지 않고, 물음이 끝나면 세던 데서 이어 센다.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn waiting_for_a_person_does_not_use_up_the_connection_limit() {
+        struct Asks(std::sync::Arc<std::sync::atomic::AtomicBool>);
+        impl super::super::SshAskpass for Asks {
+            fn session(&self) -> Option<super::super::AskpassSession> {
+                let asking = std::sync::Arc::clone(&self.0);
+                let session = super::super::AskpassSession::new(Vec::new(), ());
+                Some(session.with_asking(std::sync::Arc::new(move || {
+                    asking.load(std::sync::atomic::Ordering::SeqCst)
+                })))
+            }
+        }
+        let asking = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (_dir, ssh) = fake("exec sleep 60");
+        let limit = Duration::from_secs(2);
+        let ssh = ssh
+            .timeout(limit)
+            .askpass(std::sync::Arc::new(Asks(std::sync::Arc::clone(&asking))));
+        let person = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            asking.store(true, std::sync::atomic::Ordering::SeqCst);
+            tokio::time::sleep(limit + Duration::from_secs(1)).await;
+            asking.store(false, std::sync::atomic::Ordering::SeqCst);
+            std::time::Instant::now()
+        };
+        let mut seen = Vec::new();
+        let (command, never) = (script("true"), CancellationToken::new());
+        let run = ssh.command_once(&command, &never, |event| {
+            if let SshEvent::Waiting {
+                asking, counted, ..
+            } = event
+            {
+                seen.push((asking, counted));
+            }
+        });
+        let (end, answered) = tokio::join!(run, person);
+        assert!(
+            matches!(
+                end,
+                SshCommandEnd::NotConnected(SshError::TimedOut { seconds: 2, .. })
+            ),
+            "{end:?}"
+        );
+        assert_eq!(
+            seen.iter().map(|s| s.0).collect::<Vec<_>>(),
+            [false, true, false]
+        );
+        let (before, after) = (seen[1].1, seen[2].1);
+        assert!(
+            before > Duration::ZERO && after >= before && after <= before + 2 * TICK,
+            "{seen:?}"
+        );
+        // 묻기 전에 센 것이 남아 있어, 물음 뒤에 제한을 처음부터 다시 주지 않는다.
+        assert!(answered.elapsed() < limit, "{:?}", answered.elapsed());
     }
 
     /// 스크립트가 다 갔는데 시작했다는 답이 오지 않고 끊기면, 돌았는지 모른다. 연결하지 못한 것으로 적으면 두 번 돌 수 있다.

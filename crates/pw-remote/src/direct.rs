@@ -9,6 +9,7 @@
 
 use std::path::Path;
 
+use pw_link::connect_limit;
 use serde::Deserialize;
 
 use crate::{RemoteAccess, RemoteAgentApproval};
@@ -55,10 +56,16 @@ pub fn add_direct_host(
 
 /// 서버 하나의 에이전트 칸을 고친다. 기본값인 칸은 지운다 — 옛 항목과 같은 글로 남는다. 다른 항목 · 주석 · 서식은 그대로다.
 pub fn set_access(config_dir: &Path, name: &str, access: RemoteAccess) -> Result<(), String> {
-    rewrite(config_dir, |current| with_access(current, name, access))
+    rewrite(config_dir, |current| with_access(current, name, &access))
 }
 
-fn with_access(current: Option<&str>, name: &str, access: RemoteAccess) -> Result<String, String> {
+fn with_access(current: Option<&str>, name: &str, access: &RemoteAccess) -> Result<String, String> {
+    let limit = match &access.connect_timeout {
+        None => None,
+        Some(text) => Some(connect_limit::parse(text).ok_or(
+            "the connection time limit must be a whole number with a unit (`s`, `m`, `h`) from `5s` to `1h`",
+        )?),
+    };
     let mut doc: toml_edit::DocumentMut = current
         .ok_or("settings.toml does not exist")?
         .parse()
@@ -81,6 +88,12 @@ fn with_access(current: Option<&str>, name: &str, access: RemoteAccess) -> Resul
         .iter_mut()
         .find(|t| is_named(t))
         .ok_or_else(|| format!("no remote host named `{name}` in settings.toml"))?;
+    // 같은 시간이면 사람이 적은 글(`300s`)을 그대로 둔다.
+    let written = table
+        .get("connect_timeout")
+        .and_then(toml_edit::Item::as_str)
+        .and_then(connect_limit::parse);
+    let keep_limit = limit.is_some() && written == limit;
     let mut set = |key: &str, value: Option<toml_edit::Value>| match value {
         // 있던 값은 자리와 주석을 지키며 바꾼다.
         Some(value) => match table.get_mut(key).and_then(toml_edit::Item::as_value_mut) {
@@ -104,6 +117,12 @@ fn with_access(current: Option<&str>, name: &str, access: RemoteAccess) -> Resul
         (access.agent_approval != RemoteAgentApproval::Ask)
             .then(|| access.agent_approval.as_str().into()),
     );
+    if !keep_limit {
+        set(
+            "connect_timeout",
+            limit.map(|limit| connect_limit::text(limit).into()),
+        );
+    }
     Ok(doc.to_string())
 }
 
@@ -343,8 +362,9 @@ mod tests {
             production: true,
             agent: true,
             agent_approval: RemoteAgentApproval::Never,
+            connect_timeout: Some("300s".into()),
         };
-        set_access(dir.path(), "a", open).unwrap();
+        set_access(dir.path(), "a", open.clone()).unwrap();
         let after = text();
         assert!(after.contains("host = \"h\" # keep"), "{after}");
         let first = after.split("[[remote_hosts]]").nth(1).unwrap();
@@ -352,12 +372,36 @@ mod tests {
             "production = true",
             "agent = true",
             "agent_approval = \"never\"",
+            "connect_timeout = \"5m\"",
         ] {
             assert!(first.contains(key), "{after}");
             assert_eq!(after.matches(key).count(), 1, "{after}");
         }
         set_access(dir.path(), "a", RemoteAccess::default()).unwrap();
         assert_eq!(text(), before);
+        // 다른 칸을 고쳐도 사람이 적은 글은 그대로고, 틀린 제한은 쓰지 않는다.
+        let typed = before.replacen(
+            "host = \"h\"",
+            "connect_timeout = \"300s\"\nhost = \"h\"",
+            1,
+        );
+        std::fs::write(&file, &typed).unwrap();
+        let limit = |text: &str| RemoteAccess {
+            connect_timeout: Some(text.into()),
+            ..RemoteAccess::default()
+        };
+        set_access(dir.path(), "a", limit("5m")).unwrap();
+        assert_eq!(text(), typed);
+        for wrong in ["4s", "soon", "", "2h"] {
+            assert!(
+                set_access(dir.path(), "a", limit(wrong)).is_err(),
+                "{wrong}"
+            );
+        }
+        assert_eq!(text(), typed);
+        set_access(dir.path(), "a", limit("90s")).unwrap();
+        assert_eq!(text(), typed.replace("300s", "90s"));
+        std::fs::write(&file, before).unwrap();
         // 별명이 있는 항목은 호스트 이름으로 고르지 않는다.
         assert!(set_access(dir.path(), "h", open).is_err());
         assert_eq!(text(), before);

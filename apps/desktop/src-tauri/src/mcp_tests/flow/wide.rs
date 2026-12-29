@@ -23,6 +23,10 @@ lost)
   printf '\n%s:begin\n' "$n" >&2
   exit 255 ;;
 closed) exit 255 ;;
+hang) exec sleep 60 ;;
+once)
+  echo hang > "$here/mode"
+  exec sh ;;
 *) exec sh ;;
 esac
 "#;
@@ -500,7 +504,7 @@ async fn a_lost_connection_is_unknown_and_goes_on_only_after_the_person_checked(
     assert_eq!(info["exit"]["code"], Value::Null);
     assert_eq!(
         info["exit"]["remote"],
-        json!({ "reason": "connectionLost", "mayStillRun": true })
+        json!({ "reason": "connectionLost", "mayStillRun": true, "started": null, "connectTimedOut": false })
     );
 
     e.mode("");
@@ -550,6 +554,124 @@ async fn a_command_that_ran_without_an_answer_is_not_run_again_unasked() {
     assert_eq!(plan["unknown"], "s");
     assert!(e.resume(&run, &plan, false).await.is_err());
     assert_eq!((e.sent(), e.wrote().as_str()), (1, "a|"));
+}
+
+/// 연결이 늦으면 그렇다고 알리고, 그 서버의 제한이 지나면 「돌지 않음」 으로 끝난다. 다시 연결하기까지의 기다림도 알린다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_step_says_that_it_still_connects_and_ends_at_the_limit_of_its_server() {
+    let e = Servers::new("connect_timeout = \"5s\"").await;
+    e.mode("hang");
+    let again = "needs = [\"touch\"]\nretry = 1\nidempotent = true\n";
+    e.write("up", &format!("{TOUCH}{}", e.ssh("s", "box", "a", again)));
+    let (_, run) = e.window_runs("up", json!({})).await;
+    let mut seen: Vec<String> = Vec::new();
+    let since = std::time::Instant::now();
+    let end = loop {
+        let status = e.status(&run).await;
+        let step = &status["steps"][1];
+        if let Some(kind) = step["phase"]["kind"].as_str() {
+            assert_eq!(step["state"], "running", "{status}");
+            assert_eq!(
+                step["phase"]["limitSecs"],
+                if kind == "connecting" { 5 } else { 1 }
+            );
+            let now = format!("{kind} {}", step["tries"]);
+            if seen.last() != Some(&now) {
+                seen.push(now);
+            }
+        }
+        if status["state"] == "failed" {
+            break status;
+        }
+        assert!(since.elapsed() < Duration::from_secs(60), "{status}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    // 시도의 수는 다시 할 때부터 알린다.
+    assert_eq!(seen, ["connecting 0", "retryWait 1", "connecting 2"]);
+    let step = &end["steps"][1];
+    assert_eq!(
+        (
+            &step["reason"],
+            &step["connectLimitSecs"],
+            &step["tries"],
+            &step["phase"]
+        ),
+        (
+            &json!("connectTimedOut"),
+            &json!(5),
+            &json!(2),
+            &Value::Null
+        ),
+        "{end}"
+    );
+    assert_eq!(e.wrote(), "");
+    let plan = e.resume_plan(&run).await;
+    assert_eq!(
+        (&plan["unknown"], &plan["problem"]),
+        (&Value::Null, &Value::Null)
+    );
+}
+
+/// 연결되기 전에 멈춘 단계는 돌지 않은 것이 확실하다. 이을 때 확인했느냐고 묻지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_step_stopped_while_it_connects_did_not_run() {
+    let e = Servers::new("").await;
+    e.mode("hang");
+    let step = e.ssh("s", "box", "a", "needs = [\"touch\"]\n");
+    e.write("up", &format!("{TOUCH}{step}"));
+    let (_, run) = e.window_runs("up", json!({})).await;
+    let since = std::time::Instant::now();
+    while e.status(&run).await["steps"][1]["phase"]["kind"] != "connecting" {
+        assert!(since.elapsed() < Duration::from_secs(30));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let stop = json!({ "projectId": e.id, "runId": run });
+    e.window("run.stop", stop).await.unwrap();
+    let end = e.ended(&run).await;
+    assert_eq!(
+        (
+            &end["state"],
+            &end["steps"][1]["state"],
+            &end["steps"][1]["reason"]
+        ),
+        (&json!("stopped"), &json!("stopped"), &json!("notStarted")),
+        "{end}"
+    );
+    e.mode("");
+    let plan = e.resume_plan(&run).await;
+    assert_eq!(plan["unknown"], Value::Null);
+    let next = e.resume(&run, &plan, false).await.unwrap();
+    assert_eq!(e.ended(&next).await["state"], "done");
+    assert_eq!(e.wrote(), "a|");
+}
+
+/// 앞 시도에서 명령이 돌았으면, 다시 하다 연결 전에 멈춰도 「돌지 않음」 이라고 하지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_stopped_while_it_connects_does_not_deny_the_first_try() {
+    let e = Servers::new("").await;
+    e.mode("once");
+    let again = "needs = [\"touch\"]\nretry = 1\nidempotent = true\n";
+    let fails = e.ssh("s", "box", "a", again);
+    let fails = fails.replace(">> \"$1\"'", ">> \"$1\"; exit 1'");
+    e.write("up", &format!("{TOUCH}{fails}"));
+    let (_, run) = e.window_runs("up", json!({})).await;
+    let since = std::time::Instant::now();
+    loop {
+        let step = e.status(&run).await["steps"][1].clone();
+        if step["tries"] == 2 && step["phase"]["kind"] == "connecting" {
+            break;
+        }
+        assert!(since.elapsed() < Duration::from_secs(30), "{step}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(e.wrote(), "a|");
+    let stop = json!({ "projectId": e.id, "runId": run });
+    e.window("run.stop", stop).await.unwrap();
+    let step = e.ended(&run).await["steps"][1].clone();
+    assert_eq!(
+        (&step["state"], &step["reason"]),
+        (&json!("stopped"), &Value::Null)
+    );
 }
 
 /// 센 파일에 한 줄을 적는 단계.

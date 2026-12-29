@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use super::history::mask::Secrets;
-use super::{NewRun, RunExit, RunInfo, RunKind, RunOutput, Runs, lock};
+use super::{NewRun, RunExit, RunInfo, RunKind, RunOutput, Runs, lock, now_ms};
 use crate::config::{RunConfig, RunKindConfig, ssh_timeout};
 use crate::env::RunEnv;
 
@@ -68,7 +68,11 @@ pub enum SshEnd {
     /// 원격에 닿지 못했다 — 아무것도 돌지 않았다. `message` 는 ssh 의 진단이다.
     NotConnected {
         message: String,
+        /// 연결 시간 제한이 지났으면 그 제한.
+        timed_out: Option<Duration>,
     },
+    /// 스크립트를 보내기 전에 취소했다 — 아무것도 돌지 않았다.
+    NotStarted,
     /// 취소 · 시간 제한. `confirmed` 가 거짓이면 원격에서 아직 돌 수 있다.
     Stopped {
         timed_out: bool,
@@ -78,8 +82,78 @@ pub enum SshEnd {
     Lost,
 }
 
-/// 출력을 받는 자리: (표준 오류인가, 바이트).
-pub type SshSink = Box<dyn FnMut(bool, &[u8]) + Send>;
+/// 명령을 보내는 동안 생기는 일.
+#[derive(Debug, Clone, Copy)]
+pub enum SshEvent<'a> {
+    Output {
+        stderr: bool,
+        bytes: &'a [u8],
+    },
+    /// 연결을 기다린다. `None` 이면 연결됐다.
+    Phase(Option<RunPhase>),
+}
+
+/// 출력과 연결의 상태를 받는 자리.
+pub type SshSink = Box<dyn FnMut(SshEvent<'_>) + Send>;
+
+/// 연결을 기다리는 상태가 바뀔 때 버스로 내는 이벤트(프로젝트 범위). payload 는 `RunInfo`.
+pub const TOPIC_PHASE: &str = "run.phase";
+pw_rpc::rpc_event!(TOPIC_PHASE, roles: [Owner, Mobile, Readonly]);
+
+/// What a command sent over SSH waits for. It has not started on the server while this is set.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct RunPhase {
+    pub kind: RunPhaseKind,
+    /// When it started (Unix milliseconds). For `connecting`, moved later by the time a person took to answer, so that
+    /// `limitSecs` counts from here.
+    #[specta(type = pw_rpc::JsNumber)]
+    pub since: i64,
+    /// `connecting`: the connection time limit. `retryWait`: how long it waits.
+    pub limit_secs: Option<u32>,
+}
+
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type, schemars::JsonSchema,
+)]
+#[serde(rename_all = "camelCase")]
+pub enum RunPhaseKind {
+    Connecting,
+    /// A person is asked for a password or about a host key in a Pitwall window. Not counted toward the limit.
+    Prompt,
+    /// The connection failed and is tried again.
+    RetryWait,
+}
+
+/// 화면에 보이는 초. 반올림해 0 이 되지 않게 올린다.
+pub fn shown_secs(limit: Duration) -> u32 {
+    u32::try_from(limit.as_millis().div_ceil(1000)).unwrap_or(u32::MAX)
+}
+
+impl RunPhase {
+    fn new(kind: RunPhaseKind, counted: Duration, limit: Option<Duration>) -> Self {
+        Self {
+            kind,
+            since: now_ms() - i64::try_from(counted.as_millis()).unwrap_or(0),
+            limit_secs: limit.map(shown_secs),
+        }
+    }
+
+    /// `counted` 는 `limit` 에서 이미 센 시간이다.
+    pub fn connecting(counted: Duration, limit: Duration) -> Self {
+        Self::new(RunPhaseKind::Connecting, counted, Some(limit))
+    }
+
+    pub fn prompt() -> Self {
+        Self::new(RunPhaseKind::Prompt, Duration::ZERO, None)
+    }
+
+    pub fn retry_wait(wait: Duration) -> Self {
+        Self::new(RunPhaseKind::RetryWait, Duration::ZERO, Some(wait))
+    }
+}
 
 /// 저장한 서버들.
 pub trait SshCommands: Send + Sync + 'static {
@@ -128,6 +202,12 @@ pub struct RunRemoteEnd {
     pub reason: RunRemoteReason,
     /// The command may still be running on the server: Pitwall could not confirm that it ended.
     pub may_still_run: bool,
+    /// `false`: it is certain that the command did not start on the server.
+    #[serde(default)]
+    pub started: Option<bool>,
+    /// With `notConnected`: the connection time limit ran out.
+    #[serde(default)]
+    pub connect_timed_out: bool,
 }
 
 #[derive(
@@ -150,6 +230,17 @@ fn exit_of(end: &SshEnd) -> RunExit {
         remote: Some(RunRemoteEnd {
             reason,
             may_still_run,
+            started: None,
+            connect_timed_out: false,
+        }),
+        ..RunExit::default()
+    };
+    let not_run = |reason, connect_timed_out| RunExit {
+        remote: Some(RunRemoteEnd {
+            reason,
+            may_still_run: false,
+            started: Some(false),
+            connect_timed_out,
         }),
         ..RunExit::default()
     };
@@ -158,7 +249,10 @@ fn exit_of(end: &SshEnd) -> RunExit {
             code: Some(*code),
             ..RunExit::default()
         },
-        SshEnd::NotConnected { .. } => remote(RunRemoteReason::NotConnected, false),
+        SshEnd::NotConnected { timed_out, .. } => {
+            not_run(RunRemoteReason::NotConnected, timed_out.is_some())
+        }
+        SshEnd::NotStarted => not_run(RunRemoteReason::Stopped, false),
         SshEnd::Stopped {
             timed_out,
             confirmed,
@@ -353,16 +447,19 @@ impl Runs {
         let info = self.start_kind(new, move |output: RunOutput| {
             let (sink_run, sink_output) = (Arc::clone(&kind), output.clone());
             let mut console = Console::default();
-            let sink: SshSink = Box::new(move |stderr, bytes| {
-                lock(if stderr { &sink_run.err } else { &sink_run.out }).push(bytes);
-                sink_output.write(&console.lines(bytes));
+            let sink: SshSink = Box::new(move |event| match event {
+                SshEvent::Output { stderr, bytes } => {
+                    lock(if stderr { &sink_run.err } else { &sink_run.out }).push(bytes);
+                    sink_output.write(&console.lines(bytes));
+                }
+                SshEvent::Phase(phase) => sink_output.phase(phase),
             });
             let work = launch
                 .destination
                 .run(launch.command, kind.cancel.clone(), sink);
             tokio.spawn(async move {
                 let end = work.await;
-                if let SshEnd::NotConnected { message } = &end {
+                if let SshEnd::NotConnected { message, .. } = &end {
                     let mut text = message.trim_end().to_owned();
                     text.push('\n');
                     output.write(&Console::default().lines(text.as_bytes()));

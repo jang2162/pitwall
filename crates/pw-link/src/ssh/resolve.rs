@@ -31,6 +31,9 @@ pub struct SshAddress {
     pub proxy_command: Option<String>,
     /// 거쳐 가는 서버마다 푼 주소(`user@host:port`).
     pub jumps: Vec<String>,
+    /// `ConnectTimeout`. 어디로 붙는지가 아니라 지문에 넣지 않는다.
+    #[serde(skip)]
+    pub connect_timeout: Option<Duration>,
 }
 
 impl SshAddress {
@@ -95,6 +98,10 @@ fn parse(text: &str) -> Option<SshAddress> {
         proxy_jump: set("proxyjump"),
         proxy_command: set("proxycommand"),
         jumps: Vec::new(),
+        connect_timeout: set("connecttimeout")
+            .and_then(|v| v.parse().ok())
+            .filter(|secs| *secs > 0)
+            .map(Duration::from_secs),
     })
 }
 
@@ -212,6 +219,7 @@ mod tests {
             proxy_jump: None,
             proxy_command: None,
             jumps: Vec::new(),
+            connect_timeout: None,
         }
     }
 
@@ -222,6 +230,20 @@ mod tests {
         assert_eq!(got.proxy_jump, None);
         assert_eq!(got.proxy_command.as_deref(), Some("nc %h %p"));
         assert!(parse("user dev\nport 22\n").is_none());
+        for (written, read) in [
+            ("connecttimeout none", None),
+            ("connecttimeout 0", None),
+            ("connecttimeout 90", Some(90)),
+            ("", None),
+        ] {
+            let got = parse(&format!("user u\nhostname h\nport 22\n{written}\n")).unwrap();
+            assert_eq!(
+                got.connect_timeout,
+                read.map(Duration::from_secs),
+                "{written}"
+            );
+            assert!(!serde_json::to_string(&got).unwrap().contains("imeout"));
+        }
     }
 
     #[test]
