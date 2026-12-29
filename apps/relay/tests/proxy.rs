@@ -212,6 +212,28 @@ fn two_proxies_of_one_version_share_one_daemon() {
     );
 }
 
+/// 데몬이 연결을 닫으면(여기서는 답하고 닫는다) proxy 는 stdin 이 열려 있어도 끝난다. 끝나지 않으면 원격에 proxy 와 ssh 세션이 남고,
+/// 데몬이 죽었을 때 데스크톱은 하트비트가 끊길 때에야 안다.
+#[test]
+fn a_proxy_ends_when_the_daemon_closes_even_while_stdin_is_open() {
+    let dir = Root::new();
+    let mut proxy = relay(dir.path(), &["proxy"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = proxy.stdin.take().unwrap();
+    stdin
+        .write_all(&frame(&serde_json::json!({"kind": "status"})))
+        .unwrap();
+    let mut stdout = proxy.stdout.take().unwrap();
+    let answer = read_frame(&mut stdout);
+    let _daemon = Daemon(answer["body"]["pid"].as_i64().unwrap() as i32);
+    finish(proxy);
+    drop(stdin);
+}
+
 /// 띄운 데몬이 받기 전에 끝나면(여기서는 `relay.toml` 이 틀려 뜨지 않는다) proxy 는 상한을 기다리지 않고 끝난 까닭 · 로그 자리와 함께
 /// 끝난다. 걸린 시간은 재지 않는다 — 문구가 「끝난 것을 보았다」(상한까지 기다린 것이 아니라)를 가른다.
 #[test]
