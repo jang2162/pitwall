@@ -14,11 +14,11 @@ importers:
         specifier: ^0.3.44
         version: 0.3.44
       capturebound:
-        specifier: 0.6.2
-        version: 0.6.2
+        specifier: 0.6.3
+        version: 0.6.3
       capturebound-mcp:
-        specifier: 0.6.2
-        version: 0.6.2
+        specifier: 0.6.3
+        version: 0.6.3
       guideline-manage:
         specifier: ^0.30.0
         version: 0.30.0
@@ -1744,13 +1744,13 @@ packages:
   canvas-hypertxt@1.0.3:
     resolution: {integrity: sha512-+VsMpRr64jYgKq2IeFUNel3vCZH/IzS+iXSHxmUV3IUH5dXlC9xHz4AwtPZisDxZ5MWcuK0V+TXgPKFPiZnxzg==}
 
-  capturebound-mcp@0.6.2:
-    resolution: {integrity: sha512-LdPJ/07FXbhGwDvIbp3jKvejsYGf3D1TAdfK7Hq8ilQBE3F04GASqzv2tJ90xFCTNduSqWBwpSgSkYdtAsXQew==}
+  capturebound-mcp@0.6.3:
+    resolution: {integrity: sha512-Y81iF3DsIB7FJsvc41IVqv7Zn5SwObmixzcEZ5gyN8mUxdkhLkaJj+e5DEg8+4qTw5ydW8+QxxftshI5cRLnEg==}
     engines: {node: '>=22.16.0'}
     hasBin: true
 
-  capturebound@0.6.2:
-    resolution: {integrity: sha512-iRvsKsbGnIyt3oQ7A71ZRuO4mT4bDmoKb2zxVhDyk8r4PWLCQJInkoAhNEGzrBSNBnI2/J0a2gOMbCVJrF4kew==}
+  capturebound@0.6.3:
+    resolution: {integrity: sha512-plN2mSH/H/LXnRx+s2BL7hsEk+0DSFJQgSpvOFPuI7guRvGB4FxNVkL2XQns7qfGcHooXuDKMZseFaBKDfZ9ug==}
     engines: {node: '>=22.16.0'}
     hasBin: true
 
@@ -4167,7 +4167,7 @@ snapshots:
 
   canvas-hypertxt@1.0.3: {}
 
-  capturebound-mcp@0.6.2:
+  capturebound-mcp@0.6.3:
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
       zod: 4.6.7
@@ -4175,7 +4175,7 @@ snapshots:
       - '@cfworker/json-schema'
       - supports-color
 
-  capturebound@0.6.2:
+  capturebound@0.6.3:
     dependencies:
       commander: 15.1.0
       yaml: 2.9.1

@@ -7,8 +7,8 @@
   },
   "devDependencies": {
     "@intellectronica/ruler": "^0.3.44",
-    "capturebound": "0.6.2",
-    "capturebound-mcp": "0.6.2",
+    "capturebound": "0.6.3",
+    "capturebound-mcp": "0.6.3",
     "guideline-manage": "^0.30.0",
     "lefthook": "^2.2.2",
     "oxfmt": "^0.73.0",
