@@ -3,20 +3,42 @@
 // **결과에는 고객 정보가 들 수 있다.** 보는 동안만 읽어 이 컴포넌트가 쥐고, 저장하거나 로그에 쓰지 않는다. Host 도 앱을 켜 둔 동안만 갖는다.
 // 값은 글로만 그린다 — 링크 · HTML 로 만들지 않고, 보이지 않는 글자는 표지로 드러낸다.
 
-import type { FlowStepResult, JsonValue, StepReport } from "@pitwall/rpc-client";
+import type { FlowStepResult, JsonValue, RunPhase, StepReport } from "@pitwall/rpc-client";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { agentBlock, agentLine } from "../mcp/agent-text";
 import { decodeBase64 } from "../terminal/terminal-session";
 import { Button } from "../ui/button";
+import { ConnectLimit } from "./connect-limit";
 import type { FlowHub, FlowRun } from "./flow-hub";
 import { StateText } from "./step-look";
 import { type FlowStrings, type ShownState, useFlowStrings } from "./strings";
 
 /** 물음을 기다리는 단계는 Host 에서 「도는 중」 이다. 사람에게는 자기를 기다린다고 말한다. */
-export const shownState = (run: FlowRun, step: StepReport): ShownState =>
-  run.status.ask?.step === step.id ? "asking" : step.state;
+export function shownState(run: FlowRun, step: StepReport): ShownState {
+  const phase = phaseOf(step);
+  if (run.status.ask?.step === step.id || phase?.kind === "prompt") return "asking";
+  return phase ? "connecting" : step.state;
+}
+
+/** SSH 단계가 연결을 기다린다. 명령은 아직 돌지 않았다. */
+const phaseOf = (step: StepReport): RunPhase | undefined =>
+  step.state === "running" ? (step.phase ?? undefined) : undefined;
+
+/** 연결을 기다리는 단계가 있는 동안 1초마다 바뀌는 지금(밀리초). */
+export function useConnectClock(run: FlowRun | undefined): number {
+  const on = run?.status.steps.some((s) => phaseOf(s)?.kind === "connecting") ?? false;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!on) return;
+    const read = () => setNow(Date.now());
+    read();
+    const timer = setInterval(read, 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
+}
 
 function took(ms: number): string {
   if (ms < 1000) return `${(ms / 1000).toFixed(1)}s`;
@@ -24,8 +46,10 @@ function took(ms: number): string {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 }
 
-export function stepNote(step: StepReport, F: FlowStrings): string {
+export function stepNote(step: StepReport, F: FlowStrings, now: number): string {
+  const phase = phaseOf(step);
   return [
+    phase?.kind === "connecting" ? `${Math.max(0, Math.floor((now - phase.since) / 1000))}s` : "",
     step.elapsedMs === null ? "" : took(step.elapsedMs),
     step.rowCount === null ? "" : F.run.rowsRead(step.rowCount),
     step.affectedRows === null ? "" : F.run.rowsChanged(step.affectedRows),
@@ -137,6 +161,7 @@ export function StepResult({
   onOpenAsk(): void;
 }) {
   const F = useFlowStrings();
+  const now = useConnectClock(run);
   const [inner, setInner] = useState<string>();
   const [outerOf, setOuterOf] = useState(stepId);
   if (outerOf !== stepId) {
@@ -179,6 +204,7 @@ export function StepResult({
   if (!step) return null;
   const state = shownState(run, step);
   const shown = done && result?.of === of ? result.value : undefined;
+  const phase = phaseOf(step);
   const why = F.run.reason(step);
   const said = why === undefined ? step.error : step.detail;
   return (
@@ -196,8 +222,12 @@ export function StepResult({
         </Button>
       )}
       <h2 className="font-semibold break-words">{agentLine(step.name)}</h2>
-      <StateText state={state} note={stepNote(step, F)} />
-      {step.tries > 1 && <p className="text-ui-sm">{F.run.tries(step.tries)}</p>}
+      <StateText state={state} note={stepNote(step, F, now)} />
+      {step.tries > 1 && (
+        <p className="text-ui-sm">
+          {step.state === "running" ? F.run.attempt(step.tries) : F.run.tries(step.tries)}
+        </p>
+      )}
       {step.server != null && (
         <p className="text-ui-sm text-ui-muted-foreground">{F.run.host(agentLine(step.server))}</p>
       )}
@@ -209,14 +239,22 @@ export function StepResult({
           {F.run.dbUser(agentLine(step.dbUser))}
         </p>
       )}
-      {state === "asking" && (
+      {phase && (
+        <p role="status" className="break-keep">
+          {F.run.phase(phase.kind, phase.limitSecs)}
+        </p>
+      )}
+      {state === "asking" && !phase && (
         <Button size="md" onClick={onOpenAsk}>
           {F.ask.open}
         </Button>
       )}
       {why !== undefined && (
         // 표시(`styles.css` 의 ::before)와 글이 한 줄에 나란히 선다.
-        <div role="alert" className="flex items-start gap-1 text-ui-danger">
+        <div
+          role="alert"
+          className={`flex items-start gap-1 ${step.state === "stopped" ? "" : "text-ui-danger"}`}
+        >
           <p className="min-w-0 break-keep">{why}</p>
         </div>
       )}
@@ -231,6 +269,9 @@ export function StepResult({
         >
           {agentBlock(said).text}
         </pre>
+      )}
+      {step.reason === "connectTimedOut" && step.server != null && (
+        <ConnectLimit server={step.server} />
       )}
       {(step.state === "failed" || step.state === "unknown") && (
         <p className="break-keep">{F.run.notUndone}</p>
@@ -249,7 +290,7 @@ export function StepResult({
                 className="flex w-full flex-col items-start gap-0.5 px-2 py-1.5 text-left hover:bg-ui-hover"
               >
                 <span className="max-w-full truncate">{agentLine(s.name)}</span>
-                <StateText state={shownState(run, s)} note={stepNote(s, F)} />
+                <StateText state={shownState(run, s)} note={stepNote(s, F, now)} />
               </button>
             </li>
           ))}
@@ -267,7 +308,9 @@ export function StepResult({
       {shown === null && inside.length === 0 && (
         <p className="text-ui-muted-foreground">{F.run.noResult}</p>
       )}
-      {step.state === "running" && state !== "asking" && <RunLog hub={hub} runId={run.runId} />}
+      {step.state === "running" && state !== "asking" && !phase && (
+        <RunLog hub={hub} runId={run.runId} />
+      )}
       <p className="text-ui-sm break-keep text-ui-muted-foreground">{F.run.memory}</p>
     </div>
   );

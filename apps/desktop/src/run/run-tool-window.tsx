@@ -37,7 +37,7 @@ import { useProjectStrings } from "../layout/strings";
 import { RunHistory } from "./run-history";
 import { RunTabPorts } from "./run-ports";
 import { RunWaiting } from "./run-chain";
-import { isLive, type RunConsole, type RunTab, type RunTabs, windowRuns } from "./run-tabs";
+import { isLive, type RunConsole, type RunTab, type RunTabs, unsure, windowRuns } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
 import { Button } from "../ui/button";
 import { selectsTab } from "../ui/tab-head";
@@ -63,10 +63,10 @@ export function RunToolWindow(props: RunToolWindowProps) {
 /** 상태 점의 색. */
 function dotClass(run: RunInfo): string {
   if (run.state === "running")
-    return run.ready && run.ready.state !== "ready"
+    return run.phase || (run.ready && run.ready.state !== "ready")
       ? "bg-[var(--pw-diagnostic-warning)]"
       : "bg-git-added";
-  if (run.state === "stopping") return "bg-[var(--pw-diagnostic-warning)]";
+  if (run.state === "stopping" || unsure(run.exit)) return "bg-[var(--pw-diagnostic-warning)]";
   return run.exit?.code === 0 && !run.unexpectedExit
     ? "bg-ui-muted-foreground"
     : "bg-[var(--pw-diagnostic-error)]";
@@ -339,7 +339,7 @@ function RunTabButton({
         type="button"
         role="tab"
         aria-selected={active}
-        aria-describedby={`${status}-readonly ${status}-ready ${status}-exit`}
+        aria-describedby={`${status}-readonly ${status}-phase ${status}-ready ${status}-exit`}
         tabIndex={active ? 0 : -1}
         data-tab-head=""
       >
@@ -356,6 +356,15 @@ function RunTabButton({
           className="text-ui-sm text-ui-muted-foreground"
         >
           {terminalT.readOnly}
+        </span>
+      )}
+      {live && run.phase && (
+        <span
+          id={`${status}-phase`}
+          data-testid="run-tab-phase"
+          className="text-ui-sm text-ui-muted-foreground"
+        >
+          {T.phase(run.phase.kind)}
         </span>
       )}
       {live && run.ready && run.ready.state !== "ready" && (

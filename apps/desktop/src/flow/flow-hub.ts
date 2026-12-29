@@ -8,6 +8,7 @@ import type { EventMessage, FlowList, FlowStatus, RpcClient, RunInfo } from "@pi
 import { createStore, type StoreApi } from "zustand/vanilla";
 
 import { FS_CHANGED_TOPIC, type FsChangedEvent } from "../editor/documents";
+import { agentLine } from "../mcp/agent-text";
 import { errorText } from "./flow-draft";
 import type { Catalog } from "./flow-form";
 import { listenEverywhere } from "../window/app-windows";
@@ -44,6 +45,26 @@ const NOT_A_STEP = new Set(["sql", "ssh", "compound"]);
 
 export const flowIdOf = (config: string): string => config.replace(/^flow:/, "");
 export const isLive = (s: FlowStatus): boolean => s.state === "running" || s.state === "asking";
+
+/** 그 흐름의 마지막 실행이 되었는지 모르는 단계에서 끝났으면 그 단계의 이름. 다시 실행하면 같은 일을 두 번 할 수 있다. */
+export function unsureStep(runs: readonly FlowRun[], flowId: string): string | undefined {
+  const last = runs.filter((r) => r.flowId === flowId).at(-1);
+  if (last?.status.state !== "unknown") return undefined;
+  const { steps } = last.status;
+  // 다른 흐름을 부르는 단계도 함께 모르는 것이 된다. 가장 안쪽이 그 단계다.
+  const id = steps
+    .filter((s) => s.state === "unknown")
+    .map((s) => s.id)
+    .sort((a, b) => b.length - a.length)[0];
+  if (id === undefined) return undefined;
+  return id
+    .split("/")
+    .map((own, i, all) => {
+      const at = all.slice(0, i + 1).join("/");
+      return agentLine(steps.find((s) => s.id === at)?.name ?? own);
+    })
+    .join(" › ");
+}
 
 export class FlowHub {
   readonly store: StoreApi<FlowHubState> = createStore<FlowHubState>()(() => ({

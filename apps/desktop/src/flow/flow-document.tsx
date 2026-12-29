@@ -27,7 +27,7 @@ import { FlowCanvas } from "./flow-canvas";
 import { errorText, type FlowDraft, type Places } from "./flow-draft";
 import { FlowSettings, StepForm } from "./flow-form";
 import type { GraphView, NodeLook } from "./flow-graph";
-import { type FlowHub, flowHubStore, type FlowRun, isLive } from "./flow-hub";
+import { type FlowHub, flowHubStore, type FlowRun, isLive, unsureStep } from "./flow-hub";
 import {
   connectEdits,
   disconnectEdits,
@@ -42,7 +42,7 @@ import {
 import { flowAsks } from "./flow-asks";
 import { FlowResumeDialog } from "./flow-resume-dialog";
 import { FlowRunDialog } from "./flow-run-dialog";
-import { shownState, StepResult, stepNote } from "./flow-run-view";
+import { shownState, StepResult, stepNote, useConnectClock } from "./flow-run-view";
 import { draftOf } from "./open-flows";
 import { openFlow } from "./open-tab";
 import { type NewStep, Palette } from "./palette";
@@ -104,6 +104,7 @@ function FlowEditor({
   const mine = useMemo(() => runs.filter((r) => r.flowId === flowId), [runs, flowId]);
   const latest = mine.at(-1);
   const run = viewed === undefined ? undefined : mine.find((r) => r.runId === viewed);
+  const now = useConnectClock(run);
   const step = flow.steps.find((x) => x.id === selected);
   const blocked = s.problems.filter((p) => p.blocks).length;
   const advice = s.problems.length - blocked;
@@ -203,7 +204,7 @@ function FlowEditor({
         ? Object.fromEntries(
             run.status.steps.map((x) => [
               x.id,
-              { state: shownState(run, x), note: stepNote(x, F) },
+              { state: shownState(run, x), note: stepNote(x, F, now) },
             ]),
           )
         : Object.fromEntries(
@@ -212,7 +213,7 @@ function FlowEditor({
               { problems: s.problems.filter((p) => p.blocks && p.step === x.id).length },
             ]),
           ),
-    [run, flow.steps, s.problems, F],
+    [run, flow.steps, s.problems, F, now],
   );
   const details = useMemo(
     () =>
@@ -485,6 +486,7 @@ function FlowEditor({
           flowId={flowId}
           name={flow.name || flowId}
           inputs={flow.inputs}
+          unsure={unsureStep(runs, flowId)}
           onClose={() => setAsking(false)}
           onStarted={(started) => {
             setAsking(false);

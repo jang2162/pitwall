@@ -4,7 +4,7 @@
 // - 되었는지 모르는 단계가 있으면 사람이 확인했다고 체크해야 한다. **내용이 바뀌면 체크와 친 이름을 지운다** — 확인한 것은 그때의 내용이다.
 // - 앞 결과의 값은 이 창이 떠 있는 동안만 쥐고 어디에도 적지 않는다.
 
-import { Alert, Checkbox } from "@develma/ui";
+import { Alert } from "@develma/ui";
 import type { FlowResumePlan, FlowStepChange, RpcClient, RunInfo } from "@pitwall/rpc-client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { LockLabel } from "../ui/lock-label";
 import { ReadOn, useReadToEnd } from "./read-to-end";
+import { DidNotRun } from "./did-not-run";
 import { errorText } from "./flow-draft";
 import type { FlowRun } from "./flow-hub";
 import { useGuard } from "./guard";
@@ -230,12 +231,7 @@ export function FlowResumeDialog({
             </div>
           )}
           {plan.unknown !== null && (
-            <div className="flex flex-col gap-1">
-              <Checkbox isSelected={checked} onChange={setChecked}>
-                {F.resume.checked(title(plan.unknown))}
-              </Checkbox>
-              <p className="pl-6 text-ui-sm break-keep text-ui-warning">{F.resume.checkedHint}</p>
-            </div>
+            <DidNotRun step={title(plan.unknown)} checked={checked} onChange={setChecked} />
           )}
           <div className="flex justify-end gap-2">
             <Button size="md" autoFocus data-answer="cancel" onClick={onClose}>

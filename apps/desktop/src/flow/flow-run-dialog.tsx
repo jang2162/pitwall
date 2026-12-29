@@ -15,6 +15,7 @@ import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
 import { LockLabel } from "../ui/lock-label";
 import { ReadOn, useReadToEnd } from "./read-to-end";
+import { DidNotRun } from "./did-not-run";
 import { errorText } from "./flow-draft";
 import type { InputModel } from "./flow-model";
 import { useGuard } from "./guard";
@@ -43,6 +44,8 @@ export interface FlowRunDialogProps {
   flowId: string;
   name: string;
   inputs: readonly InputModel[];
+  /** 앞 실행에서 되었는지 모르는 단계의 이름. 있으면 이어서 실행할 때처럼 사람이 확인했다고 해야 한다. */
+  unsure?: string;
   onClose(): void;
   onStarted(run: RunInfo): void;
   /** 시험만 바꾼다. */
@@ -56,6 +59,7 @@ export function FlowRunDialog({
   flowId,
   name,
   inputs,
+  unsure,
   onClose,
   onStarted,
   armDelayMs,
@@ -71,6 +75,7 @@ export function FlowRunDialog({
   const [error, setError] = useState<string>();
   const [changed, setChanged] = useState(false);
   const [typed, setTyped] = useState<Record<string, string>>({});
+  const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const described = useId();
@@ -121,6 +126,7 @@ export function FlowRunDialog({
     !busy &&
     error === undefined &&
     sent.wrong.length === 0 &&
+    (unsure === undefined || checked) &&
     names.every((n) => typed[n] === n);
 
   const run = async () => {
@@ -142,6 +148,7 @@ export function FlowRunDialog({
       if (next) {
         put(next, texts);
         setTyped({});
+        setChecked(false);
         setChanged(true);
       } else setError(errorText(e));
       sending.current = false;
@@ -172,6 +179,9 @@ export function FlowRunDialog({
                 />
               ))}
             </div>
+          )}
+          {unsure !== undefined && (
+            <DidNotRun step={unsure} checked={checked} onChange={setChecked} />
           )}
           <div className="flex items-center justify-end gap-2">
             {plan && !fresh && sent.wrong.length === 0 && error === undefined && (

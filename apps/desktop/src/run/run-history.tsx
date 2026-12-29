@@ -32,7 +32,7 @@ import { Split } from "../ui/split";
 import { ConfirmDialog } from "../ui/dialog";
 import { errorText } from "./run-configs";
 import { LevelHighlighter } from "./run-levels";
-import { runBases, type RunTabs } from "./run-tabs";
+import { runBases, type RunTabs, unsure } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
 
 /** 한 번에 읽는 줄 수. 다시 읽을 때는 보이던 만큼(Host 의 상한 200까지) 읽는다. */
@@ -42,7 +42,7 @@ const MAX_PAGE = 200;
 /** 상태 점의 색. 결과를 모르는 것은 실패로 보이지 않게 경고색이다. */
 function dotClass(e: RunHistoryEntry): string {
   if (e.outcome === "running") return "bg-git-added";
-  if (e.outcome === "unknown") return "bg-[var(--pw-diagnostic-warning)]";
+  if (e.outcome === "unknown" || unsure(e.exit)) return "bg-[var(--pw-diagnostic-warning)]";
   return e.exit?.code === 0 || (e.stopped && !e.unexpectedExit)
     ? "bg-ui-muted-foreground"
     : "bg-[var(--pw-diagnostic-error)]";
@@ -53,6 +53,7 @@ export function historyResult(e: RunHistoryEntry, T: RunStrings): string {
   if (e.outcome === "running") return T.state("running");
   if (e.outcome === "unknown") return T.history.unknown;
   if (e.unexpectedExit) return T.ready.unexpected;
+  if (e.exit?.remote) return T.exit(e.exit);
   if (e.stopped) return T.history.stopped;
   return T.exit(e.exit ?? { code: null, signal: null });
 }

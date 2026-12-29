@@ -46,7 +46,13 @@ export const TOPIC_EXITED = "run.exited";
 /** 실행의 듣는 포트가 바뀌었다(M6-08 — payload 는 `RunInfo` 전체). */
 /** `pw_run::runs::TOPIC_READY` — 서버의 준비 상태가 바뀌었다. */
 export const TOPIC_READY = "run.ready";
+/** `pw_run::runs::ssh::TOPIC_PHASE` — SSH 명령이 연결을 기다리는 상태가 바뀌었다. */
+export const TOPIC_PHASE = "run.phase";
 export const TOPIC_PORTS = "run.ports";
+
+/** 끝났는데 결과를 모르는가(원격에서 아직 돌 수 있거나, 도는 중에 끊겼다). */
+export const unsure = (exit: RunExit | null | undefined): boolean =>
+  exit?.remote != null && (exit.remote.mayStillRun || exit.remote.reason === "connectionLost");
 
 export interface RunTab {
   /** 탭의 열쇠 — 처음 실행의 `runId`(다른 머신이면 `<머신>/<runId>`). 다시 실행해도 그대로다. */
@@ -413,6 +419,7 @@ export class RunTabs {
         event.topic === TOPIC_STARTED ||
         event.topic === TOPIC_EXITED ||
         event.topic === TOPIC_READY ||
+        event.topic === TOPIC_PHASE ||
         event.topic === TOPIC_PORTS
       ) {
         this.upsert(event.payload as unknown as RunInfo, machine);
@@ -430,7 +437,7 @@ export class RunTabs {
     };
     void client
       .subscribe(
-        { projectId, topics: [TOPIC_STARTED, TOPIC_EXITED, TOPIC_PORTS, TOPIC_READY] },
+        { projectId, topics: [TOPIC_STARTED, TOPIC_EXITED, TOPIC_PORTS, TOPIC_READY, TOPIC_PHASE] },
         onEvent,
         onDropped,
       )

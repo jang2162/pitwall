@@ -28,6 +28,7 @@ import { fakeTabsNative } from "../test-support/tabs";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
+import { isConnectLimit } from "./remote-access";
 import { stageMarks } from "./remote-hosts";
 import { welcomeStrings } from "./strings";
 import type { WelcomeNative } from "./native";
@@ -1375,6 +1376,12 @@ it("opens a host to agents only through the dialog, starting closed", async () =
   ]);
   expect(accessDialog()).toBeNull();
   expect(accessMark()).toBe(W.markAgent(W.never));
+});
+
+it("takes the times the settings file takes", () => {
+  for (const text of ["5s", "90s", "5m", "1h", "60m"]) expect(isConnectLimit(text)).toBe(true);
+  for (const text of ["", "4s", "61m", "2h", "500ms", "5 m", "-5s", "5M", "60"])
+    expect(isConnectLimit(text)).toBe(false);
 });
 
 it("a production mark that was not saved does not look saved", async () => {

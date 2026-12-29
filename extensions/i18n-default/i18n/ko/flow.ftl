@@ -276,6 +276,7 @@ flow-plan-values = 입력값
 flow-state =
     { $state ->
         [running] 실행 중
+        [connecting] 연결 중
         [done] 완료
         [skipped] 건너뜀
         [failed] 실패
@@ -292,6 +293,17 @@ flow-rows-read = { $count }행
 flow-rows-changed = { $count }행 변경
 flow-exit = 종료 코드 { $code }
 flow-tries = { $count }번 실행
+# 다시 하는 단계가 도는 동안. $count: 몇 번째인가
+flow-attempt = { $count }번째 시도
+# 연결을 기다리는 SSH 단계. $time: 연결 시간 제한이나 다시 연결하기까지의 시간
+flow-phase-connecting = 명령은 아직 실행되지 않았습니다. { $time } 안에 연결되지 않으면 중지합니다.
+flow-phase-prompt = 로그인 창의 답을 기다립니다. 답을 기다리는 시간은 연결 시간 제한에 넣지 않습니다.
+flow-phase-retryWait = 연결하지 못했습니다. { $time } 뒤 다시 연결합니다. 명령은 아직 실행되지 않았습니다.
+flow-seconds = { $count }초
+flow-minutes = { $count }분
+flow-change-connect-limit = 연결 시간 제한 바꾸기…
+# $name: 원격 호스트의 이름
+flow-connect-limit-no-host = 원격 호스트 ‘{ $name }’의 설정을 열지 못했습니다
 flow-db-user = DB 사용자: { $user }
 flow-not-undone = 앞서 끝난 단계는 되돌리지 않습니다.
 flow-reason-timedOut = 시간 제한이 지났습니다.
@@ -305,6 +317,9 @@ flow-reason-exited =
     }
 flow-reason-connection = DB에 연결하지 못했습니다. 연결 설정을 확인하세요.
 flow-reason-server = 원격 호스트에 연결하지 못했습니다. 명령은 실행되지 않았습니다.
+# $time: flow-seconds 나 flow-minutes
+flow-reason-connectTimedOut = { $time } 안에 원격 호스트에 연결하지 못했습니다. 명령은 실행되지 않았습니다. 원격 호스트가 켜져 있는지와 네트워크를 확인하세요. 연결이 원래 오래 걸리는 호스트라면 연결 시간 제한을 늘리세요.
+flow-reason-notStarted = 연결하기 전에 중지했습니다. 명령은 실행되지 않았습니다.
 flow-reason-mayStillRun = 실행하는 동안 연결이 끊겼습니다. 명령이 원격 호스트에서 아직 실행 중일 수 있습니다. 다시 실행하기 전에 원격 호스트에서 확인하세요.
 flow-reason-commitUnknown = 변경을 저장하는 동안 연결이 끊겼습니다. 저장되었을 수 있습니다. 다시 실행하기 전에 DB에서 확인하세요.
 flow-reason-rowsDiffer =

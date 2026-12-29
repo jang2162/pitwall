@@ -296,6 +296,7 @@ flow-plan-values = Inputs
 flow-state =
     { $state ->
         [running] Running
+        [connecting] Connecting
         [done] Done
         [skipped] Skipped
         [failed] Failed
@@ -321,6 +322,25 @@ flow-rows-changed =
 flow-exit = exit code { $code }
 flow-tries = ran { $count } times
 flow-db-user = DB user: { $user }
+# While a step runs again. $count: which attempt this is
+flow-attempt = Attempt { $count }
+# An SSH step that waits for its connection. $time: the connection time limit, or the time until the next attempt
+flow-phase-connecting = The command has not run yet. Pitwall stops if it cannot connect within { $time }.
+flow-phase-prompt = Waiting for your answer in the sign-in window. This time does not count toward the connection time limit.
+flow-phase-retryWait = Couldn’t connect. Trying again in { $time }. The command has not run yet.
+flow-seconds =
+    { $count ->
+        [one] { $count } second
+       *[other] { $count } seconds
+    }
+flow-minutes =
+    { $count ->
+        [one] { $count } minute
+       *[other] { $count } minutes
+    }
+flow-change-connect-limit = Change Connection Time Limit…
+# $name: name of the remote host
+flow-connect-limit-no-host = Couldn’t open the settings of the remote host “{ $name }”
 flow-not-undone = Steps that already finished are not rolled back.
 flow-reason-timedOut = The time limit passed.
 flow-reason-refused = It was stopped at a confirm step.
@@ -333,6 +353,9 @@ flow-reason-exited =
     }
 flow-reason-connection = The database could not be reached. Check the connection settings.
 flow-reason-server = The remote host could not be reached. The command did not run.
+# $time: flow-seconds or flow-minutes
+flow-reason-connectTimedOut = Couldn’t connect to the remote host within { $time }. The command did not run. Check that the host is on and that your network works. If this host always takes long to connect, raise its connection time limit.
+flow-reason-notStarted = Stopped before connecting. The command did not run.
 flow-reason-mayStillRun = The connection was lost while the command ran. It may still be running on the remote host. Check there before you run it again.
 flow-reason-commitUnknown = The connection was lost while the changes were being saved. They may have been saved. Check the database before you run it again.
 flow-reason-rowsDiffer =

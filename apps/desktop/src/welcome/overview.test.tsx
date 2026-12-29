@@ -782,6 +782,17 @@ it("shows what runs in every project", async () => {
         byAgent: true,
         startedAt: Date.now() - 180_000,
       },
+      {
+        runId: "r2",
+        projectId: "b",
+        name: "디스크",
+        kind: "ssh",
+        state: "running",
+        ready: null,
+        phase: { kind: "connecting", since: Date.now(), limitSecs: 60 },
+        byAgent: false,
+        startedAt: Date.now(),
+      },
     ],
     last: [],
   } satisfies RunOverview;
@@ -791,6 +802,9 @@ it("shows what runs in every project", async () => {
   expect(run.textContent).toContain("API⟨U+202E⟩ 서버");
   expect(run.textContent).toContain("3분 전");
   expect(run.querySelector(`[aria-label="${S.byAgent}"]`)).not.toBeNull();
+  expect(run.textContent).not.toContain("연결 중");
+  const [, command] = document.querySelectorAll("[data-testid=overview-run]");
+  expect(command!.textContent).toContain("디스크연결 중");
   await click(run.querySelector("button")!);
   expect(native.openProjectBeside).toHaveBeenCalledWith({ projectId: "b" });
 });

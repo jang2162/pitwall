@@ -2,7 +2,13 @@
 // src/i18n/resources.test.ts 가 본다.
 
 import { useLocalization } from "@fluent/react";
-import type { Problem, ProblemCode, StepReason, StepReport } from "@pitwall/rpc-client";
+import type {
+  Problem,
+  ProblemCode,
+  RunPhaseKind,
+  StepReason,
+  StepReport,
+} from "@pitwall/rpc-client";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../i18n/localization";
@@ -11,6 +17,7 @@ import type { ShownKind, ValueSay } from "./flow-model";
 export type ShownState =
   | "waiting"
   | "running"
+  | "connecting"
   | "done"
   | "skipped"
   | "failed"
@@ -49,6 +56,7 @@ const PROBLEMS: Record<Exclude<ProblemCode, "other">, true> = {
 /** 파일을 쓸 수 없는 까닭. 화면의 말 아래에 Host 의 자세한 글을 함께 보인다. */
 const FILE_PROBLEMS: ReadonlySet<ProblemCode> = new Set(["unreadable", "unknownPart", "newerFile"]);
 export const isFileProblem = (code: ProblemCode) => FILE_PROBLEMS.has(code);
+const PHASES: Record<RunPhaseKind, true> = { connecting: true, prompt: true, retryWait: true };
 const REASONS: Record<StepReason, true> = {
   timedOut: true,
   refused: true,
@@ -57,12 +65,19 @@ const REASONS: Record<StepReason, true> = {
   exited: true,
   connection: true,
   server: true,
+  connectTimedOut: true,
+  notStarted: true,
   mayStillRun: true,
   commitUnknown: true,
   rowsDiffer: true,
 };
 
 export function flowStrings(t: Translate) {
+  /** 90초까지는 초로, 그보다 길고 나누어떨어지면 분으로. */
+  const length = (seconds: number) =>
+    seconds > 90 && seconds % 60 === 0
+      ? t("flow-minutes", { count: seconds / 60 })
+      : t("flow-seconds", { count: seconds });
   return {
     flows: t("flow-flows"),
     flow: t("flow-flow"),
@@ -335,18 +350,25 @@ export function flowStrings(t: Translate) {
       notUndone: t("flow-not-undone"),
       /** 이 언어로 적은 까닭. 갈래를 모르면 없다(Host 의 글을 보인다). */
       reason: (
-        step: Pick<StepReport, "reason" | "exitCode" | "rowsDiffer">,
+        step: Pick<StepReport, "reason" | "exitCode" | "rowsDiffer" | "connectLimitSecs">,
       ): string | undefined => {
         const { reason, rowsDiffer: rows } = step;
         if (reason === null || !(reason in REASONS)) return undefined;
         const said = t(`flow-reason-${reason}`, {
           code: String(step.exitCode ?? "none"),
+          time: length(step.connectLimitSecs ?? 0),
           expected: String(rows?.expected ?? ""),
           got: String(rows?.got ?? "none"),
         });
         const item = rows?.item ?? null;
         return item === null ? said : `${t("flow-reason-item", { item: String(item) })} ${said}`;
       },
+      /** 연결을 기다리는 동안 결과 칸에 보이는 글. */
+      phase: (kind: RunPhaseKind, seconds: number | null) =>
+        kind in PHASES ? t(`flow-phase-${kind}`, { time: length(seconds ?? 0) }) : "",
+      attempt: (count: number) => t("flow-attempt", { count }),
+      changeLimit: t("flow-change-connect-limit"),
+      noHost: (name: string) => t("flow-connect-limit-no-host", { name }),
       memory: t("flow-memory"),
       noResult: t("flow-no-result"),
       cut: t("flow-result-cut"),

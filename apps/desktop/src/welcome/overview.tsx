@@ -517,11 +517,13 @@ export function RunningNow({
             <span className="flex-none text-ui-sm text-ui-muted-foreground">
               {staleAt !== undefined
                 ? S.stale(ago(staleAt))
-                : r.ready?.state === "waiting"
-                  ? T.ready.waiting
-                  : r.ready?.state === "timedOut"
-                    ? T.ready.timedOut
-                    : T.state(r.state)}
+                : r.phase
+                  ? T.phase(r.phase.kind)
+                  : r.ready?.state === "waiting"
+                    ? T.ready.waiting
+                    : r.ready?.state === "timedOut"
+                      ? T.ready.timedOut
+                      : T.state(r.state)}
             </span>
             {r.byAgent && (
               <Bot

@@ -17,6 +17,22 @@ run-state =
 run-exit-code = 종료 코드 { $code }
 # $signal: 실행을 끝낸 신호(예: 「Terminated: 15」)
 run-exit-signal = { $signal }
+# 끝 코드 없이 끝난 SSH 명령. $end: src/run/strings.ts 의 remoteEnd
+run-exit-remote =
+    { $end ->
+        [notConnected] 연결하지 못함
+        [connectTimedOut] 연결하지 못함
+        [stopped] 중지됨
+        [notStarted] 중지됨
+        [timedOut] 시간 제한 초과
+       *[unknown] 결과를 알 수 없음
+    }
+# SSH 명령이 연결을 기다린다. $kind: connecting, prompt, retryWait
+run-phase =
+    { $kind ->
+        [prompt] 답을 기다리는 중
+       *[connecting] 연결 중
+    }
 run-launched-by-window = 이 프로젝트 탭에서 실행
 # $client: 에이전트의 클라이언트 이름(예: 「claude-code」)
 run-launched-by-agent = 에이전트({ $client })가 실행
@@ -41,6 +57,17 @@ run-exited-line =
     { $code ->
         [none] [프로세스가 신호 { $signal }로 종료됨]
        *[other] [프로세스가 종료 코드 { $code }로 종료됨]
+    }
+run-exited-remote-line =
+    { $end ->
+        [notConnected] [원격 호스트에 연결하지 못해 명령을 실행하지 않음]
+        [connectTimedOut] [연결 시간 제한이 지나 명령을 실행하지 않음. 제한은 원격 호스트의 ‘명령 권한’에서 바꿀 수 있음]
+        [stopped] [중지됨]
+        [notStarted] [연결하기 전에 중지해 명령을 실행하지 않음]
+        [timedOut] [시간 제한이 지나 중지됨]
+        [unconfirmed] [중지했지만 명령이 끝났는지 확인하지 못함. 원격 호스트에서 아직 실행 중일 수 있음]
+        [lost] [연결이 끊겨 결과를 알 수 없음. 명령이 아직 실행 중일 수 있음]
+       *[unknown] [연결이 끊겨 결과를 알 수 없음]
     }
 # $bytes: 바이트 수
 run-dropped-line = [앞부분 출력 { $bytes }바이트가 삭제되었습니다]

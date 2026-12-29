@@ -179,7 +179,18 @@ describe("built-in translations", () => {
       "newerFile",
     ] as const)
       flowStrings(t).problem({ code, names: ["a"], message: "" }, []);
+    for (const kind of ["connecting", "prompt", "retryWait"] as const) {
+      flowStrings(t).run.phase(kind, 1);
+      flowStrings(t).run.phase(kind, 60);
+      flowStrings(t).run.phase(kind, 300);
+      runStrings(t).phase(kind);
+    }
     for (const reason of [
+      "server",
+      "connectTimedOut",
+      "notStarted",
+      "mayStillRun",
+      "commitUnknown",
       "timedOut",
       "refused",
       "unanswered",

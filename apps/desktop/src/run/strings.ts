@@ -3,7 +3,7 @@
 // 같은 파일에 묶음을 더한다. id 가 두 언어에 모두 있는지는 src/i18n/resources.test.ts 가 본다.
 
 import { useLocalization } from "@fluent/react";
-import type { RunExit, RunState } from "@pitwall/rpc-client";
+import type { RunExit, RunPhaseKind, RunRemoteEnd, RunState } from "@pitwall/rpc-client";
 import { useMemo } from "react";
 
 import { type Translate, translator } from "../i18n/localization";
@@ -17,6 +17,14 @@ import { agentLine } from "../mcp/agent-text";
 const AGENT_NAME_CHARS = 60;
 const agentName = (client: string) => agentLine(client, AGENT_NAME_CHARS);
 
+/** 끝 코드 없이 끝난 SSH 명령을 말하는 갈래. 원격에서 아직 돌 수 있으면 멈춘 것도 결과를 모르는 것이다. */
+function remoteEnd(end: RunRemoteEnd): string {
+  if (end.reason === "connectionLost") return end.mayStillRun ? "lost" : "unknown";
+  if (end.mayStillRun) return "unconfirmed";
+  if (end.connectTimedOut) return "connectTimedOut";
+  return end.reason === "stopped" && end.started === false ? "notStarted" : end.reason;
+}
+
 export function runStrings(t: Translate) {
   return {
     tabs: t("run-tabs-label"),
@@ -27,7 +35,11 @@ export function runStrings(t: Translate) {
     exit: (exit: RunExit) =>
       typeof exit.code === "number"
         ? t("run-exit-code", { code: exit.code })
-        : t("run-exit-signal", { signal: exit.signal ?? "?" }),
+        : exit.remote
+          ? t("run-exit-remote", { end: remoteEnd(exit.remote) })
+          : t("run-exit-signal", { signal: exit.signal ?? "?" }),
+    /** SSH 명령이 연결을 기다린다. */
+    phase: (kind: RunPhaseKind) => t("run-phase", { kind }),
     launchedByWindow: t("run-launched-by-window"),
     launchedByAgent: (client: string | null) =>
       t("run-launched-by-agent", {
@@ -86,7 +98,9 @@ export function runStrings(t: Translate) {
     rerunFailed: t("run-rerun-failed"),
     /** 콘솔에 덧붙이는 끝 줄. */
     exitedLine: (exit: RunExit) =>
-      t("run-exited-line", { code: exit.code ?? "none", signal: exit.signal ?? "?" }),
+      exit.remote
+        ? t("run-exited-remote-line", { end: remoteEnd(exit.remote) })
+        : t("run-exited-line", { code: exit.code ?? "none", signal: exit.signal ?? "?" }),
     droppedLine: (bytes: number) => t("run-dropped-line", { bytes }),
     tooLargeLine: t("run-too-large-line"),
     attachFailed: (message: string) => t("run-attach-failed", { message }),

@@ -9,6 +9,7 @@ import type {
   McpApprovalRequest,
   PlanChange,
 } from "@pitwall/rpc-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
@@ -38,6 +39,8 @@ const seen = vi.hoisted(() => ({
   graph: undefined as FlowGraphProps | undefined,
   opened: [] as unknown[],
   unread: false,
+  /** 창의 Host 범위 연결. */
+  link: undefined as unknown as (method: string, params: unknown) => Promise<unknown>,
   hosts: undefined as { name: string; access?: { production: boolean } }[] | undefined,
 }));
 vi.mock("./flow-graph", () => ({
@@ -62,6 +65,10 @@ vi.mock("./open-tab", () => ({ openFlow: (_: unknown, what: unknown) => seen.ope
 vi.mock("../run/ssh-fields", () => ({
   UnknownHost: () => <span data-testid="unknown-host" />,
   useSavedHosts: () => seen.hosts,
+}));
+vi.mock("../checkout/checkout-hosts", async (original) => ({
+  ...(await original<typeof import("../checkout/checkout-hosts")>()),
+  useLinkHost: () => ({ client: { call: seen.link }, key: "link" }),
 }));
 vi.mock("../keymap/keymap-provider", () => ({ useKeymapPopup: () => {} }));
 vi.mock("../notifications/notifications", () => {
@@ -145,14 +152,14 @@ async function editor() {
   await act(async () =>
     root.render(
       ko(
-        <>
+        <QueryClientProvider client={new QueryClient()}>
           <FlowDocument
             spec={{ kind: "flow", tabId: "t", flowId: "reissue" }}
             params={{ path: "db:flow:t" }}
             panelId="panel"
           />
           <FlowAsks hub={hub} armDelayMs={30} />
-        </>,
+        </QueryClientProvider>,
       ),
     ),
   );
@@ -518,6 +525,122 @@ it("offers to resume next to starting over, and shows the steps inside a called 
   await click(answer("resume"));
   expect(host.of("flow.resume")).toHaveLength(1);
   expect(id("flow-resume-confirm")).toBeNull();
+});
+
+const sshRun = (send: object, state: "running" | "failed" | "stopped" | "unknown") => ({
+  runId: "r1",
+  state,
+  steps: [
+    report("again", { name: "다시 만들기" }),
+    report("send", { name: "올리기", server: "files", elapsedMs: null, ...send }),
+  ],
+});
+async function viewed(send: object, state: Parameters<typeof sshRun>[1]) {
+  await act(async () => host.status(sshRun(send, state)));
+  await settle();
+  const show = button("실행 보기");
+  if (show) await click(show);
+  await select("send");
+}
+const result = () => id("flow-result")!.textContent!;
+
+it("tells a step that connects from one that runs, in the graph and beside it", async () => {
+  await editor();
+  const now = Date.now();
+  await viewed(
+    {
+      state: "running",
+      tries: 0,
+      phase: { kind: "connecting", since: now - 12_400, limitSecs: 60 },
+    },
+    "running",
+  );
+  expect(seen.graph!.looks!.send!).toEqual({ state: "connecting", note: "12s" });
+  expect(result()).toContain("연결 중12s");
+  expect(result()).toContain("60초 안에 연결되지 않으면 중지합니다");
+  // 기다린 시간은 저절로 늘고, 읽어 주는 글은 그대로다.
+  const said = id("flow-result")!.querySelector('[role="status"]')!;
+  expect(said.textContent).not.toContain("12s");
+  await settle(1100);
+  expect(seen.graph!.looks!.send!.note).toBe("13s");
+
+  await viewed(
+    { state: "running", tries: 0, phase: { kind: "prompt", since: now, limitSecs: null } },
+    "running",
+  );
+  expect(seen.graph!.looks!.send!).toEqual({ state: "asking", note: "" });
+  expect(result()).toContain("로그인 창의 답을 기다립니다");
+  expect(button("답하기")).toBeUndefined();
+
+  await viewed(
+    { state: "running", tries: 1, phase: { kind: "retryWait", since: now, limitSecs: 3 } },
+    "running",
+  );
+  expect(result()).toContain("3초 뒤 다시 연결합니다");
+  await viewed({ state: "running", tries: 2, phase: null }, "running");
+  expect(seen.graph!.looks!.send!.state).toBe("running");
+  expect(result()).toContain("2번째 시도");
+});
+
+it("says that nothing ran at the connection limit, and leads to the limit of that host", async () => {
+  const access = { production: false, agent: true, agentApproval: "ask", connectTimeout: "2m" };
+  const asked = vi.fn<(method: string, params: unknown) => Promise<unknown>>((method) =>
+    Promise.resolve(
+      method === "remote.hosts.list"
+        ? { hosts: [{ name: "files", source: "settings", access }], warnings: [] }
+        : null,
+    ),
+  );
+  seen.link = asked;
+  await editor();
+  await viewed(
+    { state: "failed", reason: "connectTimedOut", connectLimitSecs: 120, detail: null, error: "x" },
+    "failed",
+  );
+  expect(result()).toContain(
+    "2분 안에 원격 호스트에 연결하지 못했습니다. 명령은 실행되지 않았습니다.",
+  );
+  await click(button("연결 시간 제한 바꾸기…"));
+  const limit = field("연결 시간 제한") as unknown as HTMLInputElement;
+  expect(limit.value).toBe("2m");
+  const type = async (text: string) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(limit, text);
+      limit.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  await type("2h");
+  expect(button("저장").disabled).toBe(true);
+  await type("10m");
+  await click(button("저장"));
+  expect(asked.mock.calls.filter(([m]) => m === "remote.hosts.setAccess")).toEqual([
+    ["remote.hosts.setAccess", { name: "files", access: { ...access, connectTimeout: "10m" } }],
+  ]);
+  expect(id("remote-access")).toBeNull();
+});
+
+it("wants a step that may have run to be checked before starting over, and only then", async () => {
+  const box = () =>
+    id("flow-run-confirm")!.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  await editor();
+  await viewed({ state: "unknown", reason: "mayStillRun" }, "unknown");
+  await click(button("실행…"));
+  // 내용이 그려진 뒤부터 잠금을 센다.
+  await settle(350);
+  await settle(1200);
+  expect(id("flow-run-confirm")!.textContent).toContain(
+    "‘올리기’ 단계가 실행되지 않은 것을 확인했습니다",
+  );
+  expect(answer("run").disabled).toBe(true);
+  await click(box()!);
+  expect(answer("run").disabled).toBe(false);
+  await click(answer("cancel"));
+  // 돌지 않은 것이 확실하면 묻지 않는다.
+  await viewed({ state: "stopped", reason: "notStarted" }, "stopped");
+  expect(result()).toContain("연결하기 전에 중지했습니다. 명령은 실행되지 않았습니다.");
+  await click(button("실행…"));
+  expect(box()).toBeNull();
 });
 
 it("shows a filled SSH command as it will be sent", async () => {

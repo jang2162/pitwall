@@ -4,13 +4,13 @@
 // 화면에 보이는 권한(표지)은 늘 Host 가 답한 목록의 것이다. 저장이 실패하면 창이 이유와 함께 남고 목록을 다시 읽는다 — 고른 값을 저장된 것처럼
 // 보이지 않는다.
 
-import { Alert, Radio, RadioGroup, Switch } from "@develma/ui";
+import { Alert, Field, Radio, RadioGroup, Switch, TextInput } from "@develma/ui";
 import type { RemoteAccess, RemoteAgentApproval, RemoteHostInfo } from "@pitwall/rpc-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
-import { useHost } from "../rpc/host";
+import { useLinkHost } from "../checkout/checkout-hosts";
 import { rpcQueryKey } from "../rpc/queries";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -19,7 +19,19 @@ import { useWelcomeStrings } from "./strings";
 const HINT = "text-ui-sm text-ui-muted-foreground";
 const MARK = "flex-none rounded-sm border px-1 text-ui-xs";
 const APPROVALS: readonly RemoteAgentApproval[] = ["ask", "saved", "session", "never"];
-const CLOSED: RemoteAccess = { production: false, agent: false, agentApproval: "ask" };
+const CLOSED: RemoteAccess = {
+  production: false,
+  agent: false,
+  agentApproval: "ask",
+};
+
+/** `connect_timeout` 으로 쓸 수 있는 글인가(5초 ~ 1시간). Host 도 저장할 때 같은 것을 본다(`pw_link::connect_limit`). */
+export function isConnectLimit(text: string): boolean {
+  const [, number, unit] = /^(\d+)([smh])$/.exec(text) ?? [];
+  if (number === undefined) return false;
+  const seconds = Number(number) * { s: 1, m: 60, h: 3600 }[unit as "s" | "m" | "h"];
+  return seconds >= 5 && seconds <= 3600;
+}
 
 /** 에이전트가 승인 없이 아무 명령이나 보낼 수 있는가. */
 export function runsUnasked(access: RemoteAccess | undefined): boolean {
@@ -66,10 +78,13 @@ function AccessForm({
   onClose(): void;
 }) {
   const T = useWelcomeStrings().access;
-  const { client, key } = useHost();
+  // 저장은 창의 Host 범위 연결만 받는다. 프로젝트의 흐름에서도 이 창을 연다.
+  const { client, key } = useLinkHost();
   const queries = useQueryClient();
   const [access, setAccess] = useState(saved);
   const [busy, setBusy] = useState(false);
+  const limit = access.connectTimeout ?? "";
+  const badLimit = limit !== "" && !isConnectLimit(limit);
   const [failure, setFailure] = useState<string>();
   const change = (next: Partial<RemoteAccess>) => setAccess((a) => ({ ...a, ...next }));
   const save = async () => {
@@ -131,7 +146,7 @@ function AccessForm({
             <Button
               size="md"
               variant="primary"
-              disabled={busy || !client}
+              disabled={busy || !client || badLimit}
               onClick={() => void save()}
             >
               {T.save}
@@ -163,6 +178,22 @@ function AccessForm({
             </RadioGroup>
           </div>
         )}
+        <Field
+          label={T.connect}
+          description={T.connectHint}
+          isInvalid={badLimit}
+          errorMessage={badLimit ? T.connectInvalid : undefined}
+        >
+          <TextInput
+            size="sm"
+            className="w-32"
+            placeholder="60s"
+            spellCheck={false}
+            disabled={busy}
+            value={limit}
+            onChange={(e) => change({ connectTimeout: e.target.value.trim() || null })}
+          />
+        </Field>
       </div>
     </Dialog>
   );

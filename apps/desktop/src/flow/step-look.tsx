@@ -8,6 +8,7 @@ import {
   Database,
   Hand,
   Loader,
+  PlugZap,
   Server,
   SkipForward,
   Square,
@@ -29,6 +30,7 @@ export const TYPE_ICON = {
 const STATE_ICON = {
   waiting: CircleDashed,
   running: Loader,
+  connecting: PlugZap,
   done: CircleCheck,
   skipped: SkipForward,
   failed: CircleX,
@@ -39,6 +41,7 @@ const STATE_ICON = {
 const STATE_TONE: Record<ShownState, string> = {
   waiting: "text-ui-muted-foreground",
   running: "text-ui-accent-text",
+  connecting: "text-ui-accent-text",
   done: "text-ui-foreground",
   skipped: "text-ui-muted-foreground",
   failed: "text-ui-danger",

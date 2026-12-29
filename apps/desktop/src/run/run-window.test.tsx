@@ -10,12 +10,15 @@ import type {
   RunChainEvent,
   RunHistoryEntry,
   RunHistoryList,
+  RunInfo,
+  RunRemoteEnd,
 } from "@pitwall/rpc-client";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
+import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
 import { createThemeStore } from "../theme/theme-store";
 import { expectRovingToolbar } from "../test-support/toolbar";
@@ -24,6 +27,7 @@ import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { runInfo } from "./fake-run-host";
 import { windowRuns } from "./run-tabs";
+import { runStrings } from "./strings";
 import { act, endTest, it } from "../test-support/ended-test";
 
 declare global {
@@ -821,6 +825,68 @@ it("says what a chain waits for until the server is ready", async () => {
   await act(async () => event("run.ready", waitingServer("ready")));
   expect(byTestId("run-tab-ready")).toBeNull();
   expect(byTestId("run-waiting")).toBeNull();
+});
+
+it("says that a command still connects, and how one without an exit code ended", async () => {
+  await mount();
+  await openRunToolWindow();
+  await vi.waitFor(() => expect(host.runSubscriptions.length).toBeGreaterThan(0));
+  const phase = { kind: "connecting" as const, since: Date.now(), limitSecs: 60 };
+  const ssh = (patch: Partial<RunInfo>) => runInfo({ runId: "s1", kind: "ssh", ...patch });
+  await act(async () => event("run.started", ssh({ phase })));
+  expect(byTestId("run-tab-phase")!.textContent).toBe("연결 중");
+  await act(async () => event("run.phase", ssh({ phase: { ...phase, kind: "prompt" } })));
+  expect(byTestId("run-tab-phase")!.textContent).toBe("답을 기다리는 중");
+  await act(async () => event("run.phase", ssh({ phase: null })));
+  expect(byTestId("run-tab-phase")).toBeNull();
+  const end = (remote: RunRemoteEnd) =>
+    act(async () =>
+      event("run.exited", ssh({ state: "exited", exit: { code: null, signal: null, remote } })),
+    );
+  await end({ reason: "notConnected", mayStillRun: false, started: false, connectTimedOut: true });
+  expect(byTestId("run-tab-exit")!.textContent).toBe("연결하지 못함");
+});
+
+it("names every end of a command sent over SSH", async () => {
+  const T = runStrings(bundledTranslator("ko"));
+  const say = (remote: RunRemoteEnd) => {
+    const exit = { code: null, signal: null, remote };
+    return [T.exit(exit), T.exitedLine(exit)];
+  };
+  const seen = [
+    say({ reason: "notConnected", mayStillRun: false }),
+    say({ reason: "notConnected", mayStillRun: false, connectTimedOut: true }),
+    say({ reason: "stopped", mayStillRun: false, started: false }),
+    say({ reason: "stopped", mayStillRun: false }),
+    say({ reason: "stopped", mayStillRun: true }),
+    say({ reason: "timedOut", mayStillRun: false }),
+    say({ reason: "timedOut", mayStillRun: true }),
+    say({ reason: "connectionLost", mayStillRun: true }),
+    say({ reason: "connectionLost", mayStillRun: false }),
+  ];
+  expect(seen.map(([tab]) => tab)).toEqual([
+    "연결하지 못함",
+    "연결하지 못함",
+    "중지됨",
+    "중지됨",
+    "결과를 알 수 없음",
+    "시간 제한 초과",
+    "결과를 알 수 없음",
+    "결과를 알 수 없음",
+    "결과를 알 수 없음",
+  ]);
+  // 아직 돌 수 있을 때만 그렇게 말한다.
+  expect(seen.map(([, line]) => line!.includes("아직 실행 중일 수 있음"))).toEqual([
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    true,
+    true,
+    false,
+  ]);
 });
 
 it("tells when a server ended by itself and starts it again only when asked", async () => {

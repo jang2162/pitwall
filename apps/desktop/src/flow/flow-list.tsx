@@ -25,7 +25,7 @@ import { treeRowClass } from "../ui/tree/tree-row";
 import { useTree } from "../ui/tree/use-tree";
 import { fileFrom } from "./file-name";
 import { errorText, isCode } from "./flow-draft";
-import { type FlowHub, flowHubStore } from "./flow-hub";
+import { type FlowHub, flowHubStore, unsureStep } from "./flow-hub";
 import { readFlow, writingFlows } from "./flow-model";
 import { FlowRunDialog } from "./flow-run-dialog";
 import { isFileProblem, useFlowStrings } from "./strings";
@@ -66,7 +66,7 @@ function FlowLists({ hub }: { hub: FlowHub }) {
   const F = useFlowStrings();
   const notify = useNotify();
   const { registry } = useKeymap();
-  const { list, failure } = useStore(hub.store);
+  const { list, failure, runs } = useStore(hub.store);
   const [asked, setAsked] = useState<Asked>();
   const failed = (title: string) => (e: unknown) =>
     notify({ level: "error", title, body: errorText(e) });
@@ -259,6 +259,7 @@ function FlowLists({ hub }: { hub: FlowHub }) {
           flowId={asked.id}
           name={agentLine(asked.name)}
           inputs={asked.inputs}
+          unsure={unsureStep(runs, asked.id)}
           onClose={() => setAsked(undefined)}
           onStarted={(started) => {
             setAsked(undefined);

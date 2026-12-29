@@ -17,6 +17,22 @@ run-state =
 run-exit-code = exit { $code }
 # $signal: the signal that ended the run, e.g. “Terminated: 15”
 run-exit-signal = { $signal }
+# An SSH command that ended without an exit code. $end: remoteEnd in src/run/strings.ts
+run-exit-remote =
+    { $end ->
+        [notConnected] Couldn’t connect
+        [connectTimedOut] Couldn’t connect
+        [stopped] Stopped
+        [notStarted] Stopped
+        [timedOut] Time limit reached
+       *[unknown] Result unknown
+    }
+# An SSH command waits for its connection. $kind: connecting, prompt, retryWait
+run-phase =
+    { $kind ->
+        [prompt] Waiting for your answer
+       *[connecting] Connecting
+    }
 run-launched-by-window = Started from this project tab
 # $client: the agent's client name (e.g. “claude-code”)
 run-launched-by-agent = Started by an agent ({ $client })
@@ -41,6 +57,17 @@ run-exited-line =
     { $code ->
         [none] [Process ended by { $signal }]
        *[other] [Process exited with code { $code }]
+    }
+run-exited-remote-line =
+    { $end ->
+        [notConnected] [Couldn’t connect to the remote host. The command did not run]
+        [connectTimedOut] [The connection time limit was reached. The command did not run. You can change the limit under “Command access” of the remote host]
+        [stopped] [Stopped]
+        [notStarted] [Stopped before connecting. The command did not run]
+        [timedOut] [Stopped at the time limit]
+        [unconfirmed] [Stopped, but Pitwall could not confirm that the command ended. It may still run on the remote host]
+        [lost] [The connection was lost and the result is unknown. The command may still run]
+       *[unknown] [The connection was lost and the result is unknown]
     }
 # $bytes: number of bytes
 run-dropped-line = [{ $bytes } bytes of earlier output were dropped]
