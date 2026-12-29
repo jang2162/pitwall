@@ -511,8 +511,11 @@ async fn a_lost_connection_is_unknown_and_goes_on_only_after_the_person_checked(
         (2, "a|", true)
     );
     // 붙지 못한 것은 실패다 — 아무것도 돌지 않았다.
+    // 다시 하기는 끈다. 켜면 그 간격(14초)을 실제로 기다린다.
     e.mode("closed");
-    let (_, run) = e.window_runs("up", json!({})).await;
+    let once = e.ssh("s", "box", "a", "needs = [\"touch\"]\n");
+    e.write("once", &format!("{TOUCH}{once}{after}"));
+    let (_, run) = e.window_runs("once", json!({})).await;
     let end = e.ended(&run).await;
     assert_eq!(
         (&end["state"], &end["steps"][1]["reason"]),
