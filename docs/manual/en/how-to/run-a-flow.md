@@ -79,6 +79,10 @@ You cannot resume, and have to select **Run from the start…**, when:
 
 If the connection was lost during an SSH command, or while the database saved a change, the step ends as **Unknown**. It may have run. Check the remote host or the database first, then tick the box that says it did not run. Pitwall never runs such a step again on its own.
 
+You need to tick the same box when you run the flow from the start.
+
+While an SSH step says **Connecting**, its command has not run yet. If you stop it then, or it cannot connect within 60 seconds, the command does not run, and resuming connects again. If a host always takes long to connect, select **Change Connection Time Limit…** on the failed step and raise the limit.
+
 ## Save a query
 
 In the SQL console, select **Save as query…**. The query appears under **Saved queries** in **Flows**, and steps can use it. Running a query with `:name` in the console asks for the values first.

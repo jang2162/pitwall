@@ -179,6 +179,8 @@ timeout = "30s"
 
 The host's `sh` runs the script once, whatever the login shell is. Put values in `args` or `env`: they arrive unchanged. `timeout` goes from `1s` to `1h` and is `60s` by default. Stopping the run ends the command on the host. If Pitwall cannot confirm that, the run says that it may still be running.
 
+While it waits for the connection, the run says **Connecting**. If you stop it then, or it cannot connect within 60 seconds, the command does not run. Raise `connect_timeout` for a host that takes longer, such as one where you approve the sign-in on a phone or in a browser. `timeout` counts from when it is connected. Time you spend entering a password in Pitwall counts toward neither.
+
 Pitwall shows the address, the script and the arguments before the first run, and again when any of them changes. For a production server it asks every time.
 
 To mark a production server or open a host to agents, open a new tab, select **Remote Hosts**, and select **Command access…** on the host. See [Commands on remote hosts](how-to/connect-an-agent.md#commands-on-remote-hosts). Pitwall saves your choices in `settings.toml`:
@@ -188,6 +190,7 @@ To mark a production server or open a host to agents, open a new tab, select **R
 | `production` | `false` | **Production server** |
 | `agent` | `false` | **Allow commands from agents** |
 | `agent_approval` | `"ask"` | **Approval**: `ask`, `saved`, `session` or `never` |
+| `connect_timeout` | `"60s"` | **Connection time limit**: from `5s` to `1h`. When empty, 60 seconds, or `ConnectTimeout` from `~/.ssh/config` if that is longer |
 
 An `ssh` configuration cannot be a step of `before` or of a compound configuration. Pitwall 0.2.0 and earlier cannot use `ssh` configurations.
 
