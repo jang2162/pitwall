@@ -343,7 +343,9 @@ impl Failure {
 impl From<std::io::Error> for Failure {
     fn from(e: std::io::Error) -> Self {
         match e.kind() {
-            std::io::ErrorKind::ResourceBusy => Failure::Busy(e.to_string()),
+            std::io::ErrorKind::ResourceBusy | std::io::ErrorKind::TimedOut => {
+                Failure::Busy(e.to_string())
+            }
             _ => Failure::Other(e.to_string()),
         }
     }
@@ -560,6 +562,17 @@ fn migrate(
     migrations: &[Migration],
 ) -> Result<(), Failure> {
     let mut seen: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    // 앞 판의 파일이면 줄을 선다([`copies::upgrade_lock`]). 방금 만든 파일(0)은 복사할 것이 없어 금방 끝난다.
+    let _upgrading = match file {
+        Some(file) if seen > 0 && (seen as usize) < migrations.len() => {
+            let wait = busy.saturating_mul(migrations.len() as u32);
+            let lock = copies::upgrade_lock(file, wait)?;
+            // 기다린 사이 다른 프로세스가 올렸으면 쓰기 잠금 없이 끝난다.
+            seen = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+            Some(lock)
+        }
+        _ => None,
+    };
     while (seen as usize) < migrations.len() {
         let refused = match conn.transaction_with_behavior(TransactionBehavior::Immediate) {
             Ok(tx) => return upgrade(tx, file, busy, migrations),

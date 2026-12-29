@@ -373,6 +373,8 @@ fn entries(dir: &Path) -> Vec<String> {
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
+    // 줄을 세우는 잠금 파일은 올린 뒤에도 남는다([`copies::upgrade_lock`]).
+    names.retain(|name| !name.ends_with("-upgrade"));
     names.sort();
     names
 }
@@ -878,6 +880,33 @@ fn concurrent_upgrades_make_one_copy() {
         let copy = Connection::open(tmp.path().join("state.db.v2")).unwrap();
         assert_eq!((version(&copy), count(&copy)), (2, 1));
     }
+}
+
+/// 앞 판 파일을 올리는 쪽이 쓰기 잠금을 [`BUSY_TIMEOUT`] 보다 오래 쥐어도, 함께 연 쪽은 줄을 서서 기다린다.
+#[test]
+fn an_open_waits_for_a_slow_upgrade_of_another_process() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("state.db");
+    let mut other = open_with(&file, BUSY_TIMEOUT, &MIGRATIONS[..2]).conn;
+    let upgrading = copies::upgrade_lock(&file, Duration::ZERO).unwrap();
+    let tx = other
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .unwrap();
+    let opener = {
+        let file = file.clone();
+        std::thread::spawn(move || (open(&file, BUSY_TIMEOUT).status, LOCK_TIMEOUTS.get()))
+    };
+    std::thread::sleep(BUSY_TIMEOUT + Duration::from_millis(500));
+    for step in &MIGRATIONS[2..] {
+        step(&tx).unwrap();
+    }
+    tx.pragma_update(None, "user_version", supported_version())
+        .unwrap();
+    tx.commit().unwrap();
+    drop(upgrading);
+    let (status, timeouts) = opener.join().unwrap();
+    assert!(matches!(status, StorageStatus::Ok { .. }), "{status:?}");
+    assert_eq!(timeouts, 0);
 }
 
 /// 읽기만 하는 열기(앱 없는 `pitwall mcp`)는 올리지도 복사하지도 않는다.

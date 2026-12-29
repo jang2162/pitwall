@@ -132,6 +132,47 @@ impl KeptCopy {
     }
 }
 
+/// 판 올림 잠금 파일(`<원본 이름>-upgrade`). 내용은 없다 — 지우지 않고 둔다(지우면 기다리던 쪽과 새로 연 쪽이 다른 파일을 잠근다).
+pub fn upgrade_lock_path(file: &Path) -> PathBuf {
+    with_suffix(file, "-upgrade")
+}
+
+/// `file`(SQLite)의 판 올림을 프로세스 사이에서 한 번에 하나만 하게 OS 파일 잠금을 쥔다(돌려준 파일을 버리면 풀린다, 프로세스가 죽어도
+/// 풀린다).
+///
+/// 앞 판 파일을 여럿이 처음 함께 열면 먼저 온 하나가 복사하고 올리는 동안 쓰기 잠금을 오래 쥔다. 디스크가 느리면 나머지가 busy 대기
+/// 2초를 넘겨 `database is locked` 로 떨어졌다(CI 의 Windows: 감사 로그 run 45519711273, 레지스트리 run 52604817271). 잠금은 줄을
+/// 세우고, 기다린 쪽은 판을 다시 읽어 이미 올랐으면 쓰기 잠금 없이 넘어간다. 평상 쓰기(올림이 필요 없는 열기)는 이 잠금을 쥐지 않는다.
+/// 쥔 뒤에도 `BEGIN IMMEDIATE` 안에서 판을 다시 읽는다 — 이 잠금을 모르는 판의 프로세스와도 맞게. 권고 잠금이라 이 잠금을 아는
+/// 코드끼리만 줄을 선다. `wait` 안에 못 쥐면 `TimedOut`.
+pub fn upgrade_lock(file: &Path, wait: Duration) -> io::Result<fs::File> {
+    let path = upgrade_lock_path(file);
+    let mut options = fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let lock = options.open(&path).map_err(named(&path))?;
+    let deadline = std::time::Instant::now() + wait;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(fs::TryLockError::WouldBlock) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    format!(
+                        "{}: another process held the upgrade lock for {wait:?}",
+                        path.display()
+                    ),
+                ));
+            }
+            Err(fs::TryLockError::Error(e)) => return Err(named(&path)(e)),
+        }
+    }
+}
+
 /// `<stem>`, `<stem>.1`, `<stem>.2` … 가운데 없는 첫 이름을 빈 파일로 만든다.
 fn reserve(stem: &Path) -> io::Result<PathBuf> {
     let mut candidate = stem.to_path_buf();

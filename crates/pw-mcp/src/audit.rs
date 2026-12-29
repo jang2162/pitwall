@@ -6,7 +6,7 @@
 //! - 결과 **내용은 남기지 않는다**(크기와 상태만). 인자는 [`summarize`] 의 요약만 남긴다.
 //! - 여러 프로세스(앱, 앱 없이 뜬 `pitwall mcp` 여럿)가 같은 파일에 쓴다. 쓰기는 `BEGIN IMMEDIATE` 와 2초 대기다.
 //!   저장은 WAL · `synchronous = FULL`([`use_wal`]), 한 프로세스 안에서는 연결 하나를 함께 쓴다([`AuditLog`]).
-//!   앞 판 파일의 판 올림은 프로세스 사이에서도 한 번에 하나다([`upgrade_lock`]).
+//!   앞 판 파일의 판 올림은 프로세스 사이에서도 한 번에 하나다([`copies::upgrade_lock`]).
 //! - **`read` 호출은 끝난 뒤 한 번 쓰고**, 기록이 실패해도 호출은 실패시키지 않는다 — 경고 로그를 남긴다(감사 로그가 깨졌다고
 //!   조회 툴이 멈추면 안 된다). **`write` 이상과 승인을 지난 호출은 실행 전에 행을 `started` 로 쓰고([`AuditLog::begin`]) 못
 //!   쓰면 실행하지 않는다**(16-m5-plan 결정 M5-D11 — 쓰기의 흔적이 없으면 사람이 무엇이 바뀌었는지 뒤에 볼 길이 없다). 끝나면 **같은 행**을
@@ -34,7 +34,7 @@ pub const DIR: &str = "mcp";
 pub const FILE_NAME: &str = "audit.db";
 const BUSY_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// 판 올림 잠금([`upgrade_lock`])을 기다리는 상한 — 판 올림 단계마다 busy 대기 한 번(2초 × 단계 5 = 10초).
+/// 판 올림 잠금([`copies::upgrade_lock`])을 기다리는 상한 — 판 올림 단계마다 busy 대기 한 번(2초 × 단계 5 = 10초).
 ///
 /// busy 2초는 문장 하나가 SQLite 잠금을 기다리는 상한이고 그대로다. 이것은 다른 문제 — 다른 프로세스의 판 올림 **전체**를 기다리는
 /// 상한이다. 쥔 쪽은 단계마다 쓰기 잠금을 busy 2초까지 기다릴 수 있으므로, 잠금 없이 단계마다 다투던 때 한 연결이 기다릴 수
@@ -956,7 +956,7 @@ fn open_waiting(file: &Path, wait: Duration) -> rusqlite::Result<Connection> {
     use_wal(&conn);
     let current: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if (current as usize) < MIGRATIONS.len() {
-        let _upgrading = upgrade_lock(file, wait).map_err(|e| io(&upgrade_lock_path(file), e))?;
+        let _upgrading = copies::upgrade_lock(file, wait).map_err(|e| io(file, e))?;
         // 기다린 사이 다른 프로세스가 올렸으면 쓰기 잠금 없이 여기서 끝난다.
         let current: u32 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
         // 처음 올리는 단계의 쓰기 잠금 안에서 복사해 그 단계와 함께 남긴다. 뒤 단계는 위의 잠금이 다른 프로세스를 막는다.
@@ -987,48 +987,6 @@ fn open_waiting(file: &Path, wait: Duration) -> rusqlite::Result<Connection> {
     // 연결마다의 설정이라 열 때마다 건다. WAL 의 기본(`FULL`)이지만 빌드 설정에 기대지 않는다.
     conn.pragma_update(None, "synchronous", "FULL")?;
     Ok(conn)
-}
-
-/// 판 올림 잠금 파일(`audit.db-upgrade`). 내용은 없다 — 지우지 않고 둔다(지우면 기다리던 쪽과 새로 연 쪽이 다른 파일을 잠근다).
-fn upgrade_lock_path(file: &Path) -> PathBuf {
-    let mut name = file.as_os_str().to_owned();
-    name.push("-upgrade");
-    PathBuf::from(name)
-}
-
-/// 판 올림을 프로세스 사이에서 한 번에 하나만 하게 OS 파일 잠금을 쥔다(돌려준 파일을 버리면 풀린다, 프로세스가 죽어도 풀린다).
-///
-/// 앞 판 파일을 여러 프로세스(앱이 꺼진 동안 함께 뜬 헤드리스 `pitwall mcp` 여럿, 넘기기 순간의 헤드리스와 앱)가 처음 함께 열면,
-/// 판마다의 `BEGIN IMMEDIATE` 를 모두가 busy 폴링으로 다퉜다 — 표를 새로 만들어 행을 옮기는 올림은 쓰기 잠금을 오래 쥐어, 커밋이
-/// 느린 Windows 에서 2초 안에 못 끼어든 연결의 열기가 `database is locked` 로 실패했다(CI run 45519711273). 잠금은 줄을 세우고,
-/// 기다린 쪽은 판을 다시 읽어 이미 올랐으면 쓰기 잠금 없이 넘어간다. 평상 쓰기(올림이 필요 없는 열기)는 이 잠금을 쥐지 않는다.
-/// 잠금 안에서도 판마다 `IMMEDIATE` 로 다시 읽는다 — 이 잠금을 모르는 판의 프로세스와도 맞게. 권고 잠금이라 이 잠금을 아는
-/// 코드끼리만 줄을 선다. `wait` 안에 못 쥐면 `TimedOut`([`UPGRADE_LOCK_TIMEOUT`]).
-fn upgrade_lock(file: &Path, wait: Duration) -> std::io::Result<fs::File> {
-    let path = upgrade_lock_path(file);
-    private_file(&path)?;
-    let lock = fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&path)?;
-    let deadline = std::time::Instant::now() + wait;
-    loop {
-        match lock.try_lock() {
-            Ok(()) => return Ok(lock),
-            Err(fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            Err(fs::TryLockError::WouldBlock) => {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::TimedOut,
-                    format!("another process held the upgrade lock for {wait:?}"),
-                ));
-            }
-            Err(fs::TryLockError::Error(e)) => return Err(e),
-        }
-    }
 }
 
 /// 감사 로그는 WAL 저널에 `synchronous = FULL` 로 쓴다(05-mcp 「감사 로그」).
@@ -2127,7 +2085,7 @@ mod tests {
             .write(true)
             .create(true)
             .truncate(false)
-            .open(upgrade_lock_path(&file))
+            .open(copies::upgrade_lock_path(&file))
             .unwrap();
         held.lock().unwrap();
         let opener = {
@@ -2144,7 +2102,7 @@ mod tests {
         let held = fs::OpenOptions::new()
             .read(true)
             .write(true)
-            .open(upgrade_lock_path(&file))
+            .open(copies::upgrade_lock_path(&file))
             .unwrap();
         held.lock().unwrap();
         open(&file).expect("지금 판 파일은 잠금 없이 열린다");
@@ -2166,7 +2124,7 @@ mod tests {
             .write(true)
             .create(true)
             .truncate(false)
-            .open(upgrade_lock_path(&file))
+            .open(copies::upgrade_lock_path(&file))
             .unwrap();
         held.lock().unwrap();
         let opener = {
