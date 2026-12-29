@@ -28,7 +28,7 @@ pub const REMOTE_SHELL: &str = "exec sh";
 pub const MAX_PROGRAM: usize = 256 * 1024;
 /// 멈추라고 한 뒤 원격의 답을 기다리는 시간. 원격은 TERM 뒤 3초를 준다.
 const STOP_WAIT: Duration = Duration::from_secs(8);
-/// 끝 표식을 본 뒤 다른 스트림의 표식을 기다리는 시간.
+/// 끝 표식을 본 뒤 다른 스트림의 표식을 기다리는 시간. ssh 가 끝난 뒤 남은 출력을 기다리는 시간도 같다.
 const DRAIN: Duration = Duration::from_secs(2);
 const TICK: Duration = Duration::from_millis(100);
 
@@ -153,18 +153,20 @@ impl SshScript {
 }
 
 /// 사람의 글이 드는 자리(`@USER@`)는 차례로 스크립트 · 환경 변수 · 인자다.
+///
+/// - **bash 에서는 표준 입력을 다른 번호로 복사하지 않는다.** bash 3.2(macOS 의 `sh`)는 스크립트를 읽고 있는 표준 입력을 `exec 3<&0` 으로
+///   복사한 뒤 0번을 바꾸면 메모리를 잘못 푼다. 메모리의 배치에 따라 드물게 죽고(`Abort trap: 6`), macOS 의 `MallocProbGuard=1` 을
+///   켜면 매번 죽는다.
+/// - **다른 셸에서는 복사해야 한다.** dash 와 BusyBox 는 `&` 로 띄우는 것의 표준 입력을 `<&0` 보다 먼저 `/dev/null` 로 바꿔, 지켜보는 쪽이
+///   곧바로 「닫혔다」 로 읽고 도는 명령을 끝낸다.
+/// - `BASH_VERSINFO` 는 배열이라 환경 변수로 물려받을 수 없다.
+/// - 그룹의 우두머리인지는 그룹 `$$` 가 있는지로 안다. 그 그룹은 이 셸만 만들 수 있다.
 const PROGRAM: &str = r#"{
 pw_n=@NONCE@
 pw_s=@USER@
 pw_g= pw_t=
-if [ -r /proc/$$/stat ]; then
-read -r pw_x < /proc/$$/stat
-pw_x="${pw_x##*) }"; pw_x="${pw_x#* }"; pw_x="${pw_x#* }"; pw_g="${pw_x%% *}"
-else
-pw_g=$(ps -o pgid= -p $$ 2>/dev/null | tr -d ' ')
-fi
-[ "$pw_g" = "$$" ] || pw_g=
-exec 3<&0 </dev/null
+if kill -0 -"$$" 2>/dev/null; then pw_g=$$; fi
+[ -n "$BASH_VERSINFO" ] || exec 3<&0 </dev/null
 trap 'pw_t=1' TERM
 trap '' PIPE
 printf '\n%s:begin\n' "$pw_n"
@@ -175,11 +177,12 @@ trap - TERM PIPE
 @USER@
 set --@USER@
 eval "unset pw_n pw_s pw_g pw_t pw_x pw_c pw_w pw_r; $pw_s"
-) &
+) </dev/null &
 pw_c=$!
 (
 trap '' TERM PIPE
-while read -r pw_x; do :; done <&3
+[ -n "$BASH_VERSINFO" ] || exec <&3
+while read -r pw_x; do :; done
 if [ -n "$pw_g" ]; then kill -TERM -"$$"; else kill -TERM "$$" "$pw_c"; fi
 pw_x=0
 while [ $pw_x -lt 3 ] && kill -0 "$pw_c"; do sleep 1; pw_x=$((pw_x+1)); done
@@ -189,7 +192,7 @@ kill -KILL -"$$"
 fi
 printf '\n%s:unsure\n' "$pw_n"
 kill -KILL "$pw_c" "$$"
-) 2>/dev/null &
+) <&0 2>/dev/null &
 pw_w=$!
 exec 3<&-
 while :; do
@@ -374,6 +377,8 @@ impl Ssh {
         let mut stopping: Option<StopCause> = None;
         // 지금 단계에서 센 시간. 단계가 바뀌면 처음부터 센다.
         let mut counted = Duration::ZERO;
+        // ssh 가 끝난 뒤 아무것도 오지 않은 시간.
+        let mut quiet = Duration::ZERO;
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         while out_open || err_open {
@@ -382,6 +387,7 @@ impl Ssh {
                 n = next(&mut stdout, &mut out_buf), if out_open => match n {
                     None => { out_open = false; output(SshStream::Stdout, &out_marks.rest()); }
                     Some(n) => {
+                        quiet = Duration::ZERO;
                         let (text, marks) = out_marks.feed(&out_buf[..n]);
                         output(SshStream::Stdout, &text);
                         seen = marks;
@@ -390,6 +396,7 @@ impl Ssh {
                 n = next(&mut stderr, &mut err_buf), if err_open => match n {
                     None => { err_open = false; output(SshStream::Stderr, &err_marks.rest()); }
                     Some(n) => {
+                        quiet = Duration::ZERO;
                         if !err_marks.begun && diagnosis.len() < 4 * STDERR_LIMIT {
                             diagnosis.extend_from_slice(&err_buf[..n]);
                         }
@@ -413,6 +420,7 @@ impl Ssh {
                 }
                 _ = tick.tick() => {
                     if !asking.as_ref().is_some_and(|a| a()) { counted += TICK; }
+                    if matches!(child.try_wait(), Ok(Some(_))) { quiet += TICK; }
                 }
             }
             for mark in seen {
@@ -448,6 +456,10 @@ impl Ssh {
                     break;
                 }
                 continue;
+            }
+            // ssh 가 남긴 프로세스(`ControlPersist` 의 연결 등)가 출력을 쥐고 있으면 스트림은 닫히지 않는다.
+            if quiet >= DRAIN {
+                break;
             }
             match stopping {
                 None if !begun && counted >= self.timeout => {
@@ -555,6 +567,130 @@ mod tests {
             "{program}"
         );
         assert!(program.contains(r"set -- 'a'\''b' '@USER@'"), "{program}");
+    }
+
+    /// `body` 를 `ssh` 로 쓴다. 원격 대신 이 컴퓨터의 셸이 받는다.
+    #[cfg(unix)]
+    fn fake(body: &str) -> (tempfile::TempDir, Ssh) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("ssh");
+        std::fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
+        let target = super::super::SshTarget {
+            host: "box".into(),
+            user: None,
+            port: None,
+        };
+        let ssh = Ssh::with_program(program, target, Vec::new()).unwrap();
+        // 뒤의 셋은 macOS 의 메모리 검사([`PROGRAM`])다. 검사하는 할당의 수에 상한이 있어, 환경이 크면 문제의 자리까지 가지 못한다.
+        let env = [
+            ("PATH", "/usr/bin:/bin"),
+            ("HOME", "/tmp"),
+            ("MallocProbGuard", "1"),
+            ("MallocProbGuardSampleRate", "1"),
+            ("MallocProbGuardAllocations", "500"),
+        ];
+        let env = env.map(|(k, v)| (k.into(), v.into())).into();
+        (dir, ssh.env(env))
+    }
+
+    #[cfg(unix)]
+    async fn sent(ssh: &Ssh, script: &SshScript, cancel: &CancellationToken) -> (String, String) {
+        let mut out = Vec::new();
+        let run = ssh.command_once(script, cancel, |stream, bytes| {
+            if stream == SshStream::Stdout {
+                out.extend_from_slice(bytes);
+            }
+        });
+        let end = tokio::time::timeout(Duration::from_secs(60), run)
+            .await
+            .expect("the command never ended");
+        (format!("{end:?}"), String::from_utf8(out).unwrap())
+    }
+
+    /// 이 컴퓨터에 있는 셸들.
+    #[cfg(unix)]
+    fn shells() -> Vec<&'static str> {
+        let all = ["/bin/sh", "/bin/bash", "/bin/dash", "/bin/zsh"];
+        all.into_iter()
+            .filter(|s| std::path::Path::new(s).exists())
+            .collect()
+    }
+
+    /// macOS 의 `sh` 가 우리 프로그램에서도, 사람의 글이 명령을 이어 쓸 때도 메모리를 망가뜨리지 않는다([`PROGRAM`]).
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_shell_survives_the_program_and_what_the_person_wrote() {
+        for shell in shells() {
+            let (_dir, ssh) = fake(&format!("exec {shell}"));
+            for text in [
+                "printf ok",
+                "x=$(ps -p $$ | tr -d a); [ -n \"$x\" ] && printf ok",
+                "x=$(echo b | cat | tr b k); (true) & wait; printf \"o$x\"",
+                "exec 4<&0 </dev/null; x=$(echo k | cat); (true) & wait; printf \"o$x\"",
+            ] {
+                let got = sent(&ssh, &script(text), &CancellationToken::new()).await;
+                assert_eq!(
+                    (got.0.as_str(), got.1.as_str()),
+                    ("Exited { code: 0 }", "ok"),
+                    "{shell} {text}"
+                );
+            }
+        }
+    }
+
+    /// 표준 입력을 열어 둔 동안은 끝내지 않고, 닫으면 끝낸다. 명령은 그 표준 입력을 받지 않는다.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_command_runs_until_it_ends_or_is_stopped() {
+        for shell in shells() {
+            let (_dir, ssh) = fake(&format!("exec {shell}"));
+            let slow = script("sleep 1; read -r x; printf \"[$x]\"; exit 7");
+            let got = sent(&ssh, &slow, &CancellationToken::new()).await;
+            assert_eq!(
+                (got.0.as_str(), got.1.as_str()),
+                ("Exited { code: 7 }", "[]"),
+                "{shell}"
+            );
+            let cancel = CancellationToken::new();
+            let endless = script("printf ready; while :; do sleep 0.1; done");
+            let run = ssh.command_once(&endless, &cancel, |_, bytes| {
+                if bytes.ends_with(b"ready") {
+                    cancel.cancel();
+                }
+            });
+            // 셸이 그룹의 우두머리가 아니라 끝냈다고 하지 않는다.
+            let end = tokio::time::timeout(Duration::from_secs(60), run).await;
+            assert!(
+                matches!(
+                    end,
+                    Ok(SshCommandEnd::Stopped {
+                        cause: StopCause::Cancelled,
+                        confirmed: false
+                    })
+                ),
+                "{shell} {end:?}"
+            );
+        }
+    }
+
+    /// ssh 가 끝났는데 다른 프로세스가 그 출력을 쥐고 있어도 끝난 것을 안다.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_ssh_that_ended_is_not_waited_for_while_something_holds_its_output() {
+        let held = "sleep 600 & echo $! > \"$(dirname \"$0\")/holder\"";
+        let begin = "read -r _; read -r l; printf '\\n%s:begin\\n' \"${l#pw_n=}\"";
+        for (before, want) in [("", "NotConnected"), (begin, "Lost")] {
+            let (dir, ssh) = fake(&format!("{before}\n{held}\nexit 255"));
+            let (end, _) = sent(&ssh, &script("true"), &CancellationToken::new()).await;
+            let holder = std::fs::read_to_string(dir.path().join("holder")).unwrap();
+            let kill = std::process::Command::new("kill")
+                .arg(holder.trim())
+                .status();
+            assert!(kill.unwrap().success());
+            assert!(end.starts_with(want), "{want}: {end}");
+        }
     }
 
     #[test]
