@@ -645,6 +645,46 @@ async fn a_step_stopped_while_it_connects_did_not_run() {
     assert_eq!(e.wrote(), "a|");
 }
 
+/// 돌고 실패한 명령을 다시 하다 연결 시간이 다 되면, 상태와 기록의 로그가 앞 시도에서 돌았다고 한다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_that_never_connects_says_that_the_first_try_ran() {
+    let e = Servers::new("connect_timeout = \"5s\"").await;
+    e.mode("once");
+    let again = "needs = [\"touch\"]\nretry = 1\nidempotent = true\n";
+    let fails = e.ssh("s", "box", "a", again);
+    let fails = fails.replace(">> \"$1\"'", ">> \"$1\"; exit 1'");
+    e.write("up", &format!("{TOUCH}{fails}"));
+    let (_, run) = e.window_runs("up", json!({})).await;
+    let mut connecting = Value::Null;
+    let since = std::time::Instant::now();
+    let end = loop {
+        let status = e.status(&run).await;
+        let step = &status["steps"][1];
+        if step["tries"] == 2 && step["phase"]["kind"] == "connecting" {
+            connecting = step["ranBefore"].clone();
+        }
+        if status["state"] == "failed" {
+            break status;
+        }
+        assert!(since.elapsed() < Duration::from_secs(60), "{status}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!(connecting, true);
+    let step = &end["steps"][1];
+    assert_eq!(
+        (&step["reason"], &step["ranBefore"]),
+        (&json!("connectTimedOut"), &json!(true)),
+        "{end}"
+    );
+    assert!(
+        end["error"]
+            .as_str()
+            .unwrap()
+            .contains("an earlier try ran")
+    );
+    assert_eq!(e.wrote(), "a|");
+}
+
 /// 앞 시도에서 명령이 돌았으면, 다시 하다 연결 전에 멈춰도 「돌지 않음」 이라고 하지 않는다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_retry_stopped_while_it_connects_does_not_deny_the_first_try() {

@@ -241,7 +241,7 @@ export function StepResult({
       )}
       {phase && (
         <p role="status" className="break-keep">
-          {F.run.phase(phase.kind, phase.limitSecs)}
+          {F.run.phase(phase.kind, phase.limitSecs, step.ranBefore === true)}
         </p>
       )}
       {state === "asking" && !phase && (

@@ -25605,12 +25605,12 @@
               },
               {
                 "const": "server",
-                "description": "The server could not be reached. Nothing ran there.",
+                "description": "The server could not be reached. Nothing ran there, unless `ranBefore`.",
                 "type": "string"
               },
               {
                 "const": "connectTimedOut",
-                "description": "The server was not reached within the connection time limit. Nothing ran there.",
+                "description": "The server was not reached within the connection time limit. Nothing ran there, unless `ranBefore`.",
                 "type": "string"
               },
               {
@@ -25710,7 +25710,12 @@
                   }
                 ],
                 "default": null,
-                "description": "With `running`: what an `ssh` step still waits for. The command has not started on the server while this is set."
+                "description": "With `running`: what an `ssh` step still waits for. This try has not started the command while this is set (see\n`ranBefore`)."
+              },
+              "ranBefore": {
+                "default": false,
+                "description": "An earlier try of this `ssh` step ran its command, and it failed. `phase` and the reasons that say nothing ran are\nabout the last try only.",
+                "type": "boolean"
               },
               "reason": {
                 "anyOf": [
@@ -25772,6 +25777,7 @@
               "dbUser",
               "server",
               "tries",
+              "ranBefore",
               "phase",
               "error",
               "reason",
@@ -26955,12 +26961,12 @@
               },
               {
                 "const": "server",
-                "description": "The server could not be reached. Nothing ran there.",
+                "description": "The server could not be reached. Nothing ran there, unless `ranBefore`.",
                 "type": "string"
               },
               {
                 "const": "connectTimedOut",
-                "description": "The server was not reached within the connection time limit. Nothing ran there.",
+                "description": "The server was not reached within the connection time limit. Nothing ran there, unless `ranBefore`.",
                 "type": "string"
               },
               {
@@ -27060,7 +27066,12 @@
                   }
                 ],
                 "default": null,
-                "description": "With `running`: what an `ssh` step still waits for. The command has not started on the server while this is set."
+                "description": "With `running`: what an `ssh` step still waits for. This try has not started the command while this is set (see\n`ranBefore`)."
+              },
+              "ranBefore": {
+                "default": false,
+                "description": "An earlier try of this `ssh` step ran its command, and it failed. `phase` and the reasons that say nothing ran are\nabout the last try only.",
+                "type": "boolean"
               },
               "reason": {
                 "anyOf": [
@@ -27122,6 +27133,7 @@
               "dbUser",
               "server",
               "tries",
+              "ranBefore",
               "phase",
               "error",
               "reason",

@@ -350,22 +350,28 @@ export function flowStrings(t: Translate) {
       notUndone: t("flow-not-undone"),
       /** 이 언어로 적은 까닭. 갈래를 모르면 없다(Host 의 글을 보인다). */
       reason: (
-        step: Pick<StepReport, "reason" | "exitCode" | "rowsDiffer" | "connectLimitSecs">,
+        step: Pick<
+          StepReport,
+          "reason" | "exitCode" | "rowsDiffer" | "connectLimitSecs" | "ranBefore"
+        >,
       ): string | undefined => {
         const { reason, rowsDiffer: rows } = step;
         if (reason === null || !(reason in REASONS)) return undefined;
         const said = t(`flow-reason-${reason}`, {
           code: String(step.exitCode ?? "none"),
           time: length(step.connectLimitSecs ?? 0),
+          ran: String(step.ranBefore ?? false),
           expected: String(rows?.expected ?? ""),
           got: String(rows?.got ?? "none"),
         });
         const item = rows?.item ?? null;
         return item === null ? said : `${t("flow-reason-item", { item: String(item) })} ${said}`;
       },
-      /** 연결을 기다리는 동안 결과 칸에 보이는 글. */
-      phase: (kind: RunPhaseKind, seconds: number | null) =>
-        kind in PHASES ? t(`flow-phase-${kind}`, { time: length(seconds ?? 0) }) : "",
+      /** 연결을 기다리는 동안 결과 칸에 보이는 글. `ran` 은 앞 시도에서 명령이 돌았는가다. */
+      phase: (kind: RunPhaseKind, seconds: number | null, ran: boolean) =>
+        kind in PHASES
+          ? t(`flow-phase-${kind}`, { time: length(seconds ?? 0), ran: String(ran) })
+          : "",
       attempt: (count: number) => t("flow-attempt", { count }),
       changeLimit: t("flow-change-connect-limit"),
       noHost: (name: string) => t("flow-connect-limit-no-host", { name }),

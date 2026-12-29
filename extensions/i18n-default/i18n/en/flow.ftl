@@ -324,10 +324,18 @@ flow-tries = ran { $count } times
 flow-db-user = DB user: { $user }
 # While a step runs again. $count: which attempt this is
 flow-attempt = Attempt { $count }
-# An SSH step that waits for its connection. $time: the connection time limit, or the time until the next attempt
-flow-phase-connecting = The command has not run yet. Pitwall stops if it cannot connect within { $time }.
+# An SSH step that waits for its connection. $time: the connection time limit, or the time until the next attempt. $ran: true when an earlier attempt ran the command
+flow-phase-connecting =
+    { $ran ->
+        [true] Connecting again. An earlier attempt ran the command. Pitwall stops if it cannot connect within { $time }.
+       *[false] The command has not run yet. Pitwall stops if it cannot connect within { $time }.
+    }
 flow-phase-prompt = Waiting for your answer in the sign-in window. This time does not count toward the connection time limit.
-flow-phase-retryWait = Couldn’t connect. Trying again in { $time }. The command has not run yet.
+flow-phase-retryWait =
+    { $ran ->
+        [true] Couldn’t connect. Trying again in { $time }. An earlier attempt ran the command.
+       *[false] Couldn’t connect. Trying again in { $time }. The command has not run yet.
+    }
 flow-seconds =
     { $count ->
         [one] { $count } second
@@ -352,9 +360,17 @@ flow-reason-exited =
        *[other] The command failed (exit code { $code }).
     }
 flow-reason-connection = The database could not be reached. Check the connection settings.
-flow-reason-server = The remote host could not be reached. The command did not run.
+flow-reason-server =
+    { $ran ->
+        [true] The last attempt could not reach the remote host. An earlier attempt ran the command.
+       *[false] The remote host could not be reached. The command did not run.
+    }
 # $time: flow-seconds or flow-minutes
-flow-reason-connectTimedOut = Couldn’t connect to the remote host within { $time }. The command did not run. Check that the host is on and that your network works. If this host always takes long to connect, raise its connection time limit.
+flow-reason-connectTimedOut =
+    { $ran ->
+        [true] The last attempt couldn’t connect to the remote host within { $time }. An earlier attempt ran the command. Check that the host is on and that your network works. If this host always takes long to connect, raise its connection time limit.
+       *[false] Couldn’t connect to the remote host within { $time }. The command did not run. Check that the host is on and that your network works. If this host always takes long to connect, raise its connection time limit.
+    }
 flow-reason-notStarted = Stopped before connecting. The command did not run.
 flow-reason-mayStillRun = The connection was lost while the command ran. It may still be running on the remote host. Check there before you run it again.
 flow-reason-commitUnknown = The connection was lost while the changes were being saved. They may have been saved. Check the database before you run it again.

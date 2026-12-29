@@ -180,9 +180,8 @@ describe("built-in translations", () => {
     ] as const)
       flowStrings(t).problem({ code, names: ["a"], message: "" }, []);
     for (const kind of ["connecting", "prompt", "retryWait"] as const) {
-      flowStrings(t).run.phase(kind, 1);
-      flowStrings(t).run.phase(kind, 60);
-      flowStrings(t).run.phase(kind, 300);
+      for (const ran of [false, true])
+        for (const seconds of [1, 60, 300]) flowStrings(t).run.phase(kind, seconds, ran);
       runStrings(t).phase(kind);
     }
     for (const reason of [
@@ -199,11 +198,13 @@ describe("built-in translations", () => {
       "connection",
       "rowsDiffer",
     ] as const)
-      flowStrings(t).run.reason({
-        reason,
-        exitCode: 1,
-        rowsDiffer: { item: 2, expected: 1, got: 4 },
-      });
+      for (const ranBefore of [false, true])
+        flowStrings(t).run.reason({
+          reason,
+          exitCode: 1,
+          rowsDiffer: { item: 2, expected: 1, got: 4 },
+          ranBefore,
+        });
     for (const format of ["csv", "json", "insert", "tsv"] as const) {
       dbGridStrings(t).copy.copied(format, 2);
     }

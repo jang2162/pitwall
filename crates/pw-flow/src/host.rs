@@ -2276,7 +2276,11 @@ fn log_line(r: &StepReport) -> Option<String> {
         r.reason,
         Some(StepReason::Server | StepReason::ConnectTimedOut | StepReason::NotStarted)
     ) {
-        add("not connected".to_owned());
+        add(if r.ran_before {
+            "last try not connected, an earlier try ran".to_owned()
+        } else {
+            "not connected".to_owned()
+        });
     }
     if let Some(user) = &r.db_user {
         add(format!("database user {}", one_line(user)));
@@ -2409,6 +2413,26 @@ mod tests {
         assert_eq!(told(&flows), (FlowState::Running, false));
         *lock(&flows.inner.reading) = None;
         assert_eq!(told(&flows), (FlowState::Failed, true));
+    }
+
+    /// 기록의 로그는 에이전트도 읽는다. 앞 시도에서 돌았으면 「연결하지 못함」 만 적지 않는다.
+    #[test]
+    fn the_log_tells_a_last_try_that_did_not_connect_from_a_command_that_never_ran() {
+        let flow = file::parse(
+            "schema = 1\nname = \"x\"\n[[steps]]\nid = \"s\"\ntype = \"ssh\"\nhost = \"h\"\nscript = \"x\"\n",
+        )
+        .unwrap();
+        let mut report = StepReport::new(&flow.steps[0]);
+        report.state = StepState::Failed;
+        report.reason = Some(StepReason::ConnectTimedOut);
+        let line = log_line(&report).unwrap();
+        assert!(line.contains(", not connected"), "{line}");
+        report.ran_before = true;
+        let line = log_line(&report).unwrap();
+        assert!(
+            line.contains(", last try not connected, an earlier try ran"),
+            "{line}"
+        );
     }
 
     #[test]

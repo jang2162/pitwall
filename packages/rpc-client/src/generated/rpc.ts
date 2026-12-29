@@ -14178,9 +14178,9 @@ export type StepReason = "timedOut" | "refused" |
 "exited" | 
 /**  The database could not be reached. */
 "connection" | 
-/**  The server could not be reached. Nothing ran there. */
+/**  The server could not be reached. Nothing ran there, unless `ranBefore`. */
 "server" | 
-/**  The server was not reached within the connection time limit. Nothing ran there. */
+/**  The server was not reached within the connection time limit. Nothing ran there, unless `ranBefore`. */
 "connectTimedOut" | 
 /**  With `stopped`: it was stopped before the command was sent. Nothing ran on the server. */
 "notStarted" | 
@@ -14209,7 +14209,15 @@ export type StepReport = {
 	server?: string | null,
 	/**  How many times it ran. */
 	tries: number,
-	/**  With `running`: what an `ssh` step still waits for. The command has not started on the server while this is set. */
+	/**
+	 *  An earlier try of this `ssh` step ran its command, and it failed. `phase` and the reasons that say nothing ran are
+	 *  about the last try only.
+	 */
+	ranBefore?: boolean,
+	/**
+	 *  With `running`: what an `ssh` step still waits for. This try has not started the command while this is set (see
+	 *  `ranBefore`).
+	 */
 	phase?: RunPhase | null,
 	/**  Why it failed. Kept in memory only: it can quote values. */
 	error: string | null,

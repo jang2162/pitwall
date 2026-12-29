@@ -222,7 +222,12 @@ pub struct StepReport {
     pub server: Option<String>,
     /// How many times it ran.
     pub tries: u32,
-    /// With `running`: what an `ssh` step still waits for. The command has not started on the server while this is set.
+    /// An earlier try of this `ssh` step ran its command, and it failed. `phase` and the reasons that say nothing ran are
+    /// about the last try only.
+    #[serde(default)]
+    pub ran_before: bool,
+    /// With `running`: what an `ssh` step still waits for. This try has not started the command while this is set (see
+    /// `ranBefore`).
     #[serde(default)]
     pub phase: Option<RunPhase>,
     /// Why it failed. Kept in memory only: it can quote values.
@@ -253,9 +258,9 @@ pub enum StepReason {
     Exited,
     /// The database could not be reached.
     Connection,
-    /// The server could not be reached. Nothing ran there.
+    /// The server could not be reached. Nothing ran there, unless `ranBefore`.
     Server,
-    /// The server was not reached within the connection time limit. Nothing ran there.
+    /// The server was not reached within the connection time limit. Nothing ran there, unless `ranBefore`.
     ConnectTimedOut,
     /// With `stopped`: it was stopped before the command was sent. Nothing ran on the server.
     NotStarted,
@@ -294,6 +299,7 @@ impl StepReport {
             db_user: None,
             server: None,
             tries: 0,
+            ran_before: false,
             phase: None,
             error: None,
             reason: None,
@@ -493,7 +499,13 @@ fn failed(machinery: &mut impl Machinery, mut report: StepReport, why: StepFailu
             };
             report.reason = reason;
             report.detail = said.filter(|s| !s.is_empty());
-            message
+            // 이 글은 에이전트가 흐름의 오류로 읽는다. 돌지 않은 것으로 읽히지 않게.
+            match reason {
+                Some(StepReason::Server | StepReason::ConnectTimedOut) if report.ran_before => {
+                    format!("{message} on the last try; an earlier try ran the command")
+                }
+                _ => message,
+            }
         }
         StepFailure::TimedOut => "it took longer than its time limit".to_owned(),
         StepFailure::Unanswered => "nobody answered in time".to_owned(),
@@ -526,8 +538,6 @@ async fn tries(
         }
         _ => 0,
     };
-    // 앞 시도 가운데 명령이 돌았던 것이 있다. 그러면 뒤 시도가 붙지 못했어도 「돌지 않음」 이라고 하지 않는다.
-    let mut ran = false;
     loop {
         // 다시 할 때도 본다 — 기다리는 사이에 바뀌었을 수 있다.
         machinery.unchanged().await.map_err(StepFailure::Changed)?;
@@ -545,7 +555,8 @@ async fn tries(
             {
                 e
             }
-            Err(StepFailure::NotStarted) if ran => return Err(StepFailure::Stopped),
+            // 앞 시도에서 돌았으면 「돌지 않음」 이라고 하지 않는다.
+            Err(StepFailure::NotStarted) if report.ran_before => return Err(StepFailure::Stopped),
             Err(e) => return Err(e),
         };
         tracing::info!(target: "pw_flow", step = %step.id, tries = report.tries, timed_out = error == StepFailure::TimedOut, "a flow step failed and is tried again");
@@ -558,7 +569,7 @@ async fn tries(
                 ..
             }
         );
-        ran |= !unsent;
+        report.ran_before |= matches!(step.kind, StepKind::Ssh(_)) && !unsent;
         if unsent {
             report.phase = Some(RunPhase::retry_wait(wait));
             machinery.report(report);
@@ -566,10 +577,10 @@ async fn tries(
         }
         tokio::select! {
             () = cancel.cancelled() => {
-                return Err(if ran {
-                    StepFailure::Stopped
-                } else {
+                return Err(if unsent && !report.ran_before {
                     StepFailure::NotStarted
+                } else {
+                    StepFailure::Stopped
                 });
             }
             () = tokio::time::sleep(wait) => {}

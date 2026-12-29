@@ -620,6 +620,31 @@ it("says that nothing ran at the connection limit, and leads to the limit of tha
   expect(id("remote-access")).toBeNull();
 });
 
+it("does not say that nothing ran when an earlier try did", async () => {
+  await editor();
+  const now = Date.now();
+  const phase = { kind: "connecting", since: now, limitSecs: 60 };
+  const ran = "앞 시도에서 명령이 실행되었습니다";
+  await viewed({ state: "running", tries: 2, ranBefore: true, phase }, "running");
+  expect(result()).toContain(`다시 연결하는 중입니다. ${ran}`);
+  await viewed(
+    { state: "running", ranBefore: true, phase: { ...phase, kind: "retryWait", limitSecs: 3 } },
+    "running",
+  );
+  expect(result()).toContain(ran);
+  expect(result()).not.toContain("실행되지 않았습니다");
+  for (const reason of ["connectTimedOut", "server"]) {
+    const failed = { state: "failed", reason, connectLimitSecs: 60, tries: 2, error: "x" };
+    await viewed({ ...failed, ranBefore: true }, "failed");
+    expect(result()).toContain("마지막 시도는");
+    expect(result()).toContain(ran);
+    expect(result()).not.toContain("실행되지 않았습니다");
+    await viewed({ ...failed, ranBefore: false }, "failed");
+    expect(result()).toContain("명령은 실행되지 않았습니다");
+    expect(result()).not.toContain(ran);
+  }
+});
+
 it("wants a step that may have run to be checked before starting over, and only then", async () => {
   const box = () =>
     id("flow-run-confirm")!.querySelector<HTMLInputElement>('input[type="checkbox"]');

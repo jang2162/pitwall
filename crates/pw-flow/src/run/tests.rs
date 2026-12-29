@@ -482,3 +482,43 @@ async fn finished_steps_are_not_run_again() {
     run(&flow_, given, &mut fake, &CancellationToken::new()).await;
     assert_eq!(fake.log, [""; 0]);
 }
+
+/// 다시 하는 SSH 단계의 마지막 시도가 붙지 못했을 때, 앞 시도에서 명령이 돌았으면 그렇다고 한다. 모두 붙지 못했을 때만 돌지 않은 것이다.
+#[tokio::test(start_paused = true)]
+async fn a_last_try_that_did_not_connect_does_not_deny_an_earlier_one_that_ran() {
+    let ssh = flow(
+        "[[steps]]\nid = \"s\"\ntype = \"ssh\"\nhost = \"box\"\nscript = \"x\"\nretry = 1\nidempotent = true\n",
+    );
+    let failed = |kind| StepFailure::Failed {
+        message: "no".to_owned(),
+        exit_code: None,
+        kind,
+    };
+    let limit = Duration::from_secs(60);
+    let exited = failed(FailureKind::Exited(String::new()));
+    let refused = failed(FailureKind::Server("refused".to_owned()));
+    let late = failed(FailureKind::ConnectTimedOut {
+        limit,
+        said: String::new(),
+    });
+    for (first, second, reason, ran) in [
+        (&exited, &late, StepReason::ConnectTimedOut, true),
+        (&StepFailure::TimedOut, &refused, StepReason::Server, true),
+        (&refused, &late, StepReason::ConnectTimedOut, false),
+        (&late, &refused, StepReason::Server, false),
+    ] {
+        let mut ends = vec![second.clone(), first.clone()];
+        let mut fake = Fake {
+            commands: Box::new(move |_| Err(ends.pop().expect("only two tries"))),
+            ..Fake::default()
+        };
+        let end = go(&ssh, json!({}), &mut fake).await;
+        let step = &fake.last["s"];
+        assert_eq!(
+            (step.tries, step.reason, step.ran_before),
+            (2, Some(reason), ran),
+            "{first:?} {second:?}"
+        );
+        assert_eq!(message(&end).contains("an earlier try ran"), ran, "{end:?}");
+    }
+}
