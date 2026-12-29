@@ -409,12 +409,13 @@ MIT 프로젝트라 의존성은 허용형 라이선스만 쓴다(`docs/design/0
 ```bash
 pnpm exec playwright install chromium            # 처음 한 번
 mise run captures                                # 앱을 지어 찍고, 그림 폴더를 마지막 줄에 적는다
-pnpm exec capturebound push <그림 폴더> --dry-run   # 화면 키를 확인한다
+pnpm exec capturebound push <그림 폴더> --dry-run   # 화면 키와, 그림에 보이지 않는 글을 확인한다
 pnpm exec capturebound push <그림 폴더>
 ```
 
 - 찍는 화면은 `apps/desktop/perf/screens/captures.mjs` 의 `SHOTS` 에 더하고, 보이는 이름은 `capturebound.yaml` 에 적는다. **키는 한 번 올리면 바꾸지 않는다.** 바꾸면 새 화면이 되고 지난 버전과 피드백은 옛 키에 남는다.
 - **올린 캡처는 지울 수 없다.** 같은 폴더의 지어낸 자료로만 찍고, 실제로 쓰는 앱의 화면을 올리지 않는다. 자료나 장면을 고쳤으면 그림을 열어 본 뒤 올린다.
+- 그림마다 웹 캡처(같은 이름의 `.html`)가 함께 나온다. 같은 화면을 스크립트 없는 HTML 한 장으로 담은 것이라 너비를 바꿔 볼 수 있다. **그림에 보이지 않는 글도 들어 있다.** 처음 올리는 화면은 `--dry-run` 이 내는 글의 목록을 사람이 본 뒤에 올린다.
 - **코드가 같으면 그림도 같아야 한다.** 장면을 더했으면 두 번 찍어 파일이 같은지 본다(실행마다 새 폴더가 생긴다). 글꼴이 운영체제마다 달라 macOS 에서만 찍는다.
 - 설정 이름의 설명처럼 Rust 가 주는 글은 가짜 자료(`data.mjs`)의 것이다. 그 글에 달린 피드백은 Rust 의 원문을 보고 판단한다.
 - 빌드, 훅, CI 는 Capturebound 를 부르지 않는다.

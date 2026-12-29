@@ -9,6 +9,8 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { saveWebCapture } from "capturebound/web";
+
 import { openWindow, playwright, serve } from "./browser.mjs";
 import { SCENES } from "./scenes.mjs";
 
@@ -74,6 +76,7 @@ async function shoot(key, name) {
     const path = join(out, `${key}~${PROFILE}.png`);
     mkdirSync(dirname(path), { recursive: true });
     await page.screenshot({ path, animations: "disabled" });
+    await saveWebCapture(page, path);
     if (page.problems.length) throw new Error(`콘솔 오류: ${page.problems[0].slice(0, 300)}`);
   } finally {
     await page.context().close();
