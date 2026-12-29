@@ -88,6 +88,18 @@ const soon = <X,>(check: () => X) =>
   vi.waitFor(check, { timeout: 10_000, interval: 20 }).catch((error: unknown) => {
     throw new Error(`${String(error)}\nrefused: ${refusals.join("; ")}\non screen: ${shown()}`);
   });
+/** 화면이 바뀔 때마다 보고, 될 때까지 기다린다. 시간을 재지 않는다 — 멈추면 시험의 상한이 끝낸다. */
+const appears = (check: () => boolean) =>
+  new Promise<void>((resolve) => {
+    const look = () => {
+      if (!check()) return;
+      seen.disconnect();
+      resolve();
+    };
+    const seen = new MutationObserver(look);
+    seen.observe(document, { subtree: true, childList: true, attributes: true });
+    look();
+  });
 /** 화면에 번역이 없어(시험의 Host) 글은 메시지 id 다. */
 const field = (label: string) =>
   soon(() => {
@@ -171,9 +183,12 @@ describe.runIf(port > 0)("a flow made in the window", () => {
 
   /** 새 흐름의 편집기를 연다. */
   async function make(name: string) {
+    const button = () => q<HTMLButtonElement>('[data-tool-window-button="flow"]');
+    // 첫 화면을 다 그려야 단추가 켜진다. 바쁜 러너에서는 그것만 10초를 넘는다.
+    await appears(() => button()?.disabled === false);
     // Host 에 붙고 저장된 배치를 되살리는 동안의 누름은 되돌아간다. 켜질 때까지 누른다.
     await soon(() => {
-      const tool = q('[data-tool-window-button="flow"]');
+      const tool = button();
       if (tool?.getAttribute("aria-pressed") !== "true") tool?.click();
       expect(id("flow-list")).toBeTruthy();
     });
