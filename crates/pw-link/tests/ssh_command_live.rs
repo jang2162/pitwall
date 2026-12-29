@@ -1,4 +1,4 @@
-//! 진짜 sshd 로 보는 원격 명령(24-ssh-commands-plan.md SC-02). `node scripts/ssh-live.mjs` 가 로그인 셸이 다른 다섯 사용자의 sshd 를
+//! 진짜 sshd 로 보는 원격 명령(24-ssh-commands-plan.md SC-02). `node scripts/ssh-live.mjs` 가 로그인 셸이 다른 여섯 사용자의 sshd 를
 //! 컨테이너로 띄우고 일회용 키 · known_hosts · 설정 파일을 만들어 `PW_TEST_SSH_SHELLS`(그 폴더)로 알린다. 사람의 `~/.ssh` 와 ssh
 //! 에이전트는 쓰지 않는다.
 #![cfg(all(unix, feature = "bootstrap"))]
@@ -12,7 +12,7 @@ use pw_link::ssh::command::{SshCommandEnd, SshScript, SshStream, StopCause};
 use pw_link::ssh::{Ssh, SshError, SshTarget};
 use tokio_util::sync::CancellationToken;
 
-const SHELLS: [&str; 5] = ["ash", "dash", "bash", "zsh", "fish"];
+const SHELLS: [&str; 6] = ["ash", "dash", "bash", "zsh", "fish", "tcsh"];
 
 fn dir() -> PathBuf {
     std::env::var_os("PW_TEST_SSH_SHELLS")
@@ -78,10 +78,10 @@ fn exited(ran: &Ran) -> Option<i32> {
     }
 }
 
-/// 다섯 셸에서 함께 돌린다 — 서로 다른 사용자이고 `sleep` 의 초가 달라 섞이지 않는다.
+/// 여섯 셸에서 함께 돌린다 — 서로 다른 사용자이고 `sleep` 의 초가 달라 섞이지 않는다.
 async fn every_shell<F: Future<Output = ()>>(check: impl Fn(usize, &'static str) -> F) {
     let one = |i: usize| check(i, SHELLS[i]);
-    tokio::join!(one(0), one(1), one(2), one(3), one(4));
+    tokio::join!(one(0), one(1), one(2), one(3), one(4), one(5));
 }
 
 /// 원격에 남은 `sleep <n>`.
@@ -119,7 +119,7 @@ async fn live_ssh_command_values_arrive_unchanged_in_every_login_shell() {
     let (s, want) = (&s, &want);
     every_shell(|_, shell| async move {
         let ran = run(&ssh(&format!("box-{shell}")), s, None).await;
-        // 로그인 셸의 시작 파일이 찍은 글(bash · zsh)은 섞이지 않는다.
+        // 로그인 셸의 시작 파일이 찍은 글(bash · zsh · tcsh)은 섞이지 않는다.
         assert_eq!(&ran.out, want, "{shell}");
         assert_eq!(ran.err, "err 한글", "{shell}");
         assert_eq!(exited(&ran), Some(41), "{shell}");
@@ -177,6 +177,37 @@ async fn live_ssh_command_time_limit_ends_the_remote_process() {
         assert_eq!(left(&host, &n.to_string()).await, "0", "{shell}");
     })
     .await;
+}
+
+/// 붙었지만 원격 셸이 답하기 전에 멈추면 돌지 않은 것이 확실하다. `box-slow` 의 로그인 셸은 `/tmp/starting` 을 만들고 3초 쉰다.
+#[tokio::test]
+#[ignore = "needs scripts/ssh-live.mjs"]
+async fn live_ssh_command_stopped_while_the_login_shell_starts_never_runs() {
+    let (slow, look) = (ssh("box-slow"), ssh("box-ash"));
+    let cancel = CancellationToken::new();
+    let command = script(": > /tmp/ran");
+    let stopped = async {
+        let wait = "while [ ! -e /tmp/starting ]; do sleep 0.05; done";
+        assert_eq!(exited(&run(&look, &script(wait), None).await), Some(0));
+        cancel.cancel();
+        Instant::now()
+    };
+    let (end, since) = tokio::join!(slow.command_once(&command, &cancel, |_, _| {}), stopped);
+    let took = since.elapsed();
+    assert!(
+        matches!(
+            end,
+            SshCommandEnd::Stopped {
+                cause: StopCause::Cancelled,
+                confirmed: true
+            }
+        ),
+        "{end:?}"
+    );
+    assert!(took < Duration::from_secs(1), "{took:?}");
+    // 늦은 셸이 다 뜰 시간이 지나도 돌지 않았다.
+    let later = run(&look, &script("sleep 5; [ ! -e /tmp/ran ]"), None).await;
+    assert_eq!(exited(&later), Some(0));
 }
 
 /// 이쪽이 말없이 사라져도(앱이 죽음 · 연결 끊김) 원격은 끝난다.

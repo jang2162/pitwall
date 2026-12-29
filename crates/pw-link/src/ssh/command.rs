@@ -4,9 +4,11 @@
 //! - **ssh 의 명령줄에는 고정 글 [`REMOTE_SHELL`] 뿐이다.** ssh 는 인자를 빈칸으로 이어 붙이고 원격의 로그인 셸이 그것을 다시 푼다. 그래서
 //!   스크립트 · 인자 · 환경 변수는 표준 입력으로 보낸 프로그램([`SshScript::program`])에 홑따옴표로 싸 넣는다 — 그 글은 POSIX `sh` 만
 //!   읽는다. 원격의 프로세스 목록에도 값이 보이지 않는다(스크립트는 `eval` 로 돈다).
-//! - **표식**: 프로그램은 자기 차례에만 쓰이는 무작위 글(`nonce`)로 시작 · 끝을 알린다. 시작 표식이 없으면 연결 실패이고 있으면 원격까지
-//!   닿은 것이다 — ssh 도 원격 명령도 255 로 끝날 수 있어 종료 코드로는 가를 수 없다. 표식 앞의 글(로그인 셸의 시작 파일이 찍은 것)은
-//!   버린다.
+//! - **두 번에 나누어 보낸다**: 먼저 한 줄([`ready_line`])만 보내고, 원격 셸이 그것을 돌려 답한 뒤에 프로그램을 보낸다. 한꺼번에 쓰면 연결되기
+//!   전에 파이프에 다 들어가, 원격에 갔는지 알 수 없다. 프로그램은 중괄호 하나로 싸여 있어 닫는 중괄호까지 가지 않으면 한 줄도 돌지 않는다.
+//!   그래서 **답을 받기 전이거나 다 보내지 못했으면 돌지 않은 것이 확실하고, 다 보냈는데 시작 표식을 보지 못했으면 돌았는지 모른다.**
+//! - **표식**: 프로그램은 자기 차례에만 쓰이는 무작위 글(`nonce`)로 시작 · 끝을 알린다. ssh 도 원격 명령도 255 로 끝날 수 있어 종료 코드로는
+//!   연결 실패를 가를 수 없다. 표식 앞의 글(로그인 셸의 시작 파일이 찍은 것)은 버린다.
 //! - **멈추기**: 원격 프로그램은 표준 입력이 닫히기를 지켜본다. 취소 · 시간 초과 · 연결 끊김이 모두 그것이다. 닫히면 자기 프로세스 그룹에
 //!   TERM 을, 3초 안에 안 끝나면 KILL 을 보내고, 끝에는 늘 그룹 전체에 KILL 을 보낸다. sshd 는 명령마다 새 세션을 만들어 `exec sh` 가 그
 //!   그룹의 우두머리다 — 아니면(다른 sshd) 그룹에 보내지 않고(다른 연결까지 끝낼 수 있다) 끝냈다고 하지 않는다. `setsid` 로 스스로 떨어져
@@ -75,11 +77,11 @@ pub enum StopCause {
 pub enum SshCommandEnd {
     /// 원격 명령이 끝났다. 신호로 끝났으면 셸의 관례대로 `128 + 신호`.
     Exited { code: i32 },
-    /// 원격에 닿지 못했다 — 아무것도 돌지 않았다.
+    /// 스크립트를 보내기 전에 끝났다 — 아무것도 돌지 않았다.
     NotConnected(SshError),
     /// 멈췄다. `confirmed` 가 거짓이면 원격에서 아직 돌고 있을 수 있다.
     Stopped { cause: StopCause, confirmed: bool },
-    /// 도는 중에 연결이 끊겼다. 결과를 모르고, 원격에서 아직 돌고 있을 수 있다.
+    /// 스크립트를 보낸 뒤에 연결이 끊겼다. 결과를 모르고, 원격에서 아직 돌고 있을 수 있다.
     Lost,
 }
 
@@ -130,7 +132,7 @@ impl SshScript {
         Ok(())
     }
 
-    /// 표준 입력으로 보낼 프로그램. 중괄호로 싸 다 읽은 뒤에야 돌기 시작한다 — 도는 동안 셸이 표준 입력에서 더 읽지 않는다.
+    /// 원격 셸이 답한 뒤에 표준 입력으로 보낼 프로그램. 중괄호로 싸 다 읽은 뒤에야 돌기 시작한다 — 도는 동안 셸이 표준 입력에서 더 읽지 않는다.
     fn program(&self, nonce: &str) -> String {
         let env: String = self
             .env
@@ -208,9 +210,16 @@ exit 0
 }
 "#;
 
+/// 먼저 보내는 줄. 원격 셸이 이것을 돌려 답하면 프로그램을 보낸다.
+fn ready_line(nonce: &str) -> String {
+    format!("printf '\\n%s:ready\\n' {nonce}\n")
+}
+
 /// 표식 하나.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Mark {
+    /// 원격 셸이 표준 입력을 읽고 있다.
+    Ready,
     Begin,
     End(Option<i32>),
     Stopped,
@@ -275,6 +284,7 @@ impl Marks {
                 .split_once(':')
                 .map_or((word.as_str(), None), |(k, v)| (k, Some(v)))
             {
+                ("ready", _) => marks.push(Mark::Ready),
                 ("begin", _) => {
                     self.begun = true;
                     marks.push(Mark::Begin);
@@ -366,13 +376,19 @@ impl Ssh {
         let mut stderr = child.stderr.take().expect("piped stderr");
         let asking = session.as_ref().and_then(|s| s.asking.clone());
         let program = script.program(&nonce);
+        // 닫는 중괄호까지 갔으면 돈다 — 그 뒤의 줄바꿈은 입력이 끝나는 것과 같다.
+        let whole = program.trim_end().len();
+        // 프로그램이 다 갔는가. 그렇다면 시작 표식을 보지 못했어도 돌았을 수 있다.
+        let handed = |ready: bool, sent: usize| ready && sent >= whole;
+        let ready_line = ready_line(&nonce);
         let (mut out_marks, mut err_marks) = (Marks::new(&nonce), Marks::new(&nonce));
         let (mut out_open, mut err_open) = (true, true);
         let (mut out_buf, mut err_buf) = ([0u8; 16 * 1024], [0u8; 16 * 1024]);
         // 연결 진단(시작 표식 앞의 stderr).
         let mut diagnosis = Vec::new();
-        let mut sent = 0;
-        let mut begun = false;
+        // 지금 보내는 글과 그중 보낸 바이트. 원격이 답하면 프로그램으로 바뀐다.
+        let (mut sending, mut sent) = (ready_line.as_bytes(), 0);
+        let mut ready = false;
         let mut end: Option<SshCommandEnd> = None;
         let mut stopping: Option<StopCause> = None;
         // 지금 단계에서 센 시간. 단계가 바뀌면 처음부터 센다.
@@ -406,12 +422,12 @@ impl Ssh {
                 },
                 n = async {
                     match stdin.as_mut() {
-                        Some(stdin) => stdin.write(&program.as_bytes()[sent..]).await,
+                        Some(stdin) => stdin.write(&sending[sent..]).await,
                         None => std::future::pending().await,
                     }
-                }, if sent < program.len() && stdin.is_some() => match n {
-                    // 원격이 먼저 끝났다 — 까닭은 stderr 와 표식이 말한다.
-                    Ok(0) | Err(_) => sent = program.len(),
+                }, if sent < sending.len() && stdin.is_some() => match n {
+                    // 원격이 먼저 끝났다 — 까닭은 stderr 와 표식이 말한다. 나머지는 가지 않았다.
+                    Ok(0) | Err(_) => stdin = None,
                     Ok(n) => sent += n,
                 },
                 () = cancel.cancelled(), if stopping.is_none() && end.is_none() => {
@@ -425,8 +441,14 @@ impl Ssh {
             }
             for mark in seen {
                 match mark {
+                    // 멈추라고 한 뒤에 온 답이면 보내지 않는다.
+                    Mark::Ready if !ready && stopping.is_none() => {
+                        ready = true;
+                        (sending, sent) = (program.as_bytes(), 0);
+                        counted = Duration::ZERO;
+                    }
+                    Mark::Ready => {}
                     Mark::Begin => {
-                        begun = true;
                         if stopping.is_none() {
                             counted = Duration::ZERO;
                         }
@@ -461,19 +483,20 @@ impl Ssh {
             if quiet >= DRAIN {
                 break;
             }
+            let handed = handed(ready, sent);
             match stopping {
-                None if !begun && counted >= self.timeout => {
+                None if !handed && counted >= self.timeout => {
                     return SshCommandEnd::NotConnected(SshError::TimedOut {
                         seconds: self.timeout.as_secs(),
                         stderr: tail(&diagnosis),
                     });
                 }
-                None if begun && counted >= script.timeout => {
+                None if handed && counted >= script.timeout => {
                     stopping = Some(StopCause::TimedOut);
                     counted = Duration::ZERO;
                 }
-                // 원격에 닿기 전이면 프로그램이 다 가지 않았다 — 끊으면 아무것도 돌지 않는다. 다 보냈으면 돌았는지 모른다.
-                Some(cause) if !begun && sent < program.len() => {
+                // 다 가지 않은 프로그램은 돌지 않는다. 원격의 답을 기다릴 것이 없다.
+                Some(cause) if !handed => {
                     return SshCommandEnd::Stopped {
                         cause,
                         confirmed: true,
@@ -495,7 +518,7 @@ impl Ssh {
         if let Some(end) = end {
             return end;
         }
-        if begun {
+        if handed(ready, sent) {
             return match stopping {
                 Some(cause) => SshCommandEnd::Stopped {
                     cause,
@@ -505,7 +528,6 @@ impl Ssh {
             };
         }
         if let Some(cause) = stopping {
-            // 시작 표식 없이 ssh 가 끝났다. 표식은 스크립트보다 먼저 나온다.
             return SshCommandEnd::Stopped {
                 cause,
                 confirmed: true,
@@ -680,8 +702,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn an_ssh_that_ended_is_not_waited_for_while_something_holds_its_output() {
         let held = "sleep 600 & echo $! > \"$(dirname \"$0\")/holder\"";
-        let begin = "read -r _; read -r l; printf '\\n%s:begin\\n' \"${l#pw_n=}\"";
-        for (before, want) in [("", "NotConnected"), (begin, "Lost")] {
+        let begin = format!("{ANSWER}; read -r _; printf '\\n%s:begin\\n' \"$n\"");
+        for (before, want) in [("", "NotConnected"), (begin.as_str(), "Lost")] {
             let (dir, ssh) = fake(&format!("{before}\n{held}\nexit 255"));
             let (end, _) = sent(&ssh, &script("true"), &CancellationToken::new()).await;
             let holder = std::fs::read_to_string(dir.path().join("holder")).unwrap();
@@ -690,6 +712,138 @@ mod tests {
                 .status();
             assert!(kill.unwrap().success());
             assert!(end.starts_with(want), "{want}: {end}");
+        }
+    }
+
+    /// 가짜 ssh 의 머리: 원격 셸이 떴다고 답한다. `n` 이 표식의 글이다.
+    #[cfg(unix)]
+    const ANSWER: &str = "read -r l; n=${l##* }; printf '\\n%s:ready\\n' \"$n\"";
+
+    #[cfg(unix)]
+    async fn exists(path: &std::path::Path) {
+        let there = async {
+            while !path.exists() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(30), there)
+            .await
+            .unwrap_or_else(|_| panic!("{} never appeared", path.display()));
+    }
+
+    /// 연결되기 전에 멈추면 원격의 답을 기다리지 않고, 돌지 않은 것이 확실하다. 그 뒤에 원격 셸이 떠도 스크립트는 거기에 없다.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn stopping_before_the_remote_shell_answers_is_quick_and_certain() {
+        let late = "cd \"$(dirname \"$0\")\"; exec 3<&0; : > up; (while [ ! -e go ]; do sleep 0.05; done; sh <&3; : > done) & wait";
+        let (dir, ssh) = fake(late);
+        let ran = dir.path().join("ran");
+        let text = format!(": > '{}'", ran.display());
+        let cancel = CancellationToken::new();
+        let stopped = async {
+            exists(&dir.path().join("up")).await;
+            cancel.cancel();
+            std::time::Instant::now()
+        };
+        let command = script(&text);
+        let ((end, _), since) = tokio::join!(sent(&ssh, &command, &cancel), stopped);
+        assert_eq!(end, "Stopped { cause: Cancelled, confirmed: true }");
+        assert!(since.elapsed() < Duration::from_secs(1), "{since:?}");
+        std::fs::write(dir.path().join("go"), "").unwrap();
+        exists(&dir.path().join("done")).await;
+        assert!(!ran.exists());
+    }
+
+    /// 스크립트가 다 갔는데 시작했다는 답이 오지 않고 끊기면, 돌았는지 모른다. 연결하지 못한 것으로 적으면 두 번 돌 수 있다.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_script_that_ran_without_an_answer_is_not_called_unsent() {
+        for shell in shells() {
+            let (dir, ssh) = fake(&format!("{ANSWER}; {shell} >/dev/null 2>&1; exit 255"));
+            let ran = dir.path().join("ran");
+            let text = format!(": > '{}'", ran.display());
+            let (end, _) = sent(&ssh, &script(&text), &CancellationToken::new()).await;
+            assert!(ran.exists(), "{shell}");
+            assert_eq!(end, "Lost", "{shell}");
+        }
+    }
+
+    /// 답이 한 글자도 오지 않으면 스크립트를 보내지 않는다. 원격 셸이 떠 있었어도 돌지 않는다.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn nothing_runs_when_the_remote_shell_is_never_heard() {
+        let (dir, ssh) = fake("sh >/dev/null 2>&1; exit 255");
+        let ran = dir.path().join("ran");
+        let text = format!(": > '{}'", ran.display());
+        let ssh = ssh.timeout(Duration::from_secs(1));
+        let (end, _) = sent(&ssh, &script(&text), &CancellationToken::new()).await;
+        assert!(end.starts_with("NotConnected(TimedOut"), "{end}");
+        assert!(!ran.exists());
+    }
+
+    /// 프로그램이 한 글자씩, 가운데서 쉬었다 와도 같다. macOS 의 `sh` 는 첫 줄을 읽고 기다리는 동안에도 메모리를 망가뜨리지 않는다.
+    #[cfg(unix)]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_program_that_arrives_in_pieces_runs_the_same() {
+        let line = ready_line(&nonce().unwrap()).len();
+        let mut all = tokio::task::JoinSet::new();
+        for shell in shells() {
+            // 첫 줄의 가운데, 첫 줄의 끝, 프로그램의 앞, 사람의 글 안.
+            for first in [line / 2, line, line + 2, line + 60] {
+                all.spawn(async move {
+                    let (_dir, ssh) = fake(&format!(
+                        "{{ dd bs=1 count={first}; sleep 0.3; dd bs=1; }} 2>/dev/null | {shell}"
+                    ));
+                    let mut s =
+                        script("x=$(echo \"$1\" | cat); (true) & wait; printf %s \"$x\"; exit 5");
+                    s.args = vec!["a'b 한글".into()];
+                    let got = sent(&ssh, &s, &CancellationToken::new()).await;
+                    assert_eq!(
+                        (got.0.as_str(), got.1.as_str()),
+                        ("Exited { code: 5 }", "a'b 한글"),
+                        "{shell} {first}"
+                    );
+                });
+            }
+        }
+        while let Some(done) = all.join_next().await {
+            done.unwrap();
+        }
+    }
+
+    /// 닫는 중괄호까지 가지 않은 프로그램은 돌지 않는다. 마지막 줄바꿈만 빠진 것은 돈다 — 그래서 `whole` 은 줄바꿈을 세지 않는다.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_cut_short_does_not_run() {
+        use std::io::Write as _;
+        for shell in shells() {
+            let dir = tempfile::tempdir().unwrap();
+            let ran = dir.path().join("ran");
+            let text = format!(": > '{}'", ran.display());
+            let program = script(&text).program("NN");
+            let whole = program.trim_end().len();
+            for cut in (1..whole).step_by(97).chain([whole - 2, whole - 1, whole]) {
+                let mut child = std::process::Command::new(shell)
+                    .env_clear()
+                    .env("PATH", "/usr/bin:/bin")
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .unwrap();
+                let mut stdin = child.stdin.take().unwrap();
+                stdin.write_all(ready_line("NN").as_bytes()).unwrap();
+                stdin.write_all(&program.as_bytes()[..cut]).unwrap();
+                if cut == whole {
+                    // 열어 둔다 — 닫으면 멈추라는 말이라 돌기 전에 끝날 수 있다. 줄바꿈이 와야 셸이 읽는다.
+                    stdin.write_all(b"\n").unwrap();
+                    child.wait().unwrap();
+                } else {
+                    drop(stdin);
+                    child.wait().unwrap();
+                }
+                assert_eq!(ran.exists(), cut == whole, "{shell} {cut} of {whole}");
+            }
         }
     }
 

@@ -2,7 +2,7 @@
 //
 //   node scripts/ssh-live.mjs [--ci]
 //
-// - 로그인 셸이 BusyBox ash · dash · bash · zsh · fish 인 다섯 사용자를 한 컨테이너에 둔다. bash 와 zsh 의 시작 파일은 일부러 글을 찍는다.
+// - 로그인 셸이 BusyBox ash · dash · bash · zsh · fish · tcsh(csh) 인 여섯 사용자를 한 컨테이너에 둔다. bash 와 zsh 의 시작 파일은 일부러 글을 찍는다.
 // - 키 · known_hosts · ssh 설정은 실행마다 임시 폴더에 새로 만든다. **사람의 ~/.ssh 와 ssh 에이전트는 쓰지 않는다** — 설정은 `-F` 로
 //   주고 `IdentityAgent none` 이며 SSH_AUTH_SOCK 을 비운다.
 // - 도커가 없으면 건너뛴다(종료 코드 3 — 통과로 세지 않는다). `--ci` 면 실패다. 고른 시험이 하한([`FLOOR`])보다 적어도 실패다.
@@ -17,10 +17,10 @@ import { stripVTControlCharacters } from "node:util";
 import { IMAGE } from "./db-ssh.mjs";
 
 /** 돌아야 하는 시험 수. 내리면 리뷰에서 거절한다. */
-export const FLOOR = 10;
+export const FLOOR = 11;
 /** 화면에서 진짜 sshd 까지 가는 시험(mcp_tests/flow_screen.rs)의 수. CI 의 이 잡은 앱을 짓는 라이브러리와 pnpm 의존성이 없어 돌리지 않는다. */
 const SCREEN = 1;
-const SHELLS = ["ash", "dash", "bash", "zsh", "fish"];
+const SHELLS = ["ash", "dash", "bash", "zsh", "fish", "tcsh"];
 
 /** nextest 의 요약 줄에서 돈 시험 수. CI 는 `CARGO_TERM_COLOR=always` 라 수와 글 사이에 색 코드가 낀다. */
 export function testsRun(output) {
@@ -36,10 +36,13 @@ function run(command, args, options = {}) {
 
 const entry = [
   "set -e",
-  "apk add --no-cache openssh-server dash bash zsh fish procps-ng >/dev/null",
-  `for s in ${SHELLS.join(" ")}; do p=$(command -v $s); grep -qx $p /etc/shells || echo $p >> /etc/shells; adduser -D -s $p u$s; passwd -u u$s >/dev/null 2>&1 || true; install -d -o u$s -m 700 /home/u$s/.ssh; echo "$PUB" > /home/u$s/.ssh/authorized_keys; chown u$s /home/u$s/.ssh/authorized_keys; done`,
+  "apk add --no-cache openssh-server dash bash zsh fish tcsh procps-ng >/dev/null",
+  // slow 는 시작 파일에서 쉬는 zsh 다.
+  `for s in ${SHELLS.join(" ")} slow; do p=$(command -v $s || command -v zsh); grep -qx $p /etc/shells || echo $p >> /etc/shells; adduser -D -s $p u$s; passwd -u u$s >/dev/null 2>&1 || true; install -d -o u$s -m 700 /home/u$s/.ssh; echo "$PUB" > /home/u$s/.ssh/authorized_keys; chown u$s /home/u$s/.ssh/authorized_keys; done`,
   "echo 'echo noise-from-bashrc' > /home/ubash/.bashrc",
   "echo 'echo noise-from-zshenv' > /home/uzsh/.zshenv",
+  "echo 'echo noise-from-tcshrc' > /home/utcsh/.tcshrc",
+  "echo ': > /tmp/starting; sleep 3' > /home/uslow/.zshenv",
   "echo $HOSTKEY | base64 -d > /etc/ssh/hk; chmod 600 /etc/ssh/hk",
   "exec /usr/sbin/sshd -D -e -h /etc/ssh/hk -o PasswordAuthentication=no -o PerSourcePenalties=no -o MaxStartups=100",
 ].join("\n");
@@ -59,7 +62,7 @@ export function sshConfig(dir, port) {
   UserKnownHostsFile ${join(dir, over.known ?? "known_hosts")}
 ${common}`;
   return [
-    ...SHELLS.map((s) => host(`box-${s}`, `u${s}`)),
+    ...[...SHELLS, "slow"].map((s) => host(`box-${s}`, `u${s}`)),
     host("box-nokey", "uash", { key: "other" }),
     host("box-closed", "uash", { port: 1 }),
     host("box-otherkey", "uash", { known: "known_other" }),

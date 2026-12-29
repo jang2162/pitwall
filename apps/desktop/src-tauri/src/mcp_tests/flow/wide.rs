@@ -10,9 +10,15 @@ pub(in crate::mcp_tests) const FAKE: &str = r#"#!/bin/sh
 for a in "$@"; do [ "$a" = -G ] && exec /usr/bin/ssh "$@"; done
 here=$(dirname "$0")
 echo sent >> "$here/sent"
-case "$(cat "$here/mode" 2>/dev/null)" in
+mode=$(cat "$here/mode" 2>/dev/null)
+case "$mode" in lost|silent)
+  read -r l; n=${l##* }
+  printf '\n%s:ready\n' "$n" ;;
+esac
+case "$mode" in
+silent) sh >/dev/null 2>&1; exit 255 ;;
 lost)
-  while read -r l; do case "$l" in pw_n=*) n=${l#pw_n=}; break ;; esac; done
+  read -r _
   printf '\n%s:begin\n' "$n"
   printf '\n%s:begin\n' "$n" >&2
   exit 255 ;;
@@ -522,6 +528,28 @@ async fn a_lost_connection_is_unknown_and_goes_on_only_after_the_person_checked(
         (&json!("failed"), &json!("server")),
         "{end}"
     );
+}
+
+/// 돌았는데 답이 하나도 오지 않은 명령도 모르는 것이다. 연결하지 못한 것으로 적으면 저절로, 또는 묻지 않고 두 번 돌린다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_command_that_ran_without_an_answer_is_not_run_again_unasked() {
+    let e = Servers::new("").await;
+    e.mode("silent");
+    let again = "needs = [\"touch\"]\nretry = 3\nidempotent = true\n";
+    e.write("up", &format!("{TOUCH}{}", e.ssh("s", "box", "a", again)));
+    let (_, run) = e.window_runs("up", json!({})).await;
+    let end = e.ended(&run).await;
+    assert_eq!(
+        (&end["state"], &end["steps"][1]["reason"]),
+        (&json!("unknown"), &json!("mayStillRun")),
+        "{end}"
+    );
+    assert_eq!((e.sent(), e.wrote().as_str()), (1, "a|"));
+    e.mode("");
+    let plan = e.resume_plan(&run).await;
+    assert_eq!(plan["unknown"], "s");
+    assert!(e.resume(&run, &plan, false).await.is_err());
+    assert_eq!((e.sent(), e.wrote().as_str()), (1, "a|"));
 }
 
 /// 센 파일에 한 줄을 적는 단계.

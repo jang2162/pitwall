@@ -60,7 +60,7 @@
 
 ## 명령을 보내는 법
 
-정본은 `pw_link::ssh::command` 의 머리 주석이다. ssh 의 명령줄에는 고정 글 `exec sh` 뿐이고 스크립트 · 인자 · 환경 변수는 표준 입력으로 간다. 무작위 표식으로 시작과 끝을 알려 원격의 실패와 연결 실패를 가른다. 취소 · 시간 제한 · 끊김에서 원격 프로세스를 끝내고, 확인하지 못하면 「원격에서 아직 돌 수 있음」 으로 적는다. 저절로 다시 하지 않는다.
+정본은 `pw_link::ssh::command` 의 머리 주석이다. ssh 의 명령줄에는 고정 글 `exec sh` 뿐이고 스크립트 · 인자 · 환경 변수는 원격 셸이 답한 뒤에 표준 입력으로 간다([26-ssh-connect-plan.md](26-ssh-connect-plan.md) 「보냈는지를 아는 법」). 무작위 표식으로 시작과 끝을 알려 원격의 실패와 연결 실패를 가른다. 취소 · 시간 제한 · 끊김에서 원격 프로세스를 끝내고, 확인하지 못하면 「원격에서 아직 돌 수 있음」 으로 적는다. 저절로 다시 하지 않는다.
 
 | 항목 | 값 |
 |---|---|
@@ -105,7 +105,7 @@
 | SC-06 | 이미 붙어 있는 다른 머신의 요청과 실행(23 의 OV-07) | `ipc.rs` · `welcome/linked-machines.ts` | 끝 |
 | SC-07 | 화면(시안은 주인이 2026-12-26 확인) | `welcome/remote-access.tsx` · `overview.tsx` · `run/{ssh-fields,places,run-confirm-dialog}.tsx` · `mcp/approval-dialog.tsx` | 끝 |
 
-진짜 sshd 로 보는 시험은 `mise run test-ssh`(도커가 있어야 한다). 로그인 셸이 ash(BusyBox) · dash · bash · zsh · fish 인 다섯 사용자에게 보낸다.
+진짜 sshd 로 보는 시험은 `mise run test-ssh`(도커가 있어야 한다). 로그인 셸이 ash(BusyBox) · dash · bash · zsh · fish · csh(tcsh) 인 여섯 사용자에게 보낸다.
 
 ## 결정
 
