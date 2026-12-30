@@ -1,4 +1,4 @@
-<!-- source: docs/manual/en/getting-started.md @ v0.5.1 -->
+<!-- source: docs/manual/en/getting-started.md @ v0.5.2 -->
 
 # 시작하기
 
