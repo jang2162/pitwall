@@ -54,6 +54,29 @@ fn mise_version(tool: &str) -> String {
         .to_owned()
 }
 
+/// 잡마다 고른 도구만 쓴다. 하나라도 빠지면 mise 가 나머지를 조용히 받으러 가고, 그 요청이 막힌 날에만 릴리스가 실패한다.
+#[test]
+fn mise_installs_only_the_tools_a_job_picks() {
+    let env: Vec<&str> = WORKFLOW.lines().take_while(|l| *l != "jobs:").collect();
+    for name in ["MISE_TASK_RUN_AUTO_INSTALL", "MISE_EXEC_AUTO_INSTALL"] {
+        let off = format!("  {name}: \"false\"");
+        assert!(env.contains(&off.as_str()), "{name} 이 켜져 있다");
+        assert_eq!(
+            WORKFLOW.matches(&format!("{name}:")).count(),
+            1,
+            "{name} 을 덮는 곳이 있다"
+        );
+    }
+    for (name, body) in jobs() {
+        let body = text(&body);
+        assert_eq!(
+            body.matches("uses: jdx/mise-action@").count(),
+            body.matches("install_args:").count(),
+            "{name} 이 도구를 고르지 않는다"
+        );
+    }
+}
+
 /// 운영 updater 키 Secret 은 sign-updater 잡만 참조한다 — 조건식 안에서도. 다른 잡(특히 PR 코드가 도는 build)의 runner 에
 /// 그 값이 내려가지 않게.
 #[test]

@@ -59,6 +59,9 @@ env:
   MISE_VERSION: 2026.4.3
   # mise run 이 아니라 도구를 직접 부르지만, mise 가 빠진 도구를 저절로 깔지 않게 고른 것만 쓴다.
   MISE_TASK_RUN_AUTO_INSTALL: "false"
+  # Windows 의 shim 은 `mise x` 로 도구를 부르고, 그것은 위 값과 따로 mise.toml 의 빠진 도구를 글 없이 전부 깐다. `cargo` 한 번에
+  # 쓰지 않는 도구까지 토큰 없이 GitHub API 로 받으러 가서, 러너의 주소가 시간당 한도에 걸리면 빌드가 403 으로 끝난다.
+  MISE_EXEC_AUTO_INSTALL: "false"
   # 도구를 받는 요청이 끊기면 다시 보낸다(ci.yml 과 같은 값 — 까닭은 그쪽 주석).
   MISE_HTTP_RETRIES: 4
 
