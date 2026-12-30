@@ -98,7 +98,7 @@ impl SavedServers {
             access: host.access,
             production,
             ssh: Arc::new(ssh.pinned(&address).timeout(limit)),
-            #[cfg(test)]
+            #[cfg(all(test, unix))]
             limit,
         })
     }
@@ -241,7 +241,7 @@ struct Ready {
     access: AgentAccess,
     production: bool,
     ssh: Arc<Ssh>,
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     limit: Duration,
 }
 
