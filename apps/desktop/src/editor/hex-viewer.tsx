@@ -98,7 +98,7 @@ function GotoOffsetDialog({
           `0x${formatOffset(Math.max(0, size - 1), digits)}`,
         )}
         isInvalid={invalid}
-        errorMessage={<span role="alert">{T.gotoInvalid}</span>}
+        errorMessage={T.gotoInvalid}
       >
         <TextInput
           autoFocus

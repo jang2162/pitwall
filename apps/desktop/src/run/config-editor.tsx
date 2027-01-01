@@ -222,7 +222,7 @@ export function RunConfigEditor({
       ? {
           isInvalid: true,
           errorMessage: (
-            <span role="alert" data-missing={key}>
+            <span data-missing={key}>
               {key === "readyPort" ? T.portInvalid : T.required(label(key))}
             </span>
           ),

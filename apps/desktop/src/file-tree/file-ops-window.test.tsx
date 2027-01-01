@@ -750,7 +750,7 @@ it("reports a taken name as an error and changes nothing", async () => {
   // 쓸 수 없는 이름은 대화상자가 받지 않는다.
   await pressInTree({ key: "F6", code: "F6", shiftKey: true });
   await answerName("a/b");
-  expect(document.querySelector("[data-testid=file-name-dialog] [role=alert]")?.textContent).toBe(
+  expect(document.querySelector("[data-testid=file-name-dialog] [aria-live]")?.textContent).toBe(
     "이름에 /와 \\는 사용할 수 없습니다",
   );
 });

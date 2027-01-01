@@ -229,7 +229,7 @@ function BranchNameDialog({
           label={T.branch.name}
           description={question.hint}
           isInvalid={touched && problem !== undefined}
-          errorMessage={<span role="alert">{problem}</span>}
+          errorMessage={problem}
         >
           <TextInput
             autoFocus

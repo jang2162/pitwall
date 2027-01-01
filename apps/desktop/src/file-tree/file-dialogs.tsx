@@ -61,7 +61,7 @@ function NameDialog({
           label={T.name.label}
           description={question.hint}
           isInvalid={touched && problem !== undefined}
-          errorMessage={<span role="alert">{problem}</span>}
+          errorMessage={problem}
         >
           <TextInput
             autoFocus

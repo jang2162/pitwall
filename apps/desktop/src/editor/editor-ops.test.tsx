@@ -387,7 +387,9 @@ it("moves the cursor to line:column with ⌘L, and the status bar shows it", asy
   const again = document.querySelector<HTMLInputElement>("[data-testid=goto-line-dialog] input")!;
   await typeInto(again, "abc");
   await keydown({ code: "Enter", key: "Enter" }, again);
-  expect(document.querySelector("[data-testid=goto-line-dialog] [role=alert]")).not.toBeNull();
+  expect(
+    document.querySelector("[data-testid=goto-line-dialog] [aria-live=polite]")?.textContent,
+  ).toBe("줄 또는 줄:열로 입력하세요(예: 120:5)");
   expect(cursorOf(view())).toEqual({ line: 120, column: 5 });
 });
 

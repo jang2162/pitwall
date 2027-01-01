@@ -558,11 +558,7 @@ function ConnectionEditor({
     return message
       ? {
           isInvalid: true,
-          errorMessage: (
-            <span role="alert" data-error={key}>
-              {message}
-            </span>
-          ),
+          errorMessage: <span data-error={key}>{message}</span>,
         }
       : {};
   };

@@ -68,7 +68,7 @@ function GotoLineDialog({
         label={T.input}
         description={T.hint(`${now.line}:${now.column}`, view.state.doc.lines)}
         isInvalid={invalid}
-        errorMessage={<span role="alert">{T.invalid}</span>}
+        errorMessage={T.invalid}
       >
         <TextInput
           autoFocus
