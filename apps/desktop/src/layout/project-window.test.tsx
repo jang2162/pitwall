@@ -134,11 +134,11 @@ function tabOf(title: string) {
 it("names the tabs in the UI language and renames them when the language changes", async () => {
   const storage = memoryStorage();
   const api = await mount(storage, "ko");
-  expect(tabOf("쿼리 결과")).toBeDefined();
+  expect(tabOf("검색 결과")).toBeDefined();
   expect(api.getPanel("terminal")!.title).toBe("터미널");
 
   await act(async () => render(storage, "en", () => {}));
-  expect(tabOf("Query Results")).toBeDefined();
+  expect(tabOf("Search Results")).toBeDefined();
   expect(api.getPanel("terminal")!.title).toBe("Terminal");
 });
 

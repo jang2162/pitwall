@@ -30,10 +30,8 @@ import {
   ListTree,
   type LucideIcon,
   Play,
-  Search,
   Server,
   SquareTerminal,
-  Table2,
   TextSearch,
   TriangleAlert,
 } from "lucide-react";
@@ -254,21 +252,19 @@ const ICONS: Record<string, LucideIcon> = {
   commit: GitCommitHorizontal,
   database: Database,
   flow: Workflow,
-  search: Search,
   structure: ListTree,
   run: Play,
   debug: Bug,
   problems: TriangleAlert,
   terminal: SquareTerminal,
   git: GitBranch,
-  queryResults: Table2,
   searchResults: TextSearch,
   notifications: Bell,
   agent: Bot,
 };
 
 /**
- * 내용이 있는 툴 윈도우: 툴 윈도우 id → 그 내용. 여기 없는 툴 윈도우는 자리 표시를 그린다. 툴 윈도우 포커스 뿌리
+ * 툴 윈도우 id → 그 내용. `PANELS` 의 툴 윈도우마다 하나씩 있다. 툴 윈도우 포커스 뿌리
  * (`data-tool-window` · `tabIndex={-1}` · 안쪽 링 — 키맵 컨텍스트의 툴 윈도우 층, src/keymap/context.ts)는 내용이 아니라 `ToolWindow`
  * 가 단다. 내용 컴포넌트는 그 안의 머리 아래 자리를 채운다(`h-full`).
  */
@@ -288,22 +284,13 @@ const TOOL_WINDOWS: Readonly<Record<string, ComponentType<IDockviewPanelProps>>>
   terminal: TerminalToolWindow,
 };
 
-function ToolWindowPlaceholder({ api }: IDockviewPanelProps) {
-  const T = useProjectStrings();
-  return (
-    <div className="flex h-full items-center justify-center bg-ui-panel text-ui-muted-foreground">
-      {T.placeholder(T.toolWindows[api.id] ?? api.id)}
-    </div>
-  );
-}
-
 /**
  * 툴 윈도우 하나: 포커스 뿌리 안에 머리(`ToolWindowHeader`, 10-ui 「S4. 프로젝트 창 (메인)」 의 「툴 윈도우 머리」)와 내용. 머리가 뿌리 안이라 `⌘1` 뒤의 안쪽
  * 링이 머리까지 두른다(V1-46). 머리는 dock · 가운데 · 떠 있는 창 어디서나 그린다. 내보내는 것은 포커스 검사 페이지
  * (perf/focus-check/focus-check.tsx 의 `header` 장면)가 실브라우저에서 그 링을 재기 위해서다.
  */
 export function ToolWindow(props: IDockviewPanelProps) {
-  const Content = TOOL_WINDOWS[props.api.id] ?? ToolWindowPlaceholder;
+  const Content = TOOL_WINDOWS[props.api.id];
   return (
     <div
       data-tool-window={props.api.id}
@@ -312,9 +299,7 @@ export function ToolWindow(props: IDockviewPanelProps) {
     >
       <ToolWindowHeader id={props.api.id} api={props.containerApi} />
       <div className="min-h-0 flex-1">
-        <PartBoundary>
-          <Content {...props} />
-        </PartBoundary>
+        <PartBoundary>{Content && <Content {...props} />}</PartBoundary>
       </div>
     </div>
   );

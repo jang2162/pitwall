@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { EDITOR_PANEL, openTab } from "../editor/editor-tabs";
 import { dragTabOnto } from "../test-support/dock-drag";
+import { openDocks as expandDocks } from "../test-support/open-docks";
 import { DOCK_DRAG } from "./dock-drag";
 import { EDITOR_AREA_GROUP, isEditorGroup, isSlotPanel, newEditorGroup } from "./dock-groups";
 import {
@@ -101,6 +102,17 @@ function area(api: DockviewApi, dock: Dock) {
 }
 
 const defaultPlacement = Object.fromEntries(PANELS.map((p) => [p.id, p.home]));
+
+/** 네 칸(왼쪽 둘 · 하단 200 px · 오른쪽 위)이 다 열린 배치. 칸을 다루는 시험이 쓴다. */
+function buildOpenLayout(api: DockviewApi) {
+  buildDefaultLayout(api);
+  openDocks(api);
+}
+
+function openDocks(api: DockviewApi) {
+  expandDocks(api);
+  for (let i = 0; i < 3; i++) resizeToolWindow(api, "run", "down");
+}
 
 /** 가운데 에디터 그룹마다 든 패널. */
 function centreGroups(api: DockviewApi): string[][] {
@@ -240,9 +252,26 @@ describe("default layout", () => {
     expect(centreGroups(api)).toEqual([]);
   });
 
-  it("shows the project and structure tool windows one above the other on the left", () => {
+  it("opens with the project tool window alone, so the editor has the room", () => {
     const api = dockview();
     buildDefaultLayout(api);
+    expect(openToolWindows(api)).toEqual(["project"]);
+    expect(area(api, "leftTop")).toEqual({ width: 260, height: HEIGHT });
+    expect(editorArea(api).width).toBe(WIDTH - 260);
+    // 접힌 칸은 열 때 쓸 크기를 안다.
+    expandDock(api, "bottom");
+    expect(area(api, "bottom")).toEqual({ width: WIDTH, height: 260 });
+  });
+
+  it("has no tool window that is always empty", () => {
+    const ids = PANELS.map((p) => p.id);
+    expect(ids).not.toContain("search");
+    expect(ids).not.toContain("queryResults");
+  });
+
+  it("shows the project and structure tool windows one above the other on the left", () => {
+    const api = dockview();
+    buildOpenLayout(api);
     expect(openToolWindows(api)).toEqual(["project", "structure", "run", "notifications"]);
     const top = area(api, "leftTop");
     const low = area(api, "leftBottom");
@@ -256,7 +285,7 @@ describe("default layout", () => {
 
   it("spans the bottom dock across the whole width, under the left and right docks", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     expect(area(api, "bottom")).toEqual({ width: WIDTH, height: 200 });
     // 오른쪽 위 칸 혼자라 오른쪽 쪽 전체 높이를 쓴다.
     expect(area(api, "rightTop").height).toBe(HEIGHT - 200);
@@ -265,7 +294,7 @@ describe("default layout", () => {
 
   it("keeps a dock group that has no tool window, out of sight", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "notifications", "leftTop");
     moveToolWindow(api, "agent", "leftTop");
     // dockview 는 탭이 다 빠진 grid 그룹을 지운다 — 자리 패널이 칸을 지킨다.
@@ -281,7 +310,7 @@ describe("default layout", () => {
 describe("split sides", () => {
   it("gives one cell the whole height of its side when the other folds, and splits again when it unfolds", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const side = HEIGHT - 200;
     collapseDock(api, "leftBottom");
     expect(area(api, "leftBottom")).toEqual({ width: 0, height: 0 });
@@ -293,7 +322,7 @@ describe("split sides", () => {
 
   it("takes a whole side off the screen when both its cells fold", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     collapseDock(api, "leftTop");
     collapseDock(api, "leftBottom");
     expect(area(api, "leftTop")).toEqual({ width: 0, height: 0 });
@@ -306,7 +335,7 @@ describe("split sides", () => {
 
   it("remembers the split between the two cells across folding", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     dragSash(api, "leftTop", { y: 400 - cell(api, "leftTop").height });
     expect(area(api, "leftTop").height).toBe(400);
     collapseDock(api, "leftBottom");
@@ -317,7 +346,7 @@ describe("split sides", () => {
 
   it("moves a tool window into a lower cell and shows the side split", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "agent", "rightBottom");
     expect(toolWindowPlace(api, "agent")).toBe("rightBottom");
     expect(toolWindowDock(api, "agent")).toBe("rightBottom");
@@ -330,7 +359,7 @@ describe("split sides", () => {
 describe("dock sizes", () => {
   it("keeps the dock sizes when the editor area is split and closed again", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     api.addPanel({
       id: "editor-3",
@@ -361,7 +390,7 @@ describe("dock sizes", () => {
     "keeps the dock sizes when tabs split %s close one at a time, %j",
     async (direction, order) => {
       const api = dockview();
-      buildDefaultLayout(api);
+      buildOpenLayout(api);
       const before = docksOf(api);
       openEditorTabs(api, direction);
       await settle();
@@ -385,7 +414,7 @@ describe("dock sizes", () => {
     for (const direction of ["right", "below"] as const)
       for (const order of orders) {
         const api = dockview();
-        buildDefaultLayout(api);
+        buildOpenLayout(api);
         openEditorTabs(api, direction);
         api.addPanel({
           id: "editor-3",
@@ -407,7 +436,7 @@ describe("dock sizes", () => {
 
   it("keeps the dock sizes when the tab set is swapped, as a worktree switch does", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     dragSash(api, "leftTop", { x: 40 });
     const before = docksOf(api);
     openEditorTabs(api);
@@ -429,7 +458,7 @@ describe("dock sizes", () => {
 
   it("keeps the ratio of split editors when the window or a dock changes", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     const widths = () => ["editor-1", "editor-2"].map((id) => api.getPanel(id)!.group.width);
     expect(widths()).toEqual([380, 380]);
@@ -446,7 +475,7 @@ describe("dock sizes", () => {
 
   it("comes back to the remembered sizes after the window was too small for them", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     dragSash(api, "leftTop", { y: 50 });
     const before = docksOf(api);
     api.layout(400, 260);
@@ -461,7 +490,7 @@ describe("dock sizes", () => {
 
   it("does not take a size dockview gave by itself for the user's", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     // 사람이 아니라 코드가 바꾼 크기 — 되돌린다.
     cell(api, "leftTop").api.setSize({ width: 500 });
     await settle();
@@ -471,7 +500,7 @@ describe("dock sizes", () => {
 
   it("keeps the dock sizes when the window is resized", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     api.layout(1600, 900);
     await settle();
     expect(area(api, "leftTop").width).toBe(260);
@@ -480,7 +509,7 @@ describe("dock sizes", () => {
 
   it("remembers a size the user drags", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     dragSash(api, "leftTop", { x: 40 });
     expect(dockSizes(api)).toEqual({ left: 300, right: 260, bottom: 200 });
     collapseDock(api, "leftTop");
@@ -491,7 +520,7 @@ describe("dock sizes", () => {
 
   it("does not shrink a cell a little each time a divider is let go, with a gap between the cards", async () => {
     const api = dockview(6);
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     dragSash(api, "leftTop", { x: 40 });
     dragSash(api, "leftTop", { y: 20 });
     dragSash(api, "bottom", { y: -60 }, { before: true });
@@ -532,6 +561,7 @@ describe("dock sizes", () => {
       return api;
     };
     let api = start();
+    openDocks(api);
     dragSash(api, "leftTop", { x: 40 });
     dragSash(api, "leftTop", { y: 30 });
     dragSash(api, "bottom", { y: -60 }, { before: true });
@@ -561,7 +591,7 @@ describe("dock sizes", () => {
 
   it("changes only what the dragged divider moves", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     dragSash(api, "leftTop", { y: 20 });
     expect(dockSizes(api)).toEqual({ left: 260, right: 260, bottom: 200, leftTop: 300 });
     // 하단을 높이면 왼쪽 두 칸도 함께 줄지만, 위 칸은 사람이 정한 높이 그대로다.
@@ -573,7 +603,7 @@ describe("dock sizes", () => {
 
   it("does not take a tab that opens or closes during a drag for the user's change", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     dragSash(
       api,
@@ -592,7 +622,7 @@ describe("dock sizes", () => {
 
   it("leaves the skeleton whole when an editor group is maximized and restored", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     const before = DOCKS.map((d) => area(api, d));
     api.maximizeGroup(api.getPanel("editor-1")!);
@@ -612,7 +642,7 @@ describe("save and restore", () => {
 
   it("restores a moved panel in a new dockview", () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     moveToolWindow(first, "terminal", "rightBottom");
     const storage = memoryStorage();
     saveLayout(first, storage);
@@ -625,7 +655,7 @@ describe("save and restore", () => {
 
   it("keeps the skeleton, folded cells and sizes through a round trip", () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     collapseDock(first, "rightTop");
     dragSash(first, "leftTop", { x: 60 });
     dragSash(first, "bottom", { y: -40 }, { before: true });
@@ -644,7 +674,7 @@ describe("save and restore", () => {
 
   it("keeps a closed tool window hidden after restore and reopens it where it was closed", async () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     first.getPanel("database")!.api.setActive();
     moveToolWindow(first, "terminal", "rightBottom");
     first.getPanel("commit")!.api.close();
@@ -670,7 +700,7 @@ describe("save and restore", () => {
 
   it("reopens a tool window closed during the session where it was", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     api.getPanel("commit")!.api.close();
     await settle();
     showPanel(api, "commit");
@@ -680,7 +710,7 @@ describe("save and restore", () => {
 
   it("does not take a moved tool window for a hidden one", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "terminal", "rightTop");
     await settle();
     expect(hiddenPanels(api).size).toBe(0);
@@ -688,7 +718,7 @@ describe("save and restore", () => {
 
   it("ignores unknown entries in the saved hidden list", () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     const storage = memoryStorage(
       JSON.stringify({
         version: LAYOUT_VERSION,
@@ -705,8 +735,8 @@ describe("save and restore", () => {
 
   it("puts a tool window missing from the save at its home", () => {
     const first = dockview();
-    buildDefaultLayout(first);
-    first.getPanel("queryResults")!.api.close();
+    buildOpenLayout(first);
+    first.getPanel("searchResults")!.api.close();
     // 툴 윈도우를 더하기 전에 만든 저장본처럼 — 숨김 목록에도 없다.
     const storage = memoryStorage(
       JSON.stringify({ version: LAYOUT_VERSION, layout: first.toJSON() }),
@@ -714,12 +744,12 @@ describe("save and restore", () => {
 
     const second = dockview();
     expect(restoreLayout(second, storage)).toBe("restored");
-    expect(placement(second).queryResults).toBe("bottom");
+    expect(placement(second).searchResults).toBe("bottom");
   });
 
   it("leaves a moved tool window where it was moved", async () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     moveToolWindow(first, "terminal", "rightTop");
     first.getPanel("commit")!.api.close();
     await settle();
@@ -747,7 +777,7 @@ describe("a save from before the split docks (version 1)", () => {
       cell(api, "leftTop")
         .panels.filter((p) => !isSlotPanel(p))
         .map((p) => p.id),
-    ).toEqual(["project", "commit", "database", "search", "structure", "flow"]);
+    ).toEqual(["project", "commit", "database", "structure", "flow"]);
     expect(openToolWindows(api)).toEqual(["project", "run", "notifications"]);
     expect(isDockOpen(api, "leftBottom")).toBe(false);
     expect(area(api, "bottom").width).toBe(WIDTH);
@@ -827,13 +857,13 @@ function headerShown(group: { element: HTMLElement }) {
 describe("dock chrome", () => {
   it("draws no dockview tab header on any dock", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     for (const dock of DOCKS) expect(headerShown(cell(api, dock))).toBe(false);
   });
 
   it("draws no tab header on the empty editor area, and the tabs once it has some", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     expect(headerShown(editorArea(api))).toBe(false);
     openEditorTabs(api);
     await settle();
@@ -845,7 +875,7 @@ describe("dock chrome", () => {
 
   it("keeps no strip for a collapsed dock", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     for (const dock of DOCKS) {
       collapseDock(api, dock);
       expect(area(api, dock)).toEqual({ width: 0, height: 0 });
@@ -854,7 +884,7 @@ describe("dock chrome", () => {
 
   it("keeps the tab strip of a floating group", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "terminal", "floating");
     const floating = api.getPanel("terminal")!.group;
     expect(floating.api.location.type).toBe("floating");
@@ -868,7 +898,7 @@ describe("hidden cells", () => {
 
   it("keeps the focus and screen readers out of every cell that is not on screen", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     // 툴 윈도우가 없는 칸도 그렇다.
     expect(inert(api)).toEqual(["dock-rightBottom"]);
     openEditorTabs(api);
@@ -894,7 +924,7 @@ describe("hidden cells", () => {
 
   it("marks only a folded cell with tool windows as collapsed", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     collapseDock(api, "bottom");
     const marked = api.groups.filter((g) => g.element.hasAttribute("data-dock-collapsed"));
     expect(marked.map((g) => g.id)).toEqual(["dock-bottom"]);
@@ -902,7 +932,7 @@ describe("hidden cells", () => {
 
   it("leaves the empty editor area without a nameless region", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const named = (role: string) =>
       [...editorArea(api).element.parentElement!.querySelectorAll(`[role="${role}"]`)].length;
     expect(named("region")).toBe(0);
@@ -912,7 +942,7 @@ describe("hidden cells", () => {
 
   it("hides a cell when its last tool window leaves it by any path", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     // 이 앱의 옮기기(`moveToolWindow`)를 지나지 않고 칸이 비는 길 — 접는 것은 `syncDocks` 뿐이다.
     api.getPanel("structure")!.api.moveTo({ group: cell(api, "leftTop") });
     await settle();
@@ -924,7 +954,7 @@ describe("hidden cells", () => {
 describe("moving a tool window", () => {
   it("moves a tool window to another dock and shows it there", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "terminal", "rightTop");
     expect(toolWindowPlace(api, "terminal")).toBe("rightTop");
     expect(isToolWindowOpen(api, "terminal")).toBe(true);
@@ -933,7 +963,7 @@ describe("moving a tool window", () => {
 
   it("expands the dock it moves into", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     collapseDock(api, "rightTop");
     moveToolWindow(api, "terminal", "rightTop");
     expect(isDockOpen(api, "rightTop")).toBe(true);
@@ -942,7 +972,7 @@ describe("moving a tool window", () => {
 
   it("collapses the dock a visible tool window left, even with other tool windows still in it", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     expect(isToolWindowOpen(api, "run")).toBe(true);
     moveToolWindow(api, "run", "rightTop");
     expect(cell(api, "bottom").panels.length).toBeGreaterThan(1);
@@ -952,7 +982,7 @@ describe("moving a tool window", () => {
 
   it("leaves the dock of a back tab as it was", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     // 하단의 앞 탭은 실행이다 — 뒤 탭 터미널을 옮겨도 하단 칸은 그대로 펼쳐 둔다.
     moveToolWindow(api, "terminal", "leftTop");
     expect(isDockOpen(api, "bottom")).toBe(true);
@@ -961,7 +991,7 @@ describe("moving a tool window", () => {
 
   it("collapses an emptied dock, leaving nothing on screen", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "structure", "leftTop");
     expect(cell(api, "leftBottom").panels.filter((p) => !isSlotPanel(p))).toHaveLength(0);
     expect(isDockOpen(api, "leftBottom")).toBe(false);
@@ -970,7 +1000,7 @@ describe("moving a tool window", () => {
 
   it("keeps the last dock while the tool window is in the centre or floating", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "terminal", "leftBottom");
     moveToolWindow(api, "terminal", "centre");
     expect(toolWindowPlace(api, "terminal")).toBe("centre");
@@ -989,7 +1019,7 @@ describe("moving a tool window", () => {
 
   it("keeps the last dock of a tool window hidden in the centre", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "terminal", "leftTop");
     moveToolWindow(api, "terminal", "centre");
     api.getPanel("terminal")!.api.close();
@@ -1000,7 +1030,7 @@ describe("moving a tool window", () => {
 
   it("opens a hidden tool window where it is moved", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     api.getPanel("git")!.api.close();
     await settle();
     moveToolWindow(api, "git", "floating");
@@ -1011,7 +1041,7 @@ describe("moving a tool window", () => {
 
   it("only brings a tool window to the front when it is already there", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     collapseDock(api, "bottom");
     moveToolWindow(api, "terminal", "bottom");
     expect(isDockOpen(api, "bottom")).toBe(true);
@@ -1021,7 +1051,7 @@ describe("moving a tool window", () => {
 
   it("restores the last dock from the saved layout", () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     moveToolWindow(first, "terminal", "rightBottom");
     moveToolWindow(first, "terminal", "centre");
     const storage = memoryStorage();
@@ -1035,7 +1065,7 @@ describe("moving a tool window", () => {
 
   it("ignores unknown ids and docks in the saved docks", () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     moveToolWindow(first, "terminal", "centre");
     const storage = memoryStorage(
       JSON.stringify({
@@ -1054,7 +1084,7 @@ describe("moving a tool window", () => {
 
   it("a preset brings moved tool windows home, and forgets their last dock", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "terminal", "rightTop");
     moveToolWindow(api, "git", "leftBottom");
     moveToolWindow(api, "git", "centre");
@@ -1071,14 +1101,14 @@ describe("moving a tool window", () => {
   it("keeps the button group of a tool window as it is hidden, before the hide is recorded", () => {
     // 숨김은 dockview 의 패널 지움 뒤 흐름이 끝나야 기록된다(`trackHiddenPanels`) — 그 사이에 바가 다시 읽어도 단추가 제 묶음에 있다.
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "terminal", "rightTop");
     applyPreset(api, "default");
     api.getPanel("terminal")!.api.close();
     expect(toolWindowDock(api, "terminal")).toBe("bottom");
 
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     moveToolWindow(first, "problems", "rightBottom");
     const second = dockview();
     restoreLayout(
@@ -1091,7 +1121,7 @@ describe("moving a tool window", () => {
 
   it("notifies watchers when a tool window changes dock", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const listener = vi.fn();
     const watched = watchToolWindows(api, listener);
     moveToolWindow(api, "terminal", "rightTop");
@@ -1103,7 +1133,7 @@ describe("moving a tool window", () => {
 describe("dockview drags into a dock", () => {
   it("refuses drops into a dock, collapsed or not", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     expect(acceptsDrop(cell(api, "leftTop"))).toBe(false);
     collapseDock(api, "bottom");
     expect(acceptsDrop(cell(api, "bottom"))).toBe(false);
@@ -1111,7 +1141,7 @@ describe("dockview drags into a dock", () => {
 
   it("allows drops in the centre and in floating groups", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "terminal", "centre");
     moveToolWindow(api, "git", "floating");
     expect(acceptsDrop(api.getPanel("terminal")!.group)).toBe(true);
@@ -1120,7 +1150,7 @@ describe("dockview drags into a dock", () => {
 
   it("shows no drop target and moves nothing when a centre tab is dragged onto a dock", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     guardDockDrops(api);
     openEditorTabs(api);
     moveToolWindow(api, "terminal", "centre");
@@ -1133,7 +1163,7 @@ describe("dockview drags into a dock", () => {
 
   it("shows no drop target and moves nothing when a floating tab is dragged onto a dock", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     guardDockDrops(api);
     moveToolWindow(api, "terminal", "floating");
     expect(toolWindowPlace(api, "terminal")).toBe("floating");
@@ -1146,7 +1176,7 @@ describe("dockview drags into a dock", () => {
 
   it("still splits the centre with a dragged tab, inside the editor area", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     guardDockDrops(api);
     openEditorTabs(api);
     // 오른쪽 그룹(탭 둘)의 탭 하나를 왼쪽 그룹의 왼쪽 가장자리에 놓는다 — 가운데를 다시 쪼갠다. 탭이 하나뿐인 그룹은 dockview 가
@@ -1167,7 +1197,7 @@ describe("dockview drags into a dock", () => {
 
   it("refuses drops on the outer edge of the window", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     guardDockDrops(api);
     openEditorTabs(api);
     const root = cell(api, "leftTop").element.closest<HTMLElement>(".dv-dockview")!.parentElement!;
@@ -1182,7 +1212,7 @@ describe("dockview drags into a dock", () => {
 
   it("puts a floating tab dropped on the empty editor area into a new editor group", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     guardDockDrops(api);
     moveToolWindow(api, "terminal", "floating");
     // happy-dom 의 끌기 사건에는 좌표가 없어 늘 왼쪽 가장자리에 놓인다 — 그대로 두면 가운데 줄에 칸이 하나 더 생긴다. 한가운데에
@@ -1198,14 +1228,14 @@ describe("dockview drags into a dock", () => {
   // 탭 줄의 빈자리는 그룹을 통째로 끄는 손잡이다(dockview `.dv-void-container`).
   it("offers no handle that drags a skeleton group", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     for (const group of api.groups) expect(headerShown(group)).toBe(isEditorGroup(group));
   });
 
   it("merges a whole editor group into another and keeps the skeleton", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     await settle();
     api.getPanel("editor-1")!.group.api.moveTo({ group: api.getPanel("editor-2")!.group });
@@ -1217,7 +1247,7 @@ describe("dockview drags into a dock", () => {
 
   it("opens the next tab in the centre after the last editor group floats away", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openTab(api, { path: "/p/a.rs" });
     const { group } = api.getPanel(centreGroups(api)[0]![0]!)!;
     // ⇧ 를 누른 채 탭 줄 빈자리를 끄는 것과 같은 길이다.
@@ -1234,7 +1264,7 @@ describe("dockview drags into a dock", () => {
 
   it("does not make a dock active when the active editor group closes", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     api.getPanel("editor-2")!.api.setActive();
     api.getPanel("editor-2")!.api.close();
@@ -1247,7 +1277,7 @@ describe("dockview drags into a dock", () => {
 
   it("stops guarding after dispose", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     guardDockDrops(api).dispose();
     moveToolWindow(api, "terminal", "centre");
     expect(dragTabOnto("terminal", cell(api, "leftTop"))).toEqual({ overlay: true });
@@ -1257,7 +1287,7 @@ describe("dockview drags into a dock", () => {
 describe("tool window actions", () => {
   it("shows a tool window, and collapses its dock when it is already the active one", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     toggleToolWindow(api, "commit");
     expect(api.activePanel?.id).toBe("commit");
     expect(isDockOpen(api, "leftTop")).toBe(true);
@@ -1274,7 +1304,7 @@ describe("tool window actions", () => {
 
   it("reopens a hidden tool window", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     api.getPanel("terminal")!.api.close();
     await settle();
     toggleToolWindow(api, "terminal");
@@ -1284,7 +1314,7 @@ describe("tool window actions", () => {
 
   it("collapses every dock and keeps the panels", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     collapseAllDocks(api);
     for (const dock of DOCKS) expect(isDockOpen(api, dock)).toBe(false);
     expect(placement(api)).toEqual(defaultPlacement);
@@ -1292,7 +1322,7 @@ describe("tool window actions", () => {
 
   it("toggles the maximized editor by folding only the docks that were open", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     collapseDock(api, "bottom");
     toggleEditorMaximized(api);
     for (const dock of DOCKS) expect(isDockOpen(api, dock)).toBe(false);
@@ -1306,7 +1336,7 @@ describe("tool window actions", () => {
 
   it("moves the edge between the two cells of a side with ↑↓, and the outer edge with ←→", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const top = area(api, "leftTop").height;
     expect(resizeToolWindow(api, "project", "down")).toBe(true);
     expect(area(api, "leftTop").height).toBe(top + 20);
@@ -1323,7 +1353,7 @@ describe("tool window actions", () => {
 
   it("changes only its own side, taking the space from the centre", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     for (let i = 0; i < 3; i++) resizeToolWindow(api, "project", "right");
     await settle();
@@ -1341,7 +1371,7 @@ describe("tool window actions", () => {
     "leaves the other side alone when split editors leave no more room, from %s",
     async (id, arrow, side) => {
       const api = dockview();
-      buildDefaultLayout(api);
+      buildOpenLayout(api);
       // 두 그룹이 나란하면 가운데의 최소 폭은 100 이 아니라 200 이다.
       openEditorTabs(api);
       for (let i = 0; i < 60; i++) resizeToolWindow(api, id, arrow);
@@ -1354,7 +1384,7 @@ describe("tool window actions", () => {
 
   it("stops where the centre has no more room, and shrinks at once from there", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     for (let i = 0; i < 60; i++) resizeToolWindow(api, "project", "right");
     // 가운데에 최소 폭(100)을 남기고 오른쪽은 그대로다.
     expect(docksOf(api)).toMatchObject({ left: WIDTH - 260 - 100, right: 260 });
@@ -1370,7 +1400,7 @@ describe("tool window actions", () => {
 describe("tool window bar button", () => {
   it("folds the dock of a tool window on screen whatever has the focus, and shows it otherwise", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     // 활성 패널은 에디터 탭이다 — 열기 액션(toggleToolWindow)은 이때 접지 않는다.
     toggleToolWindow(api, "project");
@@ -1397,7 +1427,7 @@ describe("tool window bar button", () => {
 
   it("hides a tool window moved to the centre, which has no dock to fold, and reopens it there", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     moveToolWindow(api, "structure", "centre");
     expect(openToolWindows(api)).toContain("structure");
 
@@ -1414,7 +1444,7 @@ describe("tool window bar button", () => {
 
   it("hides a floating tool window the same way", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     api.addFloatingGroup(api.getPanel("problems")!);
     expect(openToolWindows(api)).toContain("problems");
 
@@ -1431,7 +1461,7 @@ describe("tool window bar button", () => {
 describe("broken saved layout", () => {
   const valid = () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     return api.toJSON();
   };
   const cases: [string, () => string][] = [
@@ -1479,6 +1509,53 @@ describe("broken saved layout", () => {
   });
 });
 
+describe("a save that has the two empty tool windows of earlier versions", () => {
+  /** 옛 버전의 저장본: 왼쪽 위에 「검색」, 하단에 「쿼리 결과」 가 더 있다. */
+  function oldSave(change: (saved: ReturnType<typeof JSON.parse>) => void = () => {}) {
+    const api = dockview();
+    buildOpenLayout(api);
+    const storage = memoryStorage();
+    saveLayout(api, storage);
+    const saved = JSON.parse(storage.items.get(LAYOUT_STORAGE_KEY)!);
+    saved.hidden = {};
+    const leaves = (node: { type: string; data: unknown }): { id: string; views: string[] }[] =>
+      node.type === "leaf"
+        ? [node.data as { id: string; views: string[] }]
+        : (node.data as { type: string; data: unknown }[]).flatMap(leaves);
+    for (const [id, dock] of [
+      ["search", "dock-leftTop"],
+      ["queryResults", "dock-bottom"],
+    ] as const) {
+      saved.layout.panels[id] = { id, contentComponent: "toolWindow", title: id };
+      leaves(saved.layout.grid.root)
+        .find((g) => g.id === dock)!
+        .views.push(id);
+    }
+    change(saved);
+    return memoryStorage(JSON.stringify(saved));
+  }
+
+  it("keeps the docks the user had open", () => {
+    const api = dockview();
+    expect(restoreLayout(api, oldSave())).toBe("restored");
+    expect(openToolWindows(api)).toEqual(["project", "structure", "run", "notifications"]);
+    expect(api.getPanel("search")).toBeUndefined();
+    expect(api.getPanel("queryResults")).toBeUndefined();
+    expect(placement(api)).toEqual(defaultPlacement);
+  });
+
+  it("keeps them closed for an earlier version that opens this save", () => {
+    const api = dockview();
+    const storage = oldSave();
+    restoreLayout(api, storage);
+    saveLayout(api, storage);
+    const saved = JSON.parse(storage.items.get(LAYOUT_STORAGE_KEY)!);
+    // 옛 버전은 저장본에도 `hidden` 에도 없는 툴 윈도우를 제자리에 넣으면서 그 칸을 편다.
+    expect(saved.hidden).toEqual({ search: "leftTop", queryResults: "bottom" });
+    expect(Object.keys(saved.layout.panels)).not.toContain("search");
+  });
+});
+
 describe("a save from a later version", () => {
   type Node = { type: string; data: unknown; size?: number };
   type Group = { id: string; views: string[]; activeView?: string };
@@ -1488,7 +1565,7 @@ describe("a save from a later version", () => {
   /** 사람이 손댄 레이아웃의 저장본. `change` 가 뒤 버전이 더한 것을 넣는다. */
   function save(change?: (saved: ReturnType<typeof JSON.parse>, groups: Group[]) => void) {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     dragSash(api, "leftTop", { x: 60 });
     moveToolWindow(api, "git", "leftBottom");
     moveToolWindow(api, "terminal", "centre");
@@ -1639,7 +1716,7 @@ describe("a save whose skeleton is broken", () => {
   /** 사람이 손댄 레이아웃의 저장본을 `break` 로 망가뜨린다. */
   function broken(change: (layout: ReturnType<DockviewApi["toJSON"]>, root: Node) => void) {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     dragSash(api, "leftTop", { x: 60 });
     moveToolWindow(api, "git", "leftBottom");
     moveToolWindow(api, "terminal", "centre");
@@ -1740,7 +1817,7 @@ describe("persistLayout", () => {
   it("saves within one frame of the first change, without later changes pushing it back", async () => {
     vi.useFakeTimers();
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const storage = memoryStorage();
     const setItem = vi.spyOn(storage, "setItem");
     const persisted = persistLayout(api, storage, { frameMs: 16, win: new EventTarget() });
@@ -1765,7 +1842,7 @@ describe("persistLayout", () => {
   it("saves a dock that is folded or resized", async () => {
     vi.useFakeTimers();
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const storage = memoryStorage();
     const persisted = persistLayout(api, storage, { frameMs: 16, win: new EventTarget() });
     // dockview 는 grid 그룹의 보임에 onDidLayoutChange 를 내지 않는다.
@@ -1787,7 +1864,7 @@ describe("persistLayout", () => {
   it("saves a fold alone", async () => {
     vi.useFakeTimers();
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const storage = memoryStorage();
     const setItem = vi.spyOn(storage, "setItem");
     const persisted = persistLayout(api, storage, { frameMs: 16, win: new EventTarget() });
@@ -1800,7 +1877,7 @@ describe("persistLayout", () => {
   it("flushes a pending save on pagehide", async () => {
     vi.useFakeTimers();
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const storage = memoryStorage();
     const setItem = vi.spyOn(storage, "setItem");
     const win = new EventTarget();
@@ -1820,7 +1897,7 @@ describe("persistLayout", () => {
 describe("editor tabs in a save", () => {
   it("drops editor tabs from a save and removes the groups they leave empty", () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     openEditorTabs(first);
     // 가운데로 옮긴 툴 윈도우는 남는다.
     first.getPanel("terminal")!.api.moveTo({ group: first.getPanel("editor-2")!.group });
@@ -1838,7 +1915,7 @@ describe("editor tabs in a save", () => {
 
   it("gives tool windows the default tab even when a save names another", () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     const layout = first.toJSON();
     layout.panels.project!.tabComponent = "noClose";
     const storage = memoryStorage(JSON.stringify({ version: LAYOUT_VERSION, layout }));
@@ -1852,7 +1929,7 @@ describe("editor tabs in a save", () => {
 describe("editor area", () => {
   it("hides the empty editor area while another editor group shows tabs, and shows it again when they close", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     api.getPanel("editor-1")!.api.close();
     await settle();
@@ -1874,9 +1951,9 @@ describe("layout presets", () => {
 
   const DEFAULT = {
     leftTop: { active: "project", open: true },
-    leftBottom: { active: "structure", open: true },
-    bottom: { active: "run", open: true },
-    rightTop: { active: "notifications", open: true },
+    leftBottom: { active: "structure", open: false },
+    bottom: { active: "run", open: false },
+    rightTop: { active: "notifications", open: false },
     rightBottom: { active: "slot:rightBottom", open: false },
   };
   const GIT_REVIEW = {
@@ -1897,7 +1974,7 @@ describe("layout presets", () => {
 
   it("opens the commit and Git log tool windows with a tall log for Git review", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     applyPreset(api, "gitReview");
     expect(docks(api)).toEqual(GIT_REVIEW);
     expect(area(api, "bottom").height).toBe(320);
@@ -1907,7 +1984,7 @@ describe("layout presets", () => {
 
   it("shows the database explorer and folds the rest for the DB preset", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     applyPreset(api, "db");
     expect(docks(api)).toEqual(DB);
     expect(placement(api)).toEqual(defaultPlacement);
@@ -1917,17 +1994,18 @@ describe("layout presets", () => {
 
   it("goes back to the default layout", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     applyPreset(api, "gitReview");
     applyPreset(api, "default");
     expect(docks(api)).toEqual(DEFAULT);
-    expect(area(api, "bottom").height).toBe(200);
+    expandDock(api, "bottom");
+    expect(area(api, "bottom").height).toBe(260);
     expect(placement(api)).toEqual(defaultPlacement);
   });
 
   it("brings back hidden tool windows and those moved to the centre, a floating group or another dock", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     api.getPanel("agent")!.api.close();
     api.getPanel("git")!.api.close();
     await settle();
@@ -1954,7 +2032,7 @@ describe("layout presets", () => {
 
   it("keeps the editor tabs, their groups and the active tab", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     openEditorTabs(api);
     const editors = ["editor-1", "editor-2"].map((id) => api.getPanel(id)!);
     editors[0]!.api.updateParameters({ path: "/p/a.rs", pinned: true });
@@ -1975,7 +2053,7 @@ describe("layout presets", () => {
   it("shrinks a dock that would not fit the window", () => {
     const api = dockview();
     api.layout(600, 400);
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     applyPreset(api, "gitReview");
     // 좌우는 너비의 1/4(150), 하단은 높이의 0.45(180)까지.
     expect(area(api, "leftTop").width).toBe(150);
@@ -1985,7 +2063,7 @@ describe("layout presets", () => {
   it("comes back after a restart", async () => {
     const storage = memoryStorage();
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     const persisted = persistLayout(first, storage);
     applyPreset(first, "gitReview");
     await new Promise((r) => setTimeout(r, 40));
@@ -2001,7 +2079,7 @@ describe("layout presets", () => {
   it("comes back to the DB layout after a restart", async () => {
     const storage = memoryStorage();
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     const persisted = persistLayout(first, storage);
     applyPreset(first, "db");
     await new Promise((r) => setTimeout(r, 40));
@@ -2025,7 +2103,7 @@ describe("open tool windows", () => {
 
   it("are the front tab of each expanded dock, and follow tab, fold, hide, centre and floating changes", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     const seen = watched(api);
     expect(openToolWindows(api)).toEqual(["project", "structure", "run", "notifications"]);
 
@@ -2060,7 +2138,7 @@ describe("open tool windows", () => {
 
   it("follow a layout preset", async () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     api.getPanel("git")!.api.close();
     await settle();
     const seen = watched(api);
@@ -2077,13 +2155,13 @@ describe("open tool windows", () => {
 
     applyPreset(api, "default");
     await settle();
-    expect(openToolWindows(api)).toEqual(["project", "structure", "run", "notifications"]);
-    expect(seen.at(-1)).toEqual(["project", "structure", "run", "notifications"]);
+    expect(openToolWindows(api)).toEqual(["project"]);
+    expect(seen.at(-1)).toEqual(["project"]);
   });
 
   it("follow a restored save with hidden tool windows and a folded dock", async () => {
     const first = dockview();
-    buildDefaultLayout(first);
+    buildOpenLayout(first);
     first.getPanel("project")!.api.close();
     first.getPanel("commit")!.api.setActive();
     first.getPanel("debug")!.api.setActive();
@@ -2103,7 +2181,7 @@ describe("open tool windows", () => {
 
   it("stops calling after dispose", () => {
     const api = dockview();
-    buildDefaultLayout(api);
+    buildOpenLayout(api);
     let calls = 0;
     watchToolWindows(api, () => calls++).dispose();
     api.getPanel("commit")!.api.setActive();

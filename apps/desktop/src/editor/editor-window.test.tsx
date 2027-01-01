@@ -28,7 +28,13 @@ import { afterEach, beforeEach, expect, onTestFinished, vi } from "vitest";
 import defaultTheme from "../../../../extensions/theme-default/themes/default.json";
 import { App } from "../App";
 import type { KeymapNative } from "../keymap/native";
-import { dockGroup, DOCKS, isDockOpen, LAYOUT_STORAGE_KEY } from "../layout/project-layout";
+import {
+  dockGroup,
+  DOCKS,
+  isDockOpen,
+  LAYOUT_STORAGE_KEY,
+  showPanel,
+} from "../layout/project-layout";
 import { CLOSE_FLUSH_LIMIT_MS } from "../layout/project-state";
 import { resetWindowFileTree } from "../file-tree/project-view";
 import { activeWorktreeStore } from "../open-with/active-worktree";
@@ -37,6 +43,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { dragTabOnto } from "../test-support/dock-drag";
+import { openDocks } from "../test-support/open-docks";
 import { fakeTabWindows } from "../test-support/tab-window";
 import { expectOnTooltipLayer, showTestTooltip } from "../test-support/editor-tooltips";
 import { act, endTest, it } from "../test-support/ended-test";
@@ -1415,7 +1422,7 @@ it("moves the old localStorage layout into the first project once and removes it
     timeout: 2000,
   });
   // grid 의 `size` 는 읽지 않는 값이다(칸 크기는 저장본의 `sizes`, project-layout.ts `openLayout`) — 숨은 칸의 것은 열 때마다 다르다.
-  const unsized = (layout: string) => layout.replace(/"size":\d+/g, '"size":0');
+  const unsized = (layout: string) => layout.replace(/"size":[\d.]+/g, '"size":0');
   expect(unsized(JSON.stringify(savedState("p1")?.layout))).toBe(unsized(old));
 
   await restart("p2");
@@ -1426,7 +1433,7 @@ it("moves the old localStorage layout into the first project once and removes it
 
 /** 툴 윈도우의 내용에 포커스를 둔다(클릭한 것처럼). */
 async function focusToolWindow(id: string) {
-  await act(async () => dock!.getPanel(id)!.api.setActive());
+  await act(async () => showPanel(dock!, id));
   await settle();
   await act(async () => document.querySelector<HTMLElement>(`[data-tool-window="${id}"]`)!.focus());
 }
@@ -1502,6 +1509,7 @@ it("jumps to the last tool window on F12 and hides every tool window dock on ⌘
 it("moves the edge of the focused tool window's dock with ⌃⌥⇧ arrows, only from a tool window", async () => {
   await mount();
   await openRequest(MAIN);
+  await act(async () => openDocks(dock!));
   // happy-dom 은 요소 크기가 없다 — 도킹 영역의 크기를 직접 준다.
   await act(async () => dock!.layout(1280, 800));
   const sizes = () => {

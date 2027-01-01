@@ -309,9 +309,9 @@ const DB = {
 };
 const DEFAULT = {
   leftTop: { active: "project", collapsed: false },
-  leftBottom: { active: "structure", collapsed: false },
-  bottom: { active: "run", collapsed: false },
-  rightTop: { active: "notifications", collapsed: false },
+  leftBottom: { active: "structure", collapsed: true },
+  bottom: { active: "run", collapsed: true },
+  rightTop: { active: "notifications", collapsed: true },
   rightBottom: { active: undefined, collapsed: true },
 };
 

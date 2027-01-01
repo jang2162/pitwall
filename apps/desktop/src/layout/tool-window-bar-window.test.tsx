@@ -38,6 +38,7 @@ import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
+import { openDocks } from "../test-support/open-docks";
 import { tooltipOf } from "../test-support/tooltip";
 import { menuClosed } from "../test-support/menu";
 
@@ -233,7 +234,8 @@ afterEach(async () => {
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
 
-async function mount() {
+/** 구조 · 실행 · 알림 칸도 연다. `asSaved` 면 앱이 연 그대로 둔다. */
+async function mount({ asSaved = false } = {}) {
   const element = document.createElement("div");
   element.style.width = "1280px";
   element.style.height = "800px";
@@ -255,6 +257,9 @@ async function mount() {
     ),
   );
   await settle();
+  if (asSaved) return;
+  await act(async () => openDocks(dock!));
+  await settle();
 }
 
 /** 창을 닫았다 다시 연다(닫기 확인이 프로젝트 상태를 마저 쓴다 — 앱 종료와 같은 길). */
@@ -263,7 +268,7 @@ async function restart() {
   act(() => root!.unmount());
   root = undefined;
   document.body.innerHTML = "";
-  await mount();
+  await mount({ asSaved: true });
 }
 
 /** 한글 입력 상태의 ⌃⌥ 숫자(레이아웃 프리셋, layout-preset-window.test.tsx 와 같다). */
@@ -327,7 +332,7 @@ const collapsed = (name: Dock) => !isDockOpen(dock!, name);
 it("puts the bottom tool windows under a separator at the end of the left bar, each opening its tool window", async () => {
   await mount();
   const top = [...group("leftTop").querySelectorAll(":scope > button")];
-  expect(labels(top)).toEqual(["프로젝트", "커밋", "DB 탐색기", "흐름", "검색"]);
+  expect(labels(top)).toEqual(["프로젝트", "커밋", "DB 탐색기", "흐름"]);
   // 왼쪽 아래 칸의 묶음은 왼쪽 위 묶음 바로 아래, 구분선 아래에 있다.
   const lower = bar("left").querySelector<HTMLElement>(
     '[role="group"][aria-label="왼쪽 아래 툴 윈도우"]',
@@ -342,7 +347,6 @@ it("puts the bottom tool windows under a separator at the end of the left bar, e
     "문제",
     "터미널",
     "Git",
-    "쿼리 결과",
     "검색 결과",
   ]);
   // 하단 묶음이 빈자리 뒤 바 끝에 있고 위에 구분선이 있다.
@@ -381,11 +385,16 @@ it("puts the bottom tool windows under a separator at the end of the left bar, e
   expect(bottomDock()).toEqual({ active: "git", collapsed: false });
   expect(pressed()).toEqual(["project", "structure", "git", "notifications"]);
 
-  // 쿼리 결과 · 검색 결과는 제 아이콘이 있다(자리 아이콘인 폴더 트리가 아니다).
+  // 검색 결과는 제 아이콘이 있다(자리 아이콘인 폴더 트리가 아니다).
   const icon = (id: string) => button(id).querySelector("svg")!.getAttribute("class");
-  expect(icon("queryResults")).not.toBe(icon("project"));
   expect(icon("searchResults")).not.toBe(icon("project"));
-  expect(icon("queryResults")).not.toBe(icon("searchResults"));
+});
+
+it("opens a new project with the project tool window alone, and the others from their buttons", async () => {
+  await mount({ asSaved: true });
+  expect(pressed()).toEqual(["project"]);
+  for (const id of ["structure", "run", "notifications"]) await click(id);
+  expect(pressed()).toEqual(["project", "structure", "run", "notifications"]);
 });
 
 it("names each bar button in a tooltip with the shortcut that opens its tool window", async () => {
@@ -655,14 +664,12 @@ it("renders one focus root for each tool window", async () => {
     "commit",
     "database",
     "flow",
-    "search",
     "structure",
     "run",
     "debug",
     "problems",
     "terminal",
     "git",
-    "queryResults",
     "searchResults",
     "notifications",
     "agent",

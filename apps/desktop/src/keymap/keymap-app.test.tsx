@@ -368,13 +368,14 @@ it("does not toggle a tool window again while its key is held", async () => {
   await mount("project");
   const collapsedDocks = () => document.querySelectorAll("[data-dock-collapsed]").length;
   await press("Digit1", { metaKey: true }, "1");
-  expect(collapsedDocks()).toBe(0);
+  // 구조 · 실행 · 알림 칸은 처음부터 접혀 있다.
+  expect(collapsedDocks()).toBe(3);
   // 누르고 있는 동안 오는 반복 keydown 은 토글하지 않는다.
   for (let i = 0; i < 3; i++) await press("Digit1", { metaKey: true, repeat: true }, "1");
-  expect(collapsedDocks()).toBe(0);
+  expect(collapsedDocks()).toBe(3);
   // 다시 누르면 토글한다 — 접힘을 이 속성으로 볼 수 있다는 확인이기도 하다.
   await press("Digit1", { metaKey: true }, "1");
-  expect(collapsedDocks()).toBe(1);
+  expect(collapsedDocks()).toBe(4);
 });
 
 it("uses the last good keymap in a window opened while keymap.toml is malformed", async () => {

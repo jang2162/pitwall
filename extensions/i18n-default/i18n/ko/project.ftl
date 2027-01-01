@@ -6,14 +6,12 @@ tool-window-project = 프로젝트
 tool-window-commit = 커밋
 tool-window-database = DB 탐색기
 tool-window-flow = 흐름
-tool-window-search = 검색
 tool-window-structure = 구조
 tool-window-run = 실행
 tool-window-debug = 디버그
 tool-window-problems = 문제
 tool-window-terminal = 터미널
 tool-window-git = Git
-tool-window-query-results = 쿼리 결과
 tool-window-search-results = 검색 결과
 tool-window-notifications = 알림
 tool-window-agent = 에이전트 활동
@@ -49,8 +47,6 @@ tool-window-header-place-centre = 가운데
 tool-window-header-place-floating = 떠 있는 창
 # 탭 그룹을 통째로 끌 때 포인터를 따라다닌다. $count: 그룹의 탭 수
 dragged-tabs = 탭 { $count }개
-# $name: 툴 윈도우 이름(tool-window-*)
-tool-window-placeholder = { $name } 툴 윈도우
 
 ## 에디터 탭(src/editor). 탭 하나 = 파일 하나, 가운데 그룹이 에디터 그룹이다.
 

@@ -6,14 +6,12 @@ tool-window-project = Project
 tool-window-commit = Commit
 tool-window-database = Database
 tool-window-flow = Flows
-tool-window-search = Search
 tool-window-structure = Structure
 tool-window-run = Run
 tool-window-debug = Debug
 tool-window-problems = Problems
 tool-window-terminal = Terminal
 tool-window-git = Git
-tool-window-query-results = Query Results
 tool-window-search-results = Search Results
 tool-window-notifications = Notifications
 tool-window-agent = Agent Activity
@@ -52,8 +50,6 @@ dragged-tabs = { $count ->
     [one] { $count } tab
    *[other] { $count } tabs
 }
-# $name: tool window name (tool-window-*)
-tool-window-placeholder = { $name } tool window
 
 ## Editor tabs (src/editor). One tab = one file; the centre groups are editor groups.
 

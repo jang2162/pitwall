@@ -106,24 +106,28 @@ export type PanelComponent = "toolWindow";
 /** 예전 저장본의 「에디터 영역」 자리 패널. 읽을 때 뺀다(머리 주석). */
 const LEGACY_EDITOR_AREA = { id: "editor", component: "editorArea" };
 
-// 10-ui 「S4. 프로젝트 창 (메인)」 의 「구역별 구성」 표의 툴 윈도우. 순서가 기본 레이아웃의 칸 안 차례이고, 각 칸의 첫 패널이 처음에 보인다.
+// 10-ui 「S4. 프로젝트 창 (메인)」 의 「구역별 구성」 표의 툴 윈도우. 순서가 기본 레이아웃의 칸 안 차례이고, 칸을 처음 열면 첫 패널이 보인다.
 export const PANELS: readonly PanelSpec[] = [
   { id: "project", home: "leftTop", component: "toolWindow" },
   { id: "commit", home: "leftTop", component: "toolWindow" },
   { id: "database", home: "leftTop", component: "toolWindow" },
   { id: "flow", home: "leftTop", component: "toolWindow" },
-  { id: "search", home: "leftTop", component: "toolWindow" },
   { id: "structure", home: "leftBottom", component: "toolWindow" },
   { id: "run", home: "bottom", component: "toolWindow" },
   { id: "debug", home: "bottom", component: "toolWindow" },
   { id: "problems", home: "bottom", component: "toolWindow" },
   { id: "terminal", home: "bottom", component: "toolWindow" },
   { id: "git", home: "bottom", component: "toolWindow" },
-  { id: "queryResults", home: "bottom", component: "toolWindow" },
   { id: "searchResults", home: "bottom", component: "toolWindow" },
   { id: "notifications", home: "rightTop", component: "toolWindow" },
   { id: "agent", home: "rightTop", component: "toolWindow" },
 ];
+
+/**
+ * 0.6.0 까지 있던 툴 윈도우와 그 자리. 내용이 한 번도 없었다 — 파일 내용 검색의 결과는 「검색 결과」 에, 쿼리의 결과는 콘솔 문서 안에
+ * 있다. 저장본에는 숨긴 것으로 적는다: 옛 버전은 저장본에 없는 툴 윈도우를 제자리에 넣으면서 접어 둔 칸을 편다.
+ */
+const RETIRED: Readonly<Record<string, Dock>> = { search: "leftTop", queryResults: "bottom" };
 
 // 저장소 안의 레이아웃 칸 이름. 예전에는 웹뷰 localStorage 의 이 키를 모든 프로젝트 창이 함께 썼다 — 프로젝트 상태가 처음 한 번
 // 옮기고 지운다(project-state.ts).
@@ -1015,7 +1019,7 @@ export function saveLayout(api: DockviewApi, storage: LayoutStorage) {
       JSON.stringify({
         version: LAYOUT_VERSION,
         layout,
-        hidden: Object.fromEntries(hiddenOf(api)),
+        hidden: { ...Object.fromEntries(hiddenOf(api)), ...RETIRED },
         // 제자리(`home`)가 아닌 것만 둔다.
         docks: Object.fromEntries(
           PANELS.map((p) => [p.id, toolWindowDock(api, p.id)] as const).filter(
@@ -1513,8 +1517,13 @@ const DEFAULT_ACTIVE: Partial<Record<Dock, string>> = {
 };
 
 export const PRESETS: Readonly<Record<PresetId, Preset>> = {
-  // 각 칸의 첫 툴 윈도우가 보이는 기본 배치 — 왼쪽 위 프로젝트 · 왼쪽 아래 구조 · 하단 실행 · 오른쪽 위 알림.
-  default: preset(DEFAULT_ACTIVE, DOCK_SIZES),
+  // 프로젝트 창만 열어 가운데를 넓게. 접힌 칸을 열면 그 칸의 첫 툴 윈도우(구조 · 실행 · 알림)가 보인다. 하단은 실행 목록이 몇 줄
+  // 보이는 높이다.
+  default: preset(DEFAULT_ACTIVE, { ...DOCK_SIZES, bottom: 260 }, [
+    "leftBottom",
+    "bottom",
+    "rightTop",
+  ]),
   // Git 리뷰: 커밋(변경 목록) · Git 로그를 띄우고 로그를 높게, 왼쪽 아래 · 오른쪽 칸을 접어 커밋 목록과 가운데(diff 탭)를 넓게.
   gitReview: preset(
     { ...DEFAULT_ACTIVE, leftTop: "commit", bottom: "git" },

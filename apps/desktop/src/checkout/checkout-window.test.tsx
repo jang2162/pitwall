@@ -30,6 +30,7 @@ import { tauriTabsNative } from "../tabs/native";
 import { activeWorktree, activeWorktreeStore } from "../open-with/active-worktree";
 import { projectOpenInbox } from "../project-open";
 import { leaveFocus } from "../test-support/focus";
+import { showPanel } from "../layout/project-layout";
 import { act, endTest, it } from "../test-support/ended-test";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
@@ -1375,7 +1376,7 @@ it("asks that machine for language servers and runs in a remote-only bundle wind
 
   // 실행: 그 머신 연결 · 그 머신 프로젝트로 목록을 읽고, 툴 윈도우는 「연결 안 됨」 이 아니다.
   await vi.waitFor(() => expect(asked("run.list")).toContainEqual({ projectId: "r1" }));
-  await act(async () => void dock!.getPanel("run")?.api.setActive());
+  await act(async () => showPanel(dock!, "run"));
   await settle();
   const runWindow = document.querySelector("[data-tool-window=run]");
   expect(runWindow?.textContent).not.toContain("Host에 연결되지 않았습니다");

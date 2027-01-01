@@ -13,7 +13,7 @@ import { lspFormatStrings } from "../lsp/format-strings";
 import type { LinkTarget } from "../terminal/terminal-links";
 import { PANELS } from "./project-layout";
 
-/** 툴 윈도우 id(`queryResults`) → 이름 메시지 id(`tool-window-query-results`). */
+/** 툴 윈도우 id(`searchResults`) → 이름 메시지 id(`tool-window-search-results`). */
 function toolWindowMessage(id: string): string {
   return `tool-window-${id.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 }
@@ -87,7 +87,6 @@ export function projectStrings(t: Translate) {
         floating: t("tool-window-header-place-floating"),
       },
     },
-    placeholder: (name: string) => t("tool-window-placeholder", { name }),
     /** 진단 · 문제 툴 윈도우 · 상태바의 진단 수(15-m4-plan M4-06, src/lsp/problems.tsx · diagnostics.ts). */
     diagnostics: {
       title: t("lsp-problems-title"),

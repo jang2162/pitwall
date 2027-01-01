@@ -2294,6 +2294,7 @@ it("names the agent's client on another machine's run tab, with hidden character
   });
   await mount();
   await act(async () => projectOpenInbox.push({ worktree: REMOTE_MAIN }));
+  await act(async () => void registry().run("toolWindow.run"));
   await settle();
   await vi.waitFor(() => expect(runTabs()).toHaveLength(1));
   const title = runTabs()[0]!.getAttribute("title")!;

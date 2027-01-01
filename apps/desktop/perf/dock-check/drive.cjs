@@ -501,10 +501,16 @@ const SCENES = {
     await t.call(preset, "db");
     await t.keeps("db", { left: 260, right: 0, bottom: 0 });
     await t.call(preset, "default");
-    await t.keeps("default");
+    await t.keeps("default", { left: 260, right: 0, bottom: 0 });
+    await t.call(() => {
+      for (const d of ["leftBottom", "bottom", "rightTop"])
+        window.dock.expandDock(window.dock.api, d);
+    });
+    const open = { left: 260, right: 260, bottom: 260 };
+    await t.keeps("every dock open", open);
     for (const to of ["rightBottom", "floating", "centre", "bottom"]) {
       await t.call((place) => window.dock.moveToolWindow(window.dock.api, "terminal", place), to);
-      await t.keeps(`terminal to ${to}`);
+      await t.keeps(`terminal to ${to}`, open);
     }
   },
   "a tab in its own window": async (t) => {

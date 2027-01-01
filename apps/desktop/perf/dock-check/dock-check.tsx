@@ -28,6 +28,7 @@ import { EDITOR_PANEL, EDITOR_TAB_HEADER, openTab, splitRight } from "../../src/
 import { SLOT_COMPONENT } from "../../src/layout/dock-groups";
 import { DockView } from "../../src/layout/dock-view";
 import * as layout from "../../src/layout/project-layout";
+import { openDocks } from "../../src/test-support/open-docks";
 import { createTabWindows } from "../../src/layout/tab-windows";
 import { documentThemeApplier } from "../../src/theme/adapters";
 import { parseTheme } from "../../src/theme/tokens";
@@ -97,6 +98,11 @@ function Page() {
         tabComponents={{ [EDITOR_TAB_HEADER]: Tab, [SLOT_COMPONENT]: SlotTab }}
         onReady={({ api: ready }) => {
           const opened = layout.restoreLayout(ready, sessionStorage);
+          // 새 프로젝트는 프로젝트 창만 연다. 여기서는 네 칸이 다 열리고 하단이 200 px 인 배치를 본다(drive.cjs 의 `DEFAULT`).
+          if (opened === "default") {
+            openDocks(ready);
+            for (let i = 0; i < 3; i++) layout.resizeToolWindow(ready, "run", "down");
+          }
           Object.assign(window, { dock: { ...layout, api: ready, opened, openTab, splitRight } });
           setApi(ready);
         }}

@@ -12,7 +12,7 @@ Install Pitwall as the [README](../../../README.md#installation) describes. You 
 2. Select **Open Folder…** and choose a folder, or drop a folder on the window.
 3. Check the name and where the settings are saved, then select **Create**.
 
-The new tab becomes the project, with the file tree on the left and the **Structure** tool window below it.
+The new tab becomes the project, with the file tree on the left.
 
 **Save settings** decides where the project settings go:
 
@@ -36,7 +36,7 @@ Choose **Trust** for your own code. Choose **Don't Trust** to look around first.
 | Switch projects | `⌘⇧P` |
 | Go to the next or previous project tab. With one tab, go to the next or previous window | `` ⌘` `` or `` ⌘⇧` `` |
 
-The edges of the window hold the tool windows, such as **Git**, **Database**, **Run** and **Terminal**. The left and right edges each show up to two tool windows, one above the other. The bottom tool window spans the full width of the window. To move a tool window, drag its button on a side bar to another group.
+The buttons on the edges of the window open and close the tool windows, such as **Commit**, **Database**, **Run** and **Terminal**. The left and right edges each show up to two tool windows, one above the other. The bottom tool window spans the full width of the window. To move a tool window, drag its button on a side bar to another group.
 
 In **Terminal** and **Run**, hold `⌘` and click a web address or the path of a file in the project to open it. Web addresses open in your browser. Files open in the editor. Point at a link to see what it opens. Right-click it to copy the address or the path.
 

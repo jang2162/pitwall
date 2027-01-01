@@ -20,11 +20,10 @@ async function openFile(page, folder, file) {
   await page.locator(".cm-content").first().waitFor();
 }
 
-/** 커밋 툴 윈도우를 열고 아래 칸(구조)을 닫아 목록을 길게 본다. */
+/** 커밋 툴 윈도우를 연다. */
 async function commit(page) {
   await runAction(page, "toolWindow.commit");
   await page.locator("[data-commit-list]").waitFor();
-  await runAction(page, "toolWindow.structure");
   await settle(page, 200);
 }
 
