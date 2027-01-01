@@ -5,18 +5,32 @@ db-grid-label = Query Result
 ## Status line
 
 # $count: rows received
-db-grid-loading = Loading… { $count } rows
+db-grid-loading = Loading… { $count ->
+        [one] 1 row
+       *[other] { $count } rows
+    }
 # $count: row count
-db-grid-rows = { $count } rows
+db-grid-rows =
+    { $count ->
+        [one] 1 row
+       *[other] { $count } rows
+    }
 # $visible: rows shown after the filter, $total: rows received
-db-grid-filtered = { $visible } of { $total } rows
+db-grid-filtered = { $visible } of { $total ->
+        [one] 1 row
+       *[other] { $total } rows
+    }
 # $ms: elapsed milliseconds
 db-grid-elapsed = { $ms } ms
 # $count: rows received, $size: size of the received cells (e.g. 64.0 MiB)
 db-grid-capped = Stopped at the limit ({ $count } rows · { $size })
 db-grid-capped-hint = The grid keeps rows only up to the row limit (setting [db] grid_max_rows) or the received size limit ([db] grid_max_bytes), whichever comes first. Narrow the query to see more.
 # $count: rows changed
-db-grid-affected = { $count } rows affected
+db-grid-affected =
+    { $count ->
+        [one] 1 row affected
+       *[other] { $count } rows affected
+    }
 db-grid-cancelled = Cancelled
 # $message: the error
 db-grid-failed = Failed: { $message }
@@ -39,7 +53,10 @@ db-grid-format-json = JSON
 db-grid-format-insert = INSERT Statements
 db-grid-format-tsv = TSV
 # $format: format name, $count: row count
-db-grid-copied = Copied { $count } rows as { $format }
+db-grid-copied = Copied { $count ->
+        [one] 1 row
+       *[other] { $count } rows
+    } as { $format }
 db-grid-copy-nothing = No cells are selected
 # $row: row number (from 1), $column: column name
 db-grid-copy-truncated = A partly loaded cell (row { $row }, { $column }) cannot be copied as INSERT

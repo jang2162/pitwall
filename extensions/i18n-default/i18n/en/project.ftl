@@ -279,7 +279,11 @@ nav-recent-empty = No location recorded yet
 editor-goto-title = Go to Line
 editor-goto-input = Line[:column]
 # $cursor: the cursor now (line:column), $lines: lines in the document
-editor-goto-hint = Now at { $cursor } · { $lines } lines
+editor-goto-hint =
+    Now at { $cursor } · { $lines ->
+        [one] 1 line
+       *[other] { $lines } lines
+    }
 editor-goto-invalid = Type a line or line:column (for example 120:5)
 editor-goto-go = Go
 editor-goto-cancel = Cancel
@@ -635,7 +639,14 @@ terminal-target = Checkout for new terminals
 # $name: tab name, $machine: machine name
 remote-close-title-tab = “{ $name }” is running on { $machine }
 # $terminals · $runs: terminals and runs on other machines
-remote-close-title-window = Running on other machines: { $terminals } terminals · { $runs } runs
+remote-close-title-window =
+    Running on other machines: { $terminals ->
+        [one] 1 terminal
+       *[other] { $terminals } terminals
+    } · { $runs ->
+        [one] 1 run
+       *[other] { $runs } runs
+    }
 remote-close-body = [End] ends them on that machine. [Keep and Close] leaves them there; reconnecting or reopening the project picks them up again.
 remote-close-end = End
 remote-close-keep = Keep and Close
@@ -897,7 +908,11 @@ git-diff-unified = Unified
 git-diff-ignore-whitespace = Ignore whitespace
 git-diff-next = Next difference
 git-diff-previous = Previous difference
-git-diff-changes = { $count } changes
+git-diff-changes =
+    { $count ->
+        [one] 1 change
+       *[other] { $count } changes
+    }
 git-diff-unchanged-lines = $ unchanged lines
 git-diff-generated = Generated file, collapsed (+{ $added } −{ $removed })
 git-diff-expand = Expand

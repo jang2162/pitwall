@@ -354,6 +354,43 @@ describe("built-in translations", () => {
   );
 });
 
+describe("English counts", () => {
+  /** 늘 둘 이상일 때만 쓰는 문구. */
+  const ALWAYS_MANY = new Set([
+    "branch-delete-many",
+    "checkout-add-large",
+    "db-grid-capped",
+    "db-redis-scan-capped",
+    "flow-problem-flowTooLarge",
+    "git-files-too-many",
+    "git-log-detail-commits",
+    "git-log-detail-too-many",
+  ]);
+  const NOUNS =
+    "branches|changes|commits|connections|files|items|keys|lines|rows|runs|statements|terminals";
+
+  it("does not put a plural noun after 1", () => {
+    const bundle = new FluentBundle("en", { useIsolating: false });
+    const wrong: string[] = [];
+    for (const { source } of BUNDLED_RESOURCES.filter((r) => r.locale === "en")) {
+      const resource = new FluentResource(source);
+      bundle.addResource(resource);
+      const ones = Object.fromEntries(
+        [...source.matchAll(/\$(\w+)/g)].map(([, name]) => [name!, 1]),
+      );
+      for (const { id } of resource.body) {
+        const value = bundle.getMessage(id)?.value;
+        if (!value || ALWAYS_MANY.has(id)) continue;
+        const text = bundle.formatPattern(value, ones, []);
+        // 「{ $path } runs this app」 은 동사다.
+        if (new RegExp(`(?<![\\d.,])1 (?:other \\w+ )?(?:${NOUNS})\\b(?! this)`).test(text))
+          wrong.push(`${id}: ${text}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+});
+
 describe("task titles", () => {
   it.each(LOCALES)("translate every `task-title-*` id the host sends (%s)", (locale) => {
     const crates = fileURLToPath(new URL("../../../../crates", import.meta.url));

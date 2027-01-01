@@ -163,12 +163,27 @@ welcome-remote-disconnect-ask-title = Confirm disconnecting
 welcome-remote-disconnect-cancel = Cancel
 welcome-remote-old-title = Old relay versions
 # $version: the old version, $runs: runs left, $terminals: terminals left
-welcome-remote-old-left = The old relay { $version } still has { $runs } runs and { $terminals } terminals.
+welcome-remote-old-left =
+    The old relay { $version } still has { $runs ->
+        [one] 1 run
+       *[other] { $runs } runs
+    } and { $terminals ->
+        [one] 1 terminal
+       *[other] { $terminals } terminals
+    }.
 # $links: other Desktop connections on that old version
-welcome-remote-old-links = { $links } other Desktop connections use this old version. Stopping it cuts them too.
+welcome-remote-old-links =
+    { $links ->
+        [one] 1 other Desktop connection uses this old version. Stopping it cuts that one too.
+       *[other] { $links } other Desktop connections use this old version. Stopping it cuts them too.
+    }
 welcome-remote-old-stop = Stop the old version
 # $links: connections cut with it
-welcome-remote-old-stop-links = Stop the old version (cuts { $links } connections)
+welcome-remote-old-stop-links =
+    Stop the old version (cuts { $links ->
+        [one] 1 connection
+       *[other] { $links } connections
+    })
 # $version: the old version that does not answer
 welcome-remote-old-silent = The old relay { $version } does not answer, so it cannot be stopped.
 welcome-remote-old-stopped = Stopped the old relay.

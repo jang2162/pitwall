@@ -29,7 +29,14 @@ db-table-data-pending-blocks-read = There are unsubmitted changes, so the table 
 # $message: error text
 db-table-data-error = Error: { $message }
 # $statements: statements, $rows: changed rows
-db-table-data-applied = Applied { $statements } statements. { $rows } rows changed.
+db-table-data-applied =
+    Applied { $statements ->
+        [one] 1 statement
+       *[other] { $statements } statements
+    }. { $rows ->
+        [one] 1 row
+       *[other] { $rows } rows
+    } changed.
 
 ## Why editing is off
 
@@ -75,7 +82,11 @@ db-table-data-preview-applying = Applying…
 ## Apply failures
 
 # $change: the change ("Update 1" etc.), $rows: affected rows
-db-table-data-fail-row-count = { $change } affected { $rows } rows. Another session may have changed or deleted that row.
+db-table-data-fail-row-count =
+    { $change } affected { $rows ->
+        [one] 1 row
+       *[other] { $rows } rows
+    }. Another session may have changed or deleted that row.
 db-table-data-fail-changed = The session changed after the preview. Submit again to see a new preview.
 # $message: the database's error text
 db-table-data-fail-db = The database refused: { $message }
@@ -94,7 +105,11 @@ db-table-data-change-delete = Delete { $index }
 
 db-table-data-close-title = There are unsubmitted changes
 # $table: table name, $count: changes
-db-table-data-close-body = { $count } changes to { $table } were not submitted. Discarding them on close cannot be undone.
+db-table-data-close-body =
+    { $count ->
+        [one] 1 change to { $table } was not submitted.
+       *[other] { $count } changes to { $table } were not submitted.
+    } Discarding them on close cannot be undone.
 db-table-data-close-confirm = Discard and Close
 
 ## Actions

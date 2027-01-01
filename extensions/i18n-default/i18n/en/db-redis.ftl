@@ -24,11 +24,23 @@ db-redis-connect-failed = Could not connect: { $message }
 
 db-redis-keys = Redis keys
 # $count: keys received
-db-redis-scanning = { $count } keys · scanning…
+db-redis-scanning =
+    { $count ->
+        [one] 1 key
+       *[other] { $count } keys
+    } · scanning…
 # $count: keys received, $ms: elapsed milliseconds
-db-redis-scanned = { $count } keys · { $ms } ms
+db-redis-scanned =
+    { $count ->
+        [one] 1 key
+       *[other] { $count } keys
+    } · { $ms } ms
 # $count: keys received
-db-redis-scan-stopped = { $count } keys · stopped
+db-redis-scan-stopped =
+    { $count ->
+        [one] 1 key
+       *[other] { $count } keys
+    } · stopped
 # $count: keys received
 db-redis-scan-capped = Stopped at { $count } keys, the most the tree holds. Narrow it with a pattern
 # $message: reason

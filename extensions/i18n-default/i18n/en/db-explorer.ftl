@@ -86,7 +86,7 @@ db-explorer-delete-confirm = Delete
 
 db-explorer-row-count-title = Row count
 # $name: table name, $count: row count
-db-explorer-row-count-body = { $name }: { $count } rows
+db-explorer-row-count-body = { $name }: { $count }
 # $action: action name, $error: error text
 db-explorer-action-failed = { $action } failed: { $error }
 # $name: name
