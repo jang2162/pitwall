@@ -564,6 +564,15 @@ it("removes the selected project with ⌘⌫ only while the search box is empty"
   expect(rowNames()).toEqual(["web-console", "infra"]);
 });
 
+it("counts the projects the search leaves", async () => {
+  await mount();
+  const count = () =>
+    document.querySelector(`section[aria-label="프로젝트"] h2 + span`)?.textContent;
+  expect(count()).toBe("3");
+  await type(searchInput(), "infra");
+  expect(count()).toBe("1");
+});
+
 it("filters by a half-composed hangul query and keeps shortcuts working in the search box", async () => {
   host.projects.push(project("k", "결제-서버", "/w/pay"));
   await mount();

@@ -93,6 +93,9 @@ const NO_PROJECTS: readonly Project[] = [];
 /** 웰컴 창이 UI 로그(`$STATE/logs/ui.*.log`)에 남기는 것: 네이티브 동작과 실패. */
 export type WelcomeLog = Pick<UiLogger, "info" | "warn">;
 
+/** 이름 말고도 찾을 글. */
+const rowKeywords = (row: BundleRow) => [row.name, ...(row.project?.roots ?? []), ...row.tags];
+
 export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: WelcomeLog }) {
   const { client, key } = useHost();
   const queryClient = useQueryClient();
@@ -321,6 +324,10 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
     [native, openDropped],
   );
 
+  const matching =
+    search === ""
+      ? list.length
+      : list.filter((row) => searchFilter(row.id, search, rowKeywords(row)) > 0).length;
   const byId = (id: string) => list.find((p) => p.id === id);
   // 액션(폴더 보기 · 외부 도구 · 목록에서 빼기)은 로컬 멤버의 프로젝트에 한다 — 원격만인 줄은 열기만.
   const selectedProject = useRef<() => Project | undefined>(() => undefined);
@@ -493,7 +500,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
               <OpenHosts onOpen={() => setTab("remote")} />
               <WaitingRequests asked={asked} linked={linked} names={names} />
               <RunningNow runs={runs} names={names} ago={ago} />
-              <Section title={T.nav.projects} count={list.length} />
+              <Section title={T.nav.projects} count={matching} />
             </>,
             topSlot,
           )}
@@ -562,7 +569,7 @@ export function WelcomeWindow({ native, log }: { native: WelcomeNative; log?: We
                   <Command.Item
                     key={row.id}
                     value={row.id}
-                    keywords={[row.name, ...(row.project?.roots ?? []), ...row.tags]}
+                    keywords={rowKeywords(row)}
                     onPointerDown={() => (pointerSelect.current = true)}
                     onSelect={() => {
                       if (pointerSelect.current) pointerSelect.current = false;
