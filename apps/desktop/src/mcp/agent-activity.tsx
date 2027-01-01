@@ -6,9 +6,10 @@
 // - 「연결된 에이전트」 — 이 프로젝트를 세션 프로젝트로 가진 세션(`mcp.sessions`): 클라이언트 · 시작 시각 · 호출 수. 호출 수는
 //   이벤트 없이 바뀌므로 `mcp.activity` 를 받으면 세션 목록도 다시 읽는다.
 // - 호출 로그 — `mcp.audit.list { projectId }`: 이 프로젝트의 행과 프로젝트 없는 행(carry-notes R6 — 머리에 그렇다고 적고, 프로젝트
-//   없는 행에는 표지를 단다). 시각 · 클라이언트 · 툴 · 인자 요약 · 결과 · 소요 · 승인 방식. 결과는 색과 함께 글자로 보이고,
-//   `started` 는 「끝을 모름」 이다. 보이는 줄만 그린다(TanStack Virtual) — 끝에 닿으면 다음 쪽을 읽는다.
-//   - 거르기: 결과 · 툴은 Host 가(`outcome` · `tool`), 클라이언트는 받은 행에서 거른다(RPC 에 칸이 없다). 클라이언트로 거르면 맞는
+//   없는 행에는 표지를 단다). 호출마다 두 줄이다: 툴 · 승인 방식 · 결과 · 시각, 그리고 인자 · 소요. 흔한 것(성공 · 자동 승인 · 승인
+//   없음)과 클라이언트 이름은 낭독기만 읽고 눈에는 툴팁으로 보인다. 결과는 색과 함께 글자로 보이고, `started` 는 「끝을 모름」 이다.
+//   보이는 줄만 그린다(TanStack Virtual) — 끝에 닿으면 다음 쪽을 읽는다.
+//   - 거르기: 결과 · 툴은 Host 가(`outcome` · `tool`), 클라이언트는 둘 이상일 때만 받은 행에서 거른다(RPC 에 칸이 없다). 클라이언트로 거르면 맞는
 //     줄이 화면을 채울 때까지 쪽을 더 읽는다.
 //   - 새 행: `mcp.activity`(이 프로젝트 범위와 Host 범위 — 프로젝트 없는 호출) → 맨 위부터 그 행까지 다시 읽는다(audit-log.ts).
 //   - 다른 프로세스(헤드리스 `pitwall mcp` · `pitwall tool`)가 쓴 행은 이벤트가 없다 — 창이 앞으로 올 때(`focus` · 보이게 됨)
@@ -63,20 +64,15 @@ import { sessionsOf, useMcpSessions } from "./sessions";
 import { type McpStrings, useMcpStrings } from "./strings";
 import { isAnyVisible, listenEverywhere, onVisibilityChange } from "../window/app-windows";
 
-export const ACTIVITY_ROW_HEIGHT = 22;
+export const ACTIVITY_ROW_HEIGHT = 42;
 const ACTIVITY_TOPIC = "mcp.activity";
 const OUTCOMES: readonly AuditOutcome[] = ["ok", "error", "denied", "started"];
 /** 끝에서 이만큼 줄 안쪽이 그려지면 다음 쪽을 읽는다. */
 const LOAD_AHEAD = 20;
 /** 클라이언트 거르기의 「클라이언트 모름」(`client: null`) 값. 클라이언트 이름으로 나올 수 없는 글이다. */
 const UNKNOWN_CLIENT = "\u0000";
-/**
- * 열 머리 · 줄이 함께 쓰는 열 너비. 좁은 툴 윈도우(500 px 남짓)에서도 마지막 열까지 보이게 줄어들고, 남는 폭은 인수가 갖는다.
- * `ACTIVITY_MIN_WIDTH` 는 최소들의 합(사이 8 px 여섯, 양옆 16 px)이다 — 그보다 좁으면 옆으로 굴린다.
- */
-const COLUMNS =
-  "grid grid-cols-[minmax(52px,64px)_minmax(48px,96px)_minmax(72px,120px)_minmax(40px,1fr)_minmax(44px,76px)_56px_minmax(52px,88px)] gap-x-2";
-const ACTIVITY_MIN_WIDTH = "min-w-[428px]";
+/** 줄의 칸 차례. 열 머리는 낭독기만 읽는다. */
+const COLUMNS = ["tool", "client", "approval", "outcome", "time", "args", "duration"] as const;
 
 type ActivityStrings = McpStrings["activity"];
 
@@ -102,20 +98,27 @@ export function displayText(text: string): string {
 
 // 시각은 UI 언어(`useI18n().locales[0]`)로 쓴다 — 시스템 로캘이 아니다(git 문서 패널 · 거터와 같은 규칙). `undefined` 를 넘기면
 // 영어 UI 에 「오전 07:20」 이 나온다(M5-13b).
-function clockTime(at: number, locale: string | undefined) {
-  return new Date(at).toLocaleTimeString(locale, {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
 function shortTime(at: number, locale: string | undefined) {
   return new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 }
 
-const OUTCOME_CLASS: Record<AuditOutcome, string> = {
-  ok: "text-git-added",
+/** 인자 요약(JSON)을 「이름: 값」 으로. 줄바꿈은 빈칸 하나다. Host 가 길어서 자른 것처럼 JSON 이 아니면 받은 그대로. */
+export function argsText(args: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(args);
+  } catch {
+    return args;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return args;
+  return Object.entries(parsed)
+    .map(([name, value]) => `${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`)
+    .join(", ")
+    .replace(/\s+/g, " ");
+}
+
+/** 성공은 보이지 않는다(`CallRow`). */
+const OUTCOME_CLASS: Record<Exclude<AuditOutcome, "ok">, string> = {
   error: "text-[var(--pw-diagnostic-error)]",
   denied: "text-[var(--pw-diagnostic-warning)]",
   started: "text-ui-muted-foreground italic",
@@ -525,7 +528,7 @@ function CallLog({
           {T.clear}
         </Button>
       </div>
-      <div className="flex flex-none flex-wrap items-center gap-1 px-2 py-1">
+      <div className="flex flex-none flex-wrap items-center gap-1 border-b border-ui-border px-2 pb-1.5">
         <NativeSelect
           size="sm"
           data-mcp-filter="outcome"
@@ -558,21 +561,23 @@ function CallLog({
             </option>
           ))}
         </NativeSelect>
-        <NativeSelect
-          size="sm"
-          data-mcp-filter="client"
-          aria-label={T.filter.client}
-          className="min-w-0"
-          value={clientFilter ?? ""}
-          onChange={(e) => setClientFilter(e.target.value === "" ? null : e.target.value)}
-        >
-          <option value="">{T.filter.allClients}</option>
-          {clientNames.map((name) => (
-            <option key={name} value={name}>
-              {name === UNKNOWN_CLIENT ? strings.sessions.unknownClient : displayText(name)}
-            </option>
-          ))}
-        </NativeSelect>
+        {(clientNames.length > 1 || clientFilter !== null) && (
+          <NativeSelect
+            size="sm"
+            data-mcp-filter="client"
+            aria-label={T.filter.client}
+            className="min-w-0"
+            value={clientFilter ?? ""}
+            onChange={(e) => setClientFilter(e.target.value === "" ? null : e.target.value)}
+          >
+            <option value="">{T.filter.allClients}</option>
+            {clientNames.map((name) => (
+              <option key={name} value={name}>
+                {name === UNKNOWN_CLIENT ? strings.sessions.unknownClient : displayText(name)}
+              </option>
+            ))}
+          </NativeSelect>
+        )}
       </div>
       {error !== undefined && (
         <p role="alert" data-testid="mcp-log-error" className="px-2 py-1 text-ui-sm text-ui-danger">
@@ -590,21 +595,15 @@ function CallLog({
           tabIndex={0}
           data-testid="mcp-log-rows"
           onScroll={onScroll}
-          className={`min-h-0 flex-1 overflow-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
+          className={`relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto text-ui-sm ${FOCUS_FRAME_CHILD}`}
         >
-          <div role="rowgroup" className={`sticky top-0 z-10 ${ACTIVITY_MIN_WIDTH} bg-ui-panel`}>
-            <div
-              role="row"
-              aria-rowindex={1}
-              className={`${COLUMNS} border-b border-ui-border px-2 text-ui-sm text-ui-muted-foreground`}
-            >
-              {(["time", "client", "tool", "args", "outcome", "duration", "approval"] as const).map(
-                (c) => (
-                  <span key={c} role="columnheader" className="truncate">
-                    {T.column[c]}
-                  </span>
-                ),
-              )}
+          <div role="rowgroup" className="sr-only">
+            <div role="row" aria-rowindex={1}>
+              {COLUMNS.map((c) => (
+                <span key={c} role="columnheader">
+                  {T.column[c]}
+                </span>
+              ))}
             </div>
           </div>
           {shown.length === 0 ? (
@@ -627,7 +626,7 @@ function CallLog({
           ) : (
             <div
               role="rowgroup"
-              className={`relative ${ACTIVITY_MIN_WIDTH}`}
+              className="relative"
               style={{ height: virtualizer.getTotalSize() }}
             >
               {items.map((item) => {
@@ -702,49 +701,61 @@ function CallRow({
   const args = displayText(row.args);
   const detail = row.detail === null ? undefined : displayText(row.detail);
   const done = row.outcome !== "started";
+  const approval = row.approval === null ? T.approvalNone : T.approval[row.approval];
+  const asked = row.approval !== null && row.approval !== "auto";
   return (
     <div
       role="row"
       aria-rowindex={index + 2}
       data-mcp-row={row.id}
       data-outcome={row.outcome}
-      className={`${COLUMNS} absolute top-0 left-0 w-full items-center px-2 hover:bg-ui-hover`}
+      title={`${clientName}\n${args}`}
+      className="absolute top-0 left-0 flex w-full flex-col justify-center gap-0.5 border-b border-ui-border px-2 hover:bg-ui-hover"
       style={{ transform: `translateY(${start}px)`, height: ACTIVITY_ROW_HEIGHT }}
     >
-      <span
-        role="cell"
-        className="truncate tabular-nums"
-        title={new Date(row.at).toLocaleString(locale)}
-      >
-        {clockTime(row.at, locale)}
+      <span className="flex items-baseline gap-1.5">
+        <span role="cell" className="flex min-w-0 items-baseline gap-1">
+          <span className="truncate font-mono">{tool}</span>
+          {row.projectId === null && (
+            <span data-mcp-no-project className="flex-none text-ui-muted-foreground">
+              {T.noProject}
+            </span>
+          )}
+        </span>
+        <span role="cell" className="sr-only">
+          {clientName}
+        </span>
+        <span
+          role="cell"
+          data-mcp-approval
+          className={asked ? "flex-none text-ui-muted-foreground" : "sr-only"}
+        >
+          {approval}
+        </span>
+        <span
+          role="cell"
+          data-mcp-outcome
+          className={row.outcome === "ok" ? "sr-only" : `flex-none ${OUTCOME_CLASS[row.outcome]}`}
+          title={detail ?? T.outcome[row.outcome]}
+        >
+          {T.outcome[row.outcome]}
+        </span>
+        <span
+          role="cell"
+          data-mcp-time
+          className="ml-auto flex-none text-ui-muted-foreground tabular-nums"
+          title={new Date(row.at).toLocaleString(locale)}
+        >
+          {shortTime(row.at, locale)}
+        </span>
       </span>
-      <span role="cell" className="truncate" title={clientName}>
-        {clientName}
-      </span>
-      <span role="cell" className="flex min-w-0 items-baseline gap-1" title={tool}>
-        <span className="truncate">{tool}</span>
-        {row.projectId === null && (
-          <span data-mcp-no-project className="flex-none text-ui-sm text-ui-muted-foreground">
-            {T.noProject}
-          </span>
-        )}
-      </span>
-      <span role="cell" className="truncate text-ui-muted-foreground" title={args}>
-        {args}
-      </span>
-      <span
-        role="cell"
-        data-mcp-outcome
-        className={`truncate ${OUTCOME_CLASS[row.outcome]}`}
-        title={detail ?? T.outcome[row.outcome]}
-      >
-        {T.outcome[row.outcome]}
-      </span>
-      <span role="cell" className="truncate text-right tabular-nums">
-        {done ? T.duration(row.durationMs) : "—"}
-      </span>
-      <span role="cell" data-mcp-approval className="truncate">
-        {row.approval === null ? T.approvalNone : T.approval[row.approval]}
+      <span className="flex items-baseline gap-2 text-ui-muted-foreground">
+        <span role="cell" data-mcp-args className="min-w-0 flex-1 truncate">
+          {displayText(argsText(row.args))}
+        </span>
+        <span role="cell" className="flex-none tabular-nums">
+          {done ? T.duration(row.durationMs) : "—"}
+        </span>
       </span>
     </div>
   );

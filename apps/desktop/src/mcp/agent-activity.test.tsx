@@ -362,13 +362,9 @@ it.each(["ko", "en"])(
     });
     const agent = panel()!.querySelector<HTMLElement>("[data-testid=mcp-session]")!;
     expect(agent.textContent).toContain(L.sessions.started(started));
-    const time = logRows()[0]!.querySelector<HTMLElement>("[role=cell]")!;
+    const time = logRows()[0]!.querySelector<HTMLElement>("[data-mcp-time]")!;
     expect(time.textContent).toBe(
-      new Date(at).toLocaleTimeString(language, {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      }),
+      new Date(at).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }),
     );
     expect(time.title).toBe(new Date(at).toLocaleString(language));
   },
@@ -403,7 +399,7 @@ it("draws only the visible rows of a 5,000-row log, reading it page by page", as
   expect(cursors.filter((c) => c === null).length).toBeLessThanOrEqual(3);
   const body = scroller.querySelector<HTMLElement>("[role=rowgroup][style]")!;
   expect(body.style.height).toBe(`${5_000 * ACTIVITY_ROW_HEIGHT}px`);
-  // 400 px / 22 px + 앞뒤 여분만.
+  // 400 px / 42 px + 앞뒤 여분만.
   expect(logRows().length).toBeGreaterThan(0);
   expect(logRows().length).toBeLessThanOrEqual(45);
 });
@@ -441,6 +437,49 @@ it("shows the result in words, with started rows as end unknown, the time taken 
   expect(approval(8)).toBe(T.activity.approval.policy);
   expect(approval(1)).toBe(T.activity.approvalNone);
   expect(byId(2).querySelector("[data-mcp-outcome]")?.getAttribute("title")).toBe("no such file");
+
+  // 흔한 것(성공 · 자동 · 승인 없음)은 낭독기만 읽고, 눈에는 그 밖의 것만 보인다.
+  const shown = (id: number) =>
+    [...byId(id).querySelectorAll<HTMLElement>("[data-mcp-outcome], [data-mcp-approval]")]
+      .filter((e) => e.closest(".sr-only") === null)
+      .map((e) => e.textContent);
+  expect(shown(1)).toEqual([]);
+  expect(shown(6)).toEqual([]);
+  expect(shown(2)).toEqual(["실패"]);
+  expect(shown(3)).toEqual(["거부"]);
+  expect(shown(4)).toEqual([T.activity.approval.once, "결과 알 수 없음"]);
+});
+
+it("writes the arguments of a call as names and values on its second line", async () => {
+  host.audit = [
+    row(1, { args: "{}" }),
+    row(2, { args: '{"connection":"dev","sql":"select 1\\n  from t","limit":20}' }),
+    // Host 가 길어서 자른 것은 JSON 이 아니다.
+    row(3, { args: '{"sql":"select ' }),
+  ];
+  await openPanel();
+  const args = (id: number) =>
+    panel()!.querySelector<HTMLElement>(`[data-mcp-row="${id}"] [data-mcp-args]`)!;
+  expect(args(1).textContent).toBe("");
+  expect(args(2).textContent).toBe("connection: dev, sql: select 1 from t, limit: 20");
+  expect(args(3).textContent).toBe('{"sql":"select ');
+  // 받은 그대로는 줄의 툴팁에 있다.
+  expect(panel()!.querySelector<HTMLElement>('[data-mcp-row="2"]')!.title).toContain('"limit":20}');
+});
+
+it("offers the client filter only when there is more than one client", async () => {
+  const filter = () => panel()!.querySelector('[data-mcp-filter="client"]');
+  host.audit = [row(1)];
+  await openPanel();
+  expect(filter()).toBeNull();
+  // 줄에는 늘 누구의 호출인지 적혀 있다.
+  expect(logRows()[0]!.textContent).toContain(row(1).client);
+
+  host.audit.push(row(2, { client: "pitwall-cli" }));
+  await wakeWindow();
+  await vi.waitFor(() => expect(filter()).not.toBeNull());
+  await choose("client", "pitwall-cli");
+  expect(rowIds()).toEqual([2]);
 });
 
 it("puts a new call on top from mcp.activity and updates a started row when it ends", async () => {
@@ -626,8 +665,8 @@ it("shows control and bidi characters agents sent as replacement marks", async (
   await openPanel();
   const text = logRows()[0]!.textContent!;
   expect(/[\u202E\u2066\u2069]/u.test(text) || text.includes("\u0007")).toBe(false);
-  expect(text).toContain('"\uFFFDx\uFFFD"');
-  expect(text).toContain("a\uFFFDgnp.exe");
+  expect(text).toContain("b: \uFFFDx\uFFFD");
+  expect(text).toContain("path: a\uFFFDgnp.exe");
   expect(text).toContain("evil\uFFFD 1.0");
 });
 
