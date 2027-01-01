@@ -1268,6 +1268,16 @@ it("selects a stash by its row and offers the same three actions on right click"
   expect(calls("git.stash.drop")).toHaveLength(0);
 });
 
+it("starts the row of a stash with its message, and keeps its number in the tooltip", async () => {
+  host.stashes = DISCARD.stash.stashes;
+  await openCommitWindow();
+  const { index, message } = DISCARD.stash.stashes[0]!;
+  const stash = () => document.querySelector<HTMLElement>(`[data-commit-stash="${index}"]`)!;
+  await vi.waitFor(() => expect(stash()).not.toBeNull());
+  expect(stash().textContent!.startsWith(message)).toBe(true);
+  expect(stash().title).toBe(`stash@{${index}}: ${message}`);
+});
+
 const untracked = (path: string) => change(path, { unstaged: "untracked" });
 const TRASH = "휴지통으로 이동…";
 

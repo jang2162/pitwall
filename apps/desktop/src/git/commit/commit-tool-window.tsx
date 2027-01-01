@@ -807,20 +807,25 @@ function CommitList({
                 {...common}
                 key={key}
                 data-commit-stash={stash.index}
-                title={stash.message}
+                title={`stash@{${stash.index}}: ${stash.message}`}
                 className={`group flex cursor-default items-center gap-1.5 pr-1 ${look}`}
               >
                 <TreeArrow open={undefined} />
-                <span className="min-w-0 truncate font-mono text-ui-sm text-ui-muted-foreground">
-                  {`stash@{${stash.index}}`}
-                </span>
                 <span className="min-w-0 flex-1 truncate">{stash.message}</span>
+                {/* 단추 셋이 늘 있으면 260px 에서 메시지가 한 글자도 안 보인다. 고른 줄과 마우스를 올린 줄에만 나온다 — 키보드로는 줄을 고른다. */}
+                <span
+                  aria-hidden
+                  className="flex-none font-mono text-ui-sm text-ui-muted-foreground group-hover:hidden group-aria-selected:hidden"
+                >
+                  {stash.index}
+                </span>
                 {STASH_ACTIONS.map((how) => (
                   <Button
                     key={how}
                     variant={how === "drop" ? "ghost-danger" : "ghost"}
                     data-commit-stash-action={how}
                     disabled={disabled}
+                    className="hidden group-hover:inline-flex group-aria-selected:inline-flex"
                     onClick={() => onStash(stash, how)}
                   >
                     {T.stash[how]}
