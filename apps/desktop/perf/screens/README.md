@@ -13,7 +13,7 @@ node apps/desktop/perf/screens/shoot.mjs /tmp/after /tmp/shots [--engine chromiu
 | `shoot.mjs`    | 장면(`scenes.mjs`)마다 그림 · 콘솔 오류 · 가로 넘침                                            |
 | `captures.mjs` | 자주 보는 장면을 Capturebound 에 올릴 이름으로 찍는다(`mise run captures`)                     |
 | `panes.mjs`    | 나눈 칸의 내용이 칸보다 커지지 않는지, 긴 diff 가 굴러가고 손잡이가 끌리는지                   |
-| `squeeze.mjs`  | 좁은 자리에서 연결의 이름이 사라지거나 막대의 글이 겹치지 않는지, 두 언어로                    |
+| `squeeze.mjs`  | 좁은 자리에서 파일과 연결의 이름이 잘리거나 막대의 글이 겹치지 않는지, 두 언어로               |
 | `flow.mjs`     | 흐름의 편집기: 칸을 끄는 동안의 그림, 단계 · 글 · 탭 끌기가 서로의 일을 하지 않는지, 좁은 자리 |
 | `carets.mjs`   | 커서가 여럿일 때의 한글 입력 · 이동 · 마우스 · 복사, 커서 수에 따른 글자 하나의 시간           |
 | `compare.mjs`  | 두 그림 폴더를 픽셀로 견준다                                                                   |

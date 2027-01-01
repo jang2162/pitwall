@@ -1,4 +1,4 @@
-// 좁은 자리에서 이름이 사라지거나 글이 겹치지 않는지 본다. happy-dom 은 배치를 하지 않아 시험이 보지 못한다.
+// 좁은 자리에서 이름이 사라지거나 잘리지 않는지, 글이 겹치지 않는지 본다. happy-dom 은 배치를 하지 않아 시험이 보지 못한다.
 //
 //   PLAYWRIGHT=<playwright-core 폴더> node apps/desktop/perf/screens/squeeze.mjs <지은 앱 폴더>
 //
@@ -19,6 +19,12 @@ const expect = (what, ok, got) => {
 };
 
 const i18n = answers().find((a) => a.method === "i18n.get").result;
+const LONG_PATH = "src/main/kotlin/demo/billing/invoice/InvoiceRepository.kt";
+const status = answers().find((a) => a.method === "git.status").result;
+const CHANGED = {
+  ...status,
+  entries: [{ ...status.entries[0], path: LONG_PATH }, ...status.entries.slice(1)],
+};
 const LANGUAGES = {
   ko: i18n,
   en: { ...i18n, setting: "en", locales: ["en"] },
@@ -70,6 +76,20 @@ async function tableBar(page, where) {
   }
 }
 
+/** 커밋 목록의 줄: 폴더가 길어도 파일 이름이 잘리지 않는다. 폴더가 먼저 줄어든다. */
+async function commitNames(page, where) {
+  await runAction(page, "toolWindow.commit");
+  const row = page.locator(`[data-commit-path="${LONG_PATH}"]`);
+  await row.waitFor();
+  const cut = await row.getByText("InvoiceRepository.kt", { exact: true }).evaluate((el) => {
+    // 1px 보다 적게 모자라도 말줄임표가 붙는데 scrollWidth 는 반올림한 값이라 보이지 않는다.
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    return text.getBoundingClientRect().width - el.getBoundingClientRect().width;
+  });
+  expect(`${where}: 커밋 목록의 파일 이름이 다 보인다`, cut < 0.01, cut);
+}
+
 const server = await serve(dir);
 const browser = await playwright().webkit.launch({ headless: true });
 for (const [language, result] of Object.entries(LANGUAGES))
@@ -78,11 +98,16 @@ for (const [language, result] of Object.entries(LANGUAGES))
     const page = await openWindow(browser, server.url, "project", {
       width,
       height: 700,
-      overrides: [{ method: "i18n.get", result }, ...dbAnswers()],
+      overrides: [
+        { method: "i18n.get", result },
+        { method: "git.status", result: CHANGED },
+        ...dbAnswers(),
+      ],
     });
     page.setDefaultTimeout(6000);
     try {
       await page.getByRole("treeitem", { name: /README\.md/ }).waitFor();
+      await commitNames(page, where);
       await connectionRow(page, where);
       await tableBar(page, where);
     } catch (e) {

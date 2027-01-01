@@ -754,7 +754,10 @@ function CommitList({
                   />
                   <span className={`truncate ${gitToneClass({ tone: item.tone })}`}>{name}</span>
                   {dir && (
-                    <span className="truncate text-ui-sm text-ui-muted-foreground">{dir}</span>
+                    // 이름이 쓰고 남은 자리만 쓴다. 이름과 함께 줄이면 이름 끝에 말줄임표가 붙는다.
+                    <span className="max-w-fit min-w-0 flex-1 truncate text-ui-sm text-ui-muted-foreground">
+                      {dir}
+                    </span>
                   )}
                   {item.partial && (
                     <span className="flex-none text-ui-sm text-ui-muted-foreground">
