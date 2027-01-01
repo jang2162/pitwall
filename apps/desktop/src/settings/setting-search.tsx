@@ -60,7 +60,7 @@ function SettingResults({ query, limit, heading, choose }: SearchResultsProps) {
           icon={Settings}
           name={entry.name}
           detail={entry.find === "" ? T.settings : T.settingIn(S.panes[entry.pane])}
-          onSelect={() => open(entry)}
+          onSelect={() => open({ pane: entry.pane, find: entry.find })}
         />
       ))}
     </SearchGroup>
