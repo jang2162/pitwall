@@ -869,25 +869,32 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_program_that_arrives_in_pieces_runs_the_same() {
         let line = ready_line(&nonce().unwrap()).len();
-        let mut all = tokio::task::JoinSet::new();
+        // 가짜 ssh 를 다 쓴 뒤에 띄운다. 쓰는 동안 다른 작업이 프로세스를 띄우면 그 자식이 쓰기로 열린 파일을 exec 할 때까지 물려받아,
+        // Linux 가 그 파일의 실행을 「Text file busy」 로 거절한다(CI run 53132492866).
+        let mut runs = Vec::new();
         for shell in shells() {
             // 첫 줄의 가운데, 첫 줄의 끝, 프로그램의 앞, 사람의 글 안.
             for first in [line / 2, line, line + 2, line + 60] {
-                all.spawn(async move {
-                    let (_dir, ssh) = fake(&format!(
-                        "{{ dd bs=1 count={first}; sleep 0.3; dd bs=1; }} 2>/dev/null | {shell}"
-                    ));
-                    let mut s =
-                        script("x=$(echo \"$1\" | cat); (true) & wait; printf %s \"$x\"; exit 5");
-                    s.args = vec!["a'b 한글".into()];
-                    let got = sent(&ssh, &s, &CancellationToken::new()).await;
-                    assert_eq!(
-                        (got.0.as_str(), got.1.as_str()),
-                        ("Exited { code: 5 }", "a'b 한글"),
-                        "{shell} {first}"
-                    );
-                });
+                let ssh = fake(&format!(
+                    "{{ dd bs=1 count={first}; sleep 0.3; dd bs=1; }} 2>/dev/null | {shell}"
+                ));
+                runs.push((shell, first, ssh));
             }
+        }
+        let mut all = tokio::task::JoinSet::new();
+        for (shell, first, (dir, ssh)) in runs {
+            all.spawn(async move {
+                let _dir = dir;
+                let mut s =
+                    script("x=$(echo \"$1\" | cat); (true) & wait; printf %s \"$x\"; exit 5");
+                s.args = vec!["a'b 한글".into()];
+                let got = sent(&ssh, &s, &CancellationToken::new()).await;
+                assert_eq!(
+                    (got.0.as_str(), got.1.as_str()),
+                    ("Exited { code: 5 }", "a'b 한글"),
+                    "{shell} {first}"
+                );
+            });
         }
         while let Some(done) = all.join_next().await {
             done.unwrap();
