@@ -197,8 +197,9 @@ function Label({
           <span
             data-testid="db-explorer-status"
             data-status={badge}
-            title={hint}
-            className={`ml-1 flex-none text-ui-xs ${BADGE_TONE[badge]}`}
+            title={hint ?? T.status[badge]}
+            // 자리가 모자라면 이름보다 상태가 먼저 줄어든다. 운영 연결은 표지가 둘이라 이름이 다 밀려났다.
+            className={`ml-1 min-w-[1.5em] shrink-[999] truncate text-ui-xs ${BADGE_TONE[badge]}`}
           >
             {T.status[badge]}
           </span>

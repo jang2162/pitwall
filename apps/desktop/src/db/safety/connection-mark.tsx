@@ -103,7 +103,8 @@ export function ConnectionMark({
         <span
           key={label.kind}
           data-label={label.kind}
-          className={`flex-none rounded-sm border px-1 text-ui-xs leading-[14px] font-semibold ${LABEL_CLASS[label.kind]}`}
+          // 좁으면 이름과 함께 줄어든다. 「프로덕션」 은 줄이지 않는다.
+          className={`${label.kind === "production" ? "flex-none" : "min-w-[2em] truncate"} rounded-sm border px-1 text-ui-xs leading-[14px] font-semibold ${LABEL_CLASS[label.kind]}`}
         >
           {label.text}
         </span>

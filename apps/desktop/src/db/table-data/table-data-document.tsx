@@ -570,7 +570,8 @@ function TopBar({
         </Button>
       )}
       <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
-      <label className="flex min-w-0 flex-1 items-center gap-1">
+      {/* 조건을 쓸 자리가 없으면 뒤의 것이 다음 줄로 간다. */}
+      <label className="flex min-w-52 flex-1 items-center gap-1">
         <span className="font-mono text-ui-muted-foreground">{T.bar.where}</span>
         <TextInput
           size="sm"
@@ -586,7 +587,7 @@ function TopBar({
         />
       </label>
       <label className="flex min-w-0 items-center gap-1">
-        <span className="font-mono text-ui-muted-foreground">{T.bar.orderBy}</span>
+        <span className="flex-none font-mono text-ui-muted-foreground">{T.bar.orderBy}</span>
         <TextInput
           size="sm"
           style={MONO_TEXT}
