@@ -440,6 +440,11 @@ it("the retention field shows the value and edits it, and shows why the host ref
   await mount();
   const input = part("retentionDays").querySelector("input")!;
   expect(input.value).toBe("14");
+  const buttons = (within: Element) =>
+    [...within.querySelectorAll("form button")].map((b) => b.textContent);
+  expect(buttons(part("retentionDays"))).toEqual([S.reset]);
+  await type(input, "15");
+  expect(buttons(part("retentionDays"))).toEqual([S.apply, S.reset]);
   await type(input, "30");
   await act(async () => part("retentionDays").querySelector("form")!.requestSubmit());
   await settle();

@@ -2,6 +2,8 @@
 
 import { SettingsGroup } from "@develma/ui";
 import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from "react";
+
+import { Button } from "../ui/button";
 import { pageDocument } from "../window/app-windows";
 
 /** 흐린 도움말. */
@@ -63,8 +65,26 @@ export function rowError(error: ReactNode): ReactNode {
   return error ? <span role="alert">{error}</span> : undefined;
 }
 
+/** 글 칸의 [적용]. 값을 바꿨을 때만 나온다 — 줄마다 늘 있으면 무엇을 더 해야 하는 화면으로 읽힌다. 칸의 Enter 는 늘 저장한다. */
+export function ApplyButton({
+  changed,
+  busy,
+  children,
+}: {
+  changed: boolean;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  if (!changed) return null;
+  return (
+    <Button type="submit" disabled={busy}>
+      {children}
+    </Button>
+  );
+}
+
 /**
- * 「기본값으로」 를 누른 뒤의 포커스. 그 단추는 되돌리면 사라지므로, 포커스를 잃었으면 그 줄의 칸으로 옮긴다 — 키보드로 쓰는 사람이 긴 창에서
+ * 「기본값으로」 · [적용] 을 누른 뒤의 포커스. 그 단추는 저장하면 사라지므로, 포커스를 잃었으면 그 줄의 칸으로 옮긴다 — 키보드로 쓰는 사람이 긴 창에서
  * 자리를 잃지 않게. 그사이 다른 곳으로 갔으면 건드리지 않는다.
  */
 export function useRowFocus() {
@@ -74,7 +94,10 @@ export function useRowFocus() {
     if (done === 0) return;
     const at = pageDocument.activeElement;
     if (at !== null && at !== pageDocument.body) return;
-    rowRef.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    // [적용] 한 값에는 「기본값으로」 단추가 칸보다 앞에 생긴다.
+    const row = rowRef.current;
+    const field = row?.querySelector<HTMLElement>("input, select, textarea");
+    (field ?? row?.querySelector<HTMLElement>("button"))?.focus();
   }, [done]);
   return {
     rowRef,

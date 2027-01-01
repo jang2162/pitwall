@@ -257,6 +257,34 @@ it("sends what was typed and shows the value the host kept", async () => {
   expect(document.activeElement).toBe(field("gridMaxRows"));
 });
 
+it("offers Apply only on a row whose value was changed, and keeps the focus there after it", async () => {
+  await mount();
+  const apply = (key: string) =>
+    [...row(key).querySelectorAll("button")].find((b) => b.textContent === T.apply);
+  expect(
+    [...section()!.querySelectorAll("button")].filter((b) => b.textContent === T.apply),
+  ).toEqual([]);
+  const input = field("gridMaxRows");
+  const put = (text: string) =>
+    act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  await put("5000");
+  expect(apply("gridMaxRows")).toBeDefined();
+  expect(apply("gridMaxBytes")).toBeUndefined();
+  // 처음 값으로 되돌리면 저장할 것이 없다.
+  await put("100000");
+  expect(apply("gridMaxRows")).toBeUndefined();
+  await put("5000");
+  act(() => apply("gridMaxRows")!.focus());
+  await click("gridMaxRows", T.apply);
+  expect(sets()).toEqual([{ key: "gridMaxRows", value: 5000 }]);
+  expect(apply("gridMaxRows")).toBeUndefined();
+  // 저장하면 생기는 「기본값으로」 단추가 칸보다 앞에 있다.
+  expect(document.activeElement).toBe(field("gridMaxRows"));
+});
+
 it("leaves the range to the host and shows why it refused", async () => {
   await mount();
   for (const [text, value, why] of [

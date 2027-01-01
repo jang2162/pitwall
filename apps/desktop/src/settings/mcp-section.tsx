@@ -56,7 +56,17 @@ import { Button } from "../ui/button";
 import { SearchInput } from "../ui/inputs";
 import { ClientRegistration } from "./mcp-clients";
 import type { SettingsNative } from "./native";
-import { ALERT, Block, NOTE, rowError, Section, WARNING, DIVIDED } from "./parts";
+import {
+  ALERT,
+  ApplyButton,
+  Block,
+  NOTE,
+  rowError,
+  Section,
+  useRowFocus,
+  WARNING,
+  DIVIDED,
+} from "./parts";
 
 type T = McpStrings["settings"];
 
@@ -355,6 +365,7 @@ function AutoApproveRow({ view }: { view: McpSettingsView }) {
 function RetentionRow({ view }: { view: McpSettingsView }) {
   const S = useMcpStrings().settings;
   const { save, error, busy } = useSetting();
+  const { rowRef, keepFocus } = useRowFocus();
   const [text, setText] = useState(String(view.retentionDays));
   const [seen, setSeen] = useState(view.retentionDays);
   // Host 가 돌려준 값이 바뀌면(저장 · 기본값으로 · 파일을 손으로 고침) 칸을 그 값으로 둔다.
@@ -363,7 +374,7 @@ function RetentionRow({ view }: { view: McpSettingsView }) {
     setText(String(view.retentionDays));
   }
   return (
-    <div data-setting="retentionDays">
+    <div ref={rowRef} data-setting="retentionDays">
       <SettingsRow
         label={S.retention}
         description={S.retentionHint(view.maxRetentionDays, view.defaultRetentionDays)}
@@ -375,7 +386,9 @@ function RetentionRow({ view }: { view: McpSettingsView }) {
             e.preventDefault();
             const trimmed = text.trim();
             const n = Number(trimmed);
-            void save("retentionDays", null, trimmed !== "" && Number.isFinite(n) ? n : trimmed);
+            void keepFocus(
+              save("retentionDays", null, trimmed !== "" && Number.isFinite(n) ? n : trimmed),
+            );
           }}
         >
           <TextInput
@@ -386,9 +399,9 @@ function RetentionRow({ view }: { view: McpSettingsView }) {
             suffix={S.retentionUnit}
             className="w-24"
           />
-          <Button type="submit" disabled={busy}>
+          <ApplyButton changed={text !== String(view.retentionDays)} busy={busy}>
             {S.apply}
-          </Button>
+          </ApplyButton>
           <Button disabled={busy} onClick={() => void save("retentionDays", null, null)}>
             {S.reset}
           </Button>
@@ -424,6 +437,7 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
   const H = S.http;
   const { client } = useHost();
   const { save, error, busy } = useSetting();
+  const { rowRef, keepFocus } = useRowFocus();
   const [port, setPort] = useState(http.port === null ? "" : String(http.port));
   const [seenPort, setSeenPort] = useState(http.port);
   if (seenPort !== http.port) {
@@ -456,39 +470,46 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
           </Switch>
         </SettingsRow>
       </div>
-      <SettingsRow
-        label={H.port}
-        description={
-          <span data-http-state="" className={http.problem ? ALERT : undefined}>
-            {!http.enabled ? H.off : http.problem ? H.problem[http.problem] : H.listening}
-          </span>
-        }
-        error={rowError(error)}
-      >
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const trimmed = port.trim();
-            const n = Number(trimmed);
-            void save("httpPort", null, trimmed !== "" && Number.isFinite(n) ? n : trimmed);
-          }}
+      <div ref={rowRef}>
+        <SettingsRow
+          label={H.port}
+          description={
+            <span data-http-state="" className={http.problem ? ALERT : undefined}>
+              {!http.enabled ? H.off : http.problem ? H.problem[http.problem] : H.listening}
+            </span>
+          }
+          error={rowError(error)}
         >
-          <TextInput
-            size="sm"
-            value={port}
-            inputMode="numeric"
-            onChange={(e) => setPort(e.target.value)}
-            className="w-24"
-          />
-          <Button type="submit" disabled={busy}>
-            {S.apply}
-          </Button>
-          <Button disabled={busy} onClick={() => void save("httpPort", null, null)}>
-            {S.reset}
-          </Button>
-        </form>
-      </SettingsRow>
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const trimmed = port.trim();
+              const n = Number(trimmed);
+              void keepFocus(
+                save("httpPort", null, trimmed !== "" && Number.isFinite(n) ? n : trimmed),
+              );
+            }}
+          >
+            <TextInput
+              size="sm"
+              value={port}
+              inputMode="numeric"
+              onChange={(e) => setPort(e.target.value)}
+              className="w-24"
+            />
+            <ApplyButton
+              changed={port !== (http.port === null ? "" : String(http.port))}
+              busy={busy}
+            >
+              {S.apply}
+            </ApplyButton>
+            <Button disabled={busy} onClick={() => void save("httpPort", null, null)}>
+              {S.reset}
+            </Button>
+          </form>
+        </SettingsRow>
+      </div>
       <Block>
         {http.url && <CopyRow id="httpAddress" label={H.address} text={http.url} native={native} />}
         <div data-http-token="" className="flex flex-col gap-0.5">

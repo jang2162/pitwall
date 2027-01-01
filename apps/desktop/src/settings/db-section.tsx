@@ -19,8 +19,7 @@ import {
 import { useState } from "react";
 
 import { useHost, useRpcQuery } from "../rpc/host";
-import { Button } from "../ui/button";
-import { ALERT, Block, NOTE, rowError, Section, useRowFocus } from "./parts";
+import { ALERT, ApplyButton, Block, NOTE, rowError, Section, useRowFocus } from "./parts";
 import { type SettingsStrings, useSettingsStrings } from "./strings";
 
 type DbStrings = SettingsStrings["db"];
@@ -163,7 +162,7 @@ function SettingRow({
           className="flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            void save(inputValue(item, text));
+            void keepFocus(save(inputValue(item, text)));
           }}
         >
           <TextInput
@@ -174,9 +173,9 @@ function SettingRow({
             suffix={unitText(item, T) || undefined}
             className="w-44"
           />
-          <Button type="submit" disabled={busy}>
+          <ApplyButton changed={text !== shown(item.value)} busy={busy}>
             {T.apply}
-          </Button>
+          </ApplyButton>
         </form>
       </SettingsRow>
       {item.refused && (
