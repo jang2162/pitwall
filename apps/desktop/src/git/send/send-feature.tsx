@@ -50,7 +50,7 @@ import { useActiveMachine, useActiveWorktree } from "../../open-with/active-work
 import { useRpcQueryOn } from "../../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../../status-bar/status-bar";
 import { Button } from "../../ui/button";
-import { SEARCH_ITEM_CLASS } from "../../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS } from "../../ui/search-popup";
 import { useGitDialogs } from "../dialogs/git-dialogs";
 import { useGitDialogStrings } from "../dialogs/strings";
 import { errorText, shortHash, undoMove } from "../dialogs/undo";
@@ -214,7 +214,7 @@ function MachineGroup({
     </Command.Item>
   );
   return (
-    <Command.Group heading={name}>
+    <Command.Group heading={name} className={GROUP_HEADING_CLASS}>
       {item({ machine }, T.pick.main, head(main))}
       {paths.map((path) =>
         item({ machine, worktree: path }, path, head(linked.find((w) => w.path === path))),

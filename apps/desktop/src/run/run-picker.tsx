@@ -35,7 +35,7 @@ import { useToolConfirm } from "../tools/confirm-dialog";
 import { changeTool, type ToolsCall } from "../tools/install";
 import { useToolsStrings } from "../tools/strings";
 import { Button } from "../ui/button";
-import { SEARCH_ITEM_CLASS, SearchPopup } from "../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS, SearchPopup } from "../ui/search-popup";
 import { formOf, formOfEntry, idFromName, newForm } from "./config-form";
 import { openRunConfigEditor, RunConfigEditorHost } from "./config-editor";
 import { runActions } from "./run-actions";
@@ -316,7 +316,7 @@ export function RunChooser({
         </Command.Item>
       )}
       {usable.length > 0 && (
-        <Command.Group heading={T.groupConfigs}>
+        <Command.Group heading={T.groupConfigs} className={GROUP_HEADING_CLASS}>
           {usable.flatMap((entry) =>
             [null, ...Object.keys(entry.config.profiles ?? {})].map((profile) => (
               <Command.Item
@@ -339,7 +339,7 @@ export function RunChooser({
         </Command.Group>
       )}
       {detected.length > 0 && (
-        <Command.Group heading={T.groupDetected}>
+        <Command.Group heading={T.groupDetected} className={GROUP_HEADING_CLASS}>
           {detected.map((task) => (
             <Command.Item
               key={task.key}
@@ -368,7 +368,7 @@ export function RunChooser({
         </Command.Group>
       )}
       {unusable.length > 0 && (
-        <Command.Group heading={T.groupUnusable}>
+        <Command.Group heading={T.groupUnusable} className={GROUP_HEADING_CLASS}>
           {unusable.map((u) => (
             <Command.Item
               key={u.id}
@@ -387,7 +387,7 @@ export function RunChooser({
           ))}
         </Command.Group>
       )}
-      <Command.Group heading={T.groupMore}>
+      <Command.Group heading={T.groupMore} className={GROUP_HEADING_CLASS}>
         {current?.kind === "usable" && (
           <Command.Item
             value="more:edit"

@@ -17,6 +17,10 @@ export function searchFilter(value: string, search: string, keywords?: string[])
 export const SEARCH_ITEM_CLASS =
   "flex h-[26px] cursor-default items-center gap-3 px-3 data-[disabled=true]:text-ui-muted-foreground data-[selected=true]:bg-ui-active";
 
+/** 묶음의 제목. 줄의 글과 왼쪽 끝이 같다. cmdk 는 제목에 모양을 주지 않는다. */
+export const GROUP_HEADING_CLASS =
+  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:text-ui-sm [&_[cmdk-group-heading]]:text-ui-muted-foreground";
+
 export function SearchPopup({
   open,
   onOpenChange,

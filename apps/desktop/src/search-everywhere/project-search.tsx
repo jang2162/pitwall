@@ -34,14 +34,13 @@ import { useKeymap, useRegisterActions, useSearchSource } from "../keymap/keymap
 import type { KeymapNative } from "../keymap/native";
 import { useHost } from "../rpc/host";
 import { MATCH_CLASS } from "../search/match-text";
-import { SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
 import { projectIdFromQuery } from "../project-open";
 import { isWindowRow, MachineMarks, useBundleRows } from "../welcome/machines";
 import { matchRecent, parseFileQuery } from "./file-query";
 import { FILE_LIMIT, FileSearch, type Scope } from "./file-search";
 import { createRecentFiles, type RecentFiles } from "./recent-files";
 import {
-  GROUP_HEADING_CLASS,
   MoreItem,
   type SearchMode,
   type SearchResultsProps,

@@ -31,9 +31,8 @@ import { useKeymap, useRegisterActions, useSearchSource } from "../keymap/keymap
 import { navigationHost } from "../lsp/navigation";
 import { useHost } from "../rpc/host";
 import { MATCH_CLASS } from "../search/match-text";
-import { SEARCH_ITEM_CLASS } from "../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS } from "../ui/search-popup";
 import {
-  GROUP_HEADING_CLASS,
   MoreItem,
   type SearchMode,
   type SearchResultsProps,

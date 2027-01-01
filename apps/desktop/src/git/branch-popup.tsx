@@ -30,7 +30,7 @@ import { MachineMark, useMachineName } from "../checkout/machine-mark";
 import { useActiveMachine, useActiveWorktree } from "../open-with/active-worktree";
 import { useRpcQuery } from "../rpc/host";
 import { isComposingKey } from "../ui/ime";
-import { SEARCH_ITEM_CLASS } from "../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS } from "../ui/search-popup";
 import {
   type BranchOps,
   type BranchRef,
@@ -51,9 +51,6 @@ export interface BranchFavorites {
   readonly list: readonly string[];
   toggle(refName: string): void;
 }
-
-const GROUP_CLASS =
-  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:text-ui-sm [&_[cmdk-group-heading]]:text-ui-muted-foreground";
 
 /**
  * 줄의 낱말(`keywords`)로만 거른다 — 값(`local:refs/heads/…`)은 같은 이름이 여러 묶음에 있어도 겹치지 않게 붙인 것이라 비교에
@@ -263,7 +260,7 @@ function CheckoutGroup({ onSwitch }: { onSwitch?(machine: string): void }) {
   const others = [...members.keys()].filter((m) => m !== active);
   if (!onSwitch || others.length === 0) return null;
   return (
-    <Command.Group heading={T.popup.groups.checkouts} className={GROUP_CLASS}>
+    <Command.Group heading={T.popup.groups.checkouts} className={GROUP_HEADING_CLASS}>
       {others.map((machine) => (
         <Command.Item
           key={machine}
@@ -291,7 +288,7 @@ function SendItems({ run }: { run?(id: string): void }) {
   const items = [SEND_ACTION, RECEIVE_ACTION].filter((id) => registry.isEnabled(id));
   if (items.length === 0) return null;
   return (
-    <Command.Group className={GROUP_CLASS}>
+    <Command.Group className={GROUP_HEADING_CLASS}>
       {items.map((id) => {
         const label = registry.get(id)?.label ?? id;
         return (
@@ -320,7 +317,7 @@ function AddCheckoutItem({ run }: { run?(id: string): void }) {
   if (!run || !registry.isEnabled(ADD_CHECKOUT_ACTION)) return null;
   const label = registry.get(ADD_CHECKOUT_ACTION)?.label ?? ADD_CHECKOUT_ACTION;
   return (
-    <Command.Group className={GROUP_CLASS}>
+    <Command.Group className={GROUP_HEADING_CLASS}>
       <Command.Item
         value={`action:${ADD_CHECKOUT_ACTION}`}
         keywords={[label]}
@@ -413,27 +410,27 @@ function RefList({
         {T.popup.newBranch}
       </Command.Item>
       {favored.length > 0 && (
-        <Command.Group heading={T.popup.groups.favorites} className={GROUP_CLASS}>
+        <Command.Group heading={T.popup.groups.favorites} className={GROUP_HEADING_CLASS}>
           {favored.map((r) => item(r, "favorite"))}
         </Command.Group>
       )}
       {refs.branches.length > 0 && (
-        <Command.Group heading={T.popup.groups.local} className={GROUP_CLASS}>
+        <Command.Group heading={T.popup.groups.local} className={GROUP_HEADING_CLASS}>
           {refs.branches.map((branch) => item({ kind: "local", branch }, "local"))}
         </Command.Group>
       )}
       {refs.remoteBranches.length > 0 && (
-        <Command.Group heading={T.popup.groups.remote} className={GROUP_CLASS}>
+        <Command.Group heading={T.popup.groups.remote} className={GROUP_HEADING_CLASS}>
           {refs.remoteBranches.map((branch) => item({ kind: "remote", branch }, "remote"))}
         </Command.Group>
       )}
       {refs.tags.length > 0 && (
-        <Command.Group heading={T.popup.groups.tags} className={GROUP_CLASS}>
+        <Command.Group heading={T.popup.groups.tags} className={GROUP_HEADING_CLASS}>
           {refs.tags.map((tag) => item({ kind: "tag", tag }, "tag"))}
         </Command.Group>
       )}
       {linked.length > 1 && (
-        <Command.Group heading={T.popup.groups.worktrees} className={GROUP_CLASS}>
+        <Command.Group heading={T.popup.groups.worktrees} className={GROUP_HEADING_CLASS}>
           {linked.map((w) => (
             <WorktreeItem key={w.path} T={T} worktree={w} onSwitch={() => onSwitchWorktree(w)} />
           ))}

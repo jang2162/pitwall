@@ -30,7 +30,7 @@ import { type AppStrings, useAppStrings } from "../i18n/app-strings";
 import { useI18n } from "../i18n/i18n-provider";
 import { useKeymap, useRegistryVersion } from "../keymap/keymap-provider";
 import { isComposingKey } from "../ui/ime";
-import { SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
 import { Popup, POPUP_INPUT, useChosen } from "../ui/popup";
 
 /** 팝업의 탭. `recentFiles` 는 탭 줄 없이 최근 파일만 보인다(⌘E). */
@@ -285,10 +285,6 @@ function SearchContent({
     </div>
   );
 }
-
-/** 그룹 제목. 전체 탭에서만 둔다. */
-export const GROUP_HEADING_CLASS =
-  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-1 [&_[cmdk-group-heading]]:text-ui-sm [&_[cmdk-group-heading]]:text-ui-muted-foreground";
 
 /** 전체 탭의 「더 보기」 줄. */
 export function MoreItem({ id, onMore }: { id: string; onMore(): void }) {

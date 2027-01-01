@@ -18,7 +18,7 @@ import { useKeymapPopup } from "../keymap/keymap-provider";
 import { useProjectStrings } from "../layout/strings";
 import { useRpcQuery } from "../rpc/host";
 import { STATUS_SLOTS, useStatusBarItem } from "../status-bar/status-bar";
-import { SEARCH_ITEM_CLASS, SearchPopup } from "../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS, SearchPopup } from "../ui/search-popup";
 import { allWindows, onWindows } from "../window/app-windows";
 import { isFileTab, tabParams } from "./editor-tabs";
 import { cursorOf, type EditorWorkspace, useEditorWorkspace } from "./editor-workspace";
@@ -163,10 +163,12 @@ function LanguagePopup({ path, onClose }: { path: string; onClose(): void }) {
         {T.detect(label(detected))}
       </Command.Item>
       {item(PLAIN_TEXT, "plain")}
-      <Command.Group heading={T.popular}>
+      <Command.Group heading={T.popular} className={GROUP_HEADING_CLASS}>
         {popular.map((l) => item(l.name, "popular"))}
       </Command.Group>
-      <Command.Group heading={T.all}>{rest.map((l) => item(l.name, "all"))}</Command.Group>
+      <Command.Group heading={T.all} className={GROUP_HEADING_CLASS}>
+        {rest.map((l) => item(l.name, "all"))}
+      </Command.Group>
     </SearchPopup>
   );
 }

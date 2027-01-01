@@ -6,12 +6,11 @@
 import { Command } from "cmdk";
 
 import {
-  GROUP_HEADING_CLASS,
   MoreItem,
   type SearchResultsProps,
   type SearchSource,
 } from "../search-everywhere/search-everywhere";
-import { SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
 import { type BranchOps, type BranchRef, allRefs, refName, shortName } from "./branch-ops";
 import { useBranch } from "./branch-state";
 import { useBranchStrings } from "./branch-strings";

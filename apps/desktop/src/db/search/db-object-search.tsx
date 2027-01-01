@@ -30,12 +30,11 @@ import { showPanel } from "../../layout/project-layout";
 import { useActiveWorktree } from "../../open-with/active-worktree";
 import { useHost } from "../../rpc/host";
 import {
-  GROUP_HEADING_CLASS,
   MoreItem,
   type SearchResultsProps,
   type SearchSource,
 } from "../../search-everywhere/search-everywhere";
-import { SEARCH_ITEM_CLASS, searchFilter } from "../../ui/search-popup";
+import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS, searchFilter } from "../../ui/search-popup";
 import { EXPLORER_ACTIONS, EXTERNAL_ACTIONS } from "../explorer/explorer-actions";
 import { listenEverywhere } from "../../window/app-windows";
 
