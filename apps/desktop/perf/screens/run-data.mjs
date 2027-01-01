@@ -88,7 +88,52 @@ export const STOPPED = {
   allThreadsStopped: true,
 };
 
+/** 기록의 한 줄. `ago` 는 시작한 지 몇 분인가. */
+const past = (runId, ago, over = {}) => ({
+  id: 1000 - ago,
+  runId,
+  config: runId.split("-")[0],
+  name: runId.split("-")[0],
+  kind: "process",
+  configType: "npm",
+  launchedBy: "person",
+  client: null,
+  worktree: null,
+  cwd: ROOT,
+  profile: null,
+  startedAt: NOW - ago * 60_000,
+  endedAt: NOW - ago * 60_000 + 42_000,
+  outcome: "exited",
+  exit: { code: 0, signal: null },
+  stopped: false,
+  unexpectedExit: false,
+  restartOf: null,
+  log: "kept",
+  logBytes: 120,
+  ...over,
+});
+
+const HISTORY = [
+  past("test-3", 12),
+  past("test-2", 34, {
+    exit: { code: 1, signal: null },
+    launchedBy: "agent",
+    client: "claude-code",
+  }),
+  past("dev-1", 95, { name: "Dev Server", exit: { code: 143, signal: null }, stopped: true }),
+  past("test-1", 180),
+];
+const LOG = "> test\r\n\r\nTests  42 passed (42)\r\n";
+
 export const runAnswers = () => [
+  {
+    method: "run.history.list",
+    result: { entries: HISTORY, more: false, enabled: true, logs: true },
+  },
+  {
+    method: "run.history.log",
+    result: { entry: HISTORY[0], data: Buffer.from(LOG).toString("base64") },
+  },
   {
     method: "run.config.list",
     result: {

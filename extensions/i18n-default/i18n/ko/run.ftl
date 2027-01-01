@@ -3,7 +3,10 @@
 
 ## 「실행」 툴 윈도우
 
-run-tabs-label = 실행 탭
+# 「실행」 툴 윈도우의 두 묶음
+run-list-live = 실행 중
+run-list-past = 지난 실행
+run-toolbar-label = 실행 로그 도구
 run-empty = 실행한 작업이 없습니다
 run-no-host = Host에 연결되어 있지 않아 실행을 표시할 수 없습니다
 # $state: running, stopping, exited
@@ -188,6 +191,7 @@ run-picker-reread-tasks = { $detector } 태스크 새로고침
 # $detector: 위와 같다, $message: 까닭
 run-picker-read-failed = { $detector } 태스크를 불러오지 못했습니다: { $message }
 run-picker-run = 실행
+run-picker-run-now = ‘{ $name }’ 실행
 run-picker-debug = 디버그
 run-picker-debug-none = 이 구성에는 [debug] 설정이 없습니다
 # 실행할 체크아웃이 활성 체크아웃이 아닐 때 — 디버그는 활성 체크아웃에서 열린다
@@ -410,10 +414,8 @@ run-waiting-for = { $server } 준비를 기다리는 중입니다. 준비되면 
 # $port: 포트 번호
 run-waiting-port = 포트 { $port }
 run-waiting-log = 로그 확인
-run-history-title = 기록
 run-history-all = 모든 구성
 run-history-filter = 구성 필터
-run-history-empty = 실행 기록이 없습니다
 run-history-off = 실행 기록을 저장하지 않도록 설정되어 있습니다
 run-history-open-settings = 설정 열기
 run-history-yesterday = 어제

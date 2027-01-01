@@ -439,6 +439,41 @@ it("shows unseen content before running it, Cancel focused first, and runs with 
   void dialog;
 });
 
+it("runs a configuration with the ▶ of its line, and only chooses it with its name", async () => {
+  const [dev] = structuredClone(LIST).configs;
+  host.list = {
+    ...structuredClone(LIST),
+    configs: [dev!, { ...dev!, id: "api", config: { ...dev!.config, name: "API", profiles: {} } }],
+  };
+  host.handlers["run.start"] = (p) =>
+    p.confirmed === CONFIRM.hash
+      ? { result: runInfo({ runId: "r1", config: "api", name: "API" }) }
+      : { error: { code: 7001, message: "confirm", data: CONFIRM } };
+  await mount();
+  const line = () => document.querySelector<HTMLElement>("[data-run-config=api]")!;
+  // 이름은 고르기만 한다.
+  await click(byTestId("run-picker"));
+  await click(line());
+  expect(calls("run.start")).toHaveLength(0);
+  expect(byTestId("run-picker")?.textContent).toContain("API");
+
+  // ▶ 는 그 줄의 것을 한 번 띄운다. 두 번 눌러도, 첫 실행의 확인을 지나지 않고는 돌지 않는다.
+  await click(byTestId("run-picker"));
+  const play = line().querySelector<HTMLElement>("[data-run-now]")!;
+  expect(play.getAttribute("aria-label")).toBe("‘API’ 실행");
+  await act(async () => {
+    play.click();
+    play.click();
+  });
+  await settle();
+  expect(calls("run.start").map((c) => [c.params.configId, c.params.confirmed])).toEqual([
+    ["api", null],
+  ]);
+  expect(document.querySelector("[data-run-config]")).toBeNull();
+  expect(byTestId("run-confirm-dialog")).not.toBeNull();
+  expect(windowRuns().store.getState().tabs).toEqual([]);
+});
+
 /** ⇧⇧ 를 열고 친다. 가짜 Host 는 파일 찾기에 늘 「맞는 파일이 없다」 로 답한다. */
 async function searchEverywhere(text: string) {
   host.handlers["search.files"] ??= () => ({ result: { files: [], matched: 0, indexed: 0 } });

@@ -1,52 +1,40 @@
-// 실행 기록(docs/design/22-run-history-plan.md 「화면」): 지난 실행의 목록과, 고른 실행의 저장된 로그. 「실행」 툴 윈도우의 「기록」 탭이 그린다.
+// 실행 기록(docs/design/22-run-history-plan.md 「화면」): 지난 실행을 읽는 훅과, 고른 실행의 저장된 로그. 목록은 run-list.tsx 가 도는 실행과
+// 함께 그린다.
 //
 // - 자료는 활성 체크아웃 머신의 `run.history.*` 다 — 원격 체크아웃의 기록은 그 머신에 있다. 비밀 값은 Host 가 저장할 때 가렸다.
-// - 목록은 실행 탭(run-tabs.ts)이 시작 · 끝을 알 때마다 다시 읽는다. 처음에 고른 줄은 새 실행이 생겨도 그대로다 — 읽던 로그가 바뀌지 않게.
+// - 목록은 실행 탭(run-tabs.ts)이 시작 · 끝을 알 때마다 다시 읽는다.
 // - 로그는 콘솔과 같은 xterm 화면에 읽기 전용으로 그린다(레벨 강조 · `파일:줄` 링크). 화면 하나를 줄마다 다시 쓴다 — 줄마다 만들면 ↑ / ↓ 로
 //   훑을 때 WebGL 컨텍스트가 쌓인다.
 // - 「다시 실행」 은 지금의 구성을 다시 띄운다(첫 실행 확인을 지난다). 그 구성이 없으면 꺼진다. 디버그 세션이었던 줄에는 없다 — 여기서
 //   띄우면 디버그가 아니라 실행이 된다.
 
-import { NativeSelect } from "@develma/ui";
 import type { RunHistoryEntry, RunHistoryList } from "@pitwall/rpc-client";
-import { Bot, RotateCw, Settings, Trash2 } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { RotateCw } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { LOCAL_MACHINE } from "../checkout/checkout";
 import { useCheckoutHost } from "../checkout/checkout-hosts";
 import { MachineMark } from "../checkout/machine-mark";
 import { useI18n } from "../i18n/i18n-provider";
-import { useKeymap } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
 import { useActiveMachine } from "../open-with/active-worktree";
 import { useRpcQueryOn } from "../rpc/host";
-import { terminalTheme } from "../terminal/terminal-theme";
 import { useConsoleMenu } from "../terminal/console-menu";
+import { terminalTheme } from "../terminal/terminal-theme";
 import { XtermView } from "../terminal/xterm-view";
 import { useTheme } from "../theme/theme-switcher";
 import { Button } from "../ui/button";
-import { useProjectStrings } from "../layout/strings";
-import { FOCUS_RING_THIN } from "../ui/focus-ring";
-import { Split } from "../ui/split";
-import { ConfirmDialog } from "../ui/dialog";
+import { useSinglePress } from "../ui/single-press";
 import { errorText } from "./run-configs";
 import { LevelHighlighter } from "./run-levels";
-import { runBases, type RunTabs, unsure } from "./run-tabs";
+import { endTone, type PastRun, type RunTone } from "./run-rows";
+import { isLive, runBases, type RunTabs } from "./run-tabs";
 import { type RunStrings, useRunStrings } from "./strings";
 
 /** 한 번에 읽는 줄 수. 다시 읽을 때는 보이던 만큼(Host 의 상한 200까지) 읽는다. */
 const PAGE = 50;
 const MAX_PAGE = 200;
-
-/** 상태 점의 색. 결과를 모르는 것은 실패로 보이지 않게 경고색이다. */
-function dotClass(e: RunHistoryEntry): string {
-  if (e.outcome === "running") return "bg-git-added";
-  if (e.outcome === "unknown" || unsure(e.exit)) return "bg-[var(--pw-diagnostic-warning)]";
-  return e.exit?.code === 0 || (e.stopped && !e.unexpectedExit)
-    ? "bg-ui-muted-foreground"
-    : "bg-[var(--pw-diagnostic-error)]";
-}
 
 /** 결과의 글. */
 export function historyResult(e: RunHistoryEntry, T: RunStrings): string {
@@ -78,26 +66,24 @@ export function historyTook(e: RunHistoryEntry, T: RunStrings["history"]): strin
   return T.hours(Math.floor(s / 3600), Math.floor((s % 3600) / 60));
 }
 
-export function RunHistory({ tabs }: { tabs: RunTabs }) {
-  const T = useRunStrings();
-  const P = useProjectStrings().panes;
-  const H = T.history;
-  const locale = useI18n().locales[0];
-  const notify = useNotify();
-  const { registry } = useKeymap();
+/** 목록의 시각: 오늘이면 시각만, 그 앞은 날짜만. 자세한 것은 로그 위의 줄이 말한다. */
+export function historyDay(at: number, now: Date, locale: string | undefined, T: RunStrings) {
+  const full = historyTime(at, now, locale, T);
+  const time = new Date(at).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  return full === time || full.startsWith(T.history.yesterday)
+    ? full
+    : new Date(at).toLocaleDateString(locale, { month: "short", day: "numeric" });
+}
+
+/** 활성 체크아웃 머신의 지난 실행. */
+export function useRunHistory(tabs: RunTabs) {
   const machine = useActiveMachine();
-  const connection = useCheckoutHost(machine);
-  const { client, projectId } = connection;
+  const { client, projectId } = useCheckoutHost(machine);
   const [list, setList] = useState<RunHistoryList>();
   const [failure, setFailure] = useState<string>();
   const [names, setNames] = useState<readonly (readonly [string, string])[]>([]);
   const [config, setConfig] = useState("");
-  const [picked, setPicked] = useState<string>();
-  const [clearing, setClearing] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [round, setRound] = useState(0);
-  const rowId = useId();
-  const listRef = useRef<HTMLUListElement>(null);
 
   // 그 머신에서 실행이 시작하거나 끝나면 다시 읽는다.
   const changes = useStore(tabs.store, (s) =>
@@ -115,7 +101,6 @@ export function RunHistory({ tabs }: { tabs: RunTabs }) {
     setList(undefined);
     setNames([]);
     setConfig("");
-    setPicked(undefined);
   }, [client, projectId]);
   useEffect(() => {
     if (!client || projectId === undefined) return;
@@ -130,7 +115,6 @@ export function RunHistory({ tabs }: { tabs: RunTabs }) {
         if (mine !== asked.current) return;
         setList(next);
         setFailure(undefined);
-        setPicked((p) => p ?? next.entries[0]?.runId);
         if (config === "")
           setNames([...new Map(next.entries.map((e) => [e.config, e.name] as const))]);
       })
@@ -155,245 +139,147 @@ export function RunHistory({ tabs }: { tabs: RunTabs }) {
     }
   };
 
-  const entries = list?.entries ?? [];
-  const at = Math.max(
-    0,
-    entries.findIndex((e) => e.runId === picked),
-  );
-  const active = entries[at];
-  // 그 구성이 아직 있는가 — 줄의 워크트리에서 읽는다.
-  const configs = useRpcQueryOn(
-    { client: active && projectId !== undefined ? client : undefined, key: connection.key },
-    "run.config.list",
-    { projectId: projectId ?? "", worktree: active?.worktree ?? null },
-    { retry: false },
-  ).data?.configs;
-  const known = configs?.some((c) => c.id === active?.config) ?? false;
-
-  const move = (e: KeyboardEvent) => {
-    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: entries.length - 1 }[e.key];
-    if (to === undefined || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
-    e.preventDefault();
-    const next = entries[Math.min(entries.length - 1, Math.max(0, to))];
-    if (!next) return;
-    setPicked(next.runId);
-    listRef.current
-      ?.querySelector(`[data-history-row="${CSS.escape(next.runId)}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+  /** 이 프로젝트의 기록을 모두 지운다. 이 창에 남은 끝난 실행의 콘솔도 닫는다 — 지운 것이 목록에 남지 않게. */
+  const clear = async () => {
+    if (!client || projectId === undefined) return;
+    await client.call("run.history.clear", { projectId });
+    for (const t of tabs.store.getState().tabs)
+      if (t.machine === machine && !isLive(t.run)) tabs.close(t.key);
+    setList((l) => l && { ...l, entries: [], more: false });
+    setConfig("");
+    setRound((n) => n + 1);
   };
 
-  const rerun = async (e: RunHistoryEntry) => {
+  return { machine, client, projectId, list, failure, names, config, setConfig, more, clear };
+}
+
+export type RunHistoryView = ReturnType<typeof useRunHistory>;
+
+/** 콘솔이 없는 지난 실행: 무엇이 언제 어떻게 끝났는지와 저장된 로그. */
+export function SavedRun({ past, tabs }: { past: PastRun; tabs: RunTabs }) {
+  const T = useRunStrings();
+  const H = T.history;
+  const locale = useI18n().locales[0];
+  const notify = useNotify();
+  const { entry, machine } = past;
+  const { client, projectId, key } = useCheckoutHost(machine);
+  const [busy, setBusy] = useState(false);
+  // 그 구성이 지금 없으면 다시 실행할 수 없다.
+  const configs = useRpcQueryOn(
+    { client: projectId !== undefined ? client : undefined, key },
+    "run.config.list",
+    { projectId: projectId ?? "", worktree: entry.worktree },
+    { retry: false },
+  ).data?.configs;
+  const known = configs?.some((c) => c.id === entry.config) ?? false;
+  const rerun = async () => {
     setBusy(true);
     try {
-      await tabs.startAgain(e, machine);
+      await tabs.startAgain(entry, machine);
     } catch (error) {
       notify({ level: "error", title: T.rerunFailed, body: errorText(error) });
     } finally {
       setBusy(false);
     }
   };
-
-  const clear = async () => {
-    if (!client || projectId === undefined) return;
-    try {
-      await client.call("run.history.clear", { projectId });
-      setPicked(undefined);
-      setConfig("");
-      setRound((n) => n + 1);
-    } catch (e) {
-      notify({ level: "error", title: H.clearFailed, body: errorText(e) });
-    }
-  };
-
-  if (!list)
-    return (
-      <div className="flex flex-1 items-center justify-center text-ui-muted-foreground">
-        {failure !== undefined && (
-          <span role="alert" className="text-ui-danger">
-            {H.listFailed(failure)}
-          </span>
-        )}
-      </div>
-    );
-  if (entries.length === 0 && config === "")
-    return (
-      <div
-        data-testid="run-history-empty"
-        className="flex flex-1 flex-col items-center justify-center gap-2 text-ui-muted-foreground"
+  const again = useSinglePress(() => void rerun());
+  return (
+    <div data-testid="run-history" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <RunHead
+        name={entry.name}
+        machine={machine}
+        facts={
+          <RunFacts
+            parts={[
+              historyTook(entry, H),
+              entry.launchedBy === "agent" ? T.launchedByAgent(entry.client) : undefined,
+              T.startedAt(historyTime(entry.startedAt, new Date(), locale, T)),
+              entry.cwd,
+            ]}
+          />
+        }
+        result={<RunResult entry={entry} />}
       >
-        <span>{list.enabled ? H.empty : H.off}</span>
-        {!list.enabled && (
-          <Button onClick={() => void registry.run("settings.open")}>
-            <Settings size={12} aria-hidden />
-            {H.openSettings}
+        {entry.kind !== "debug" && (
+          <Button
+            data-testid="run-history-rerun"
+            disabled={!known || busy}
+            title={configs && !known ? H.configGone : undefined}
+            onClick={again}
+          >
+            <RotateCw size={12} aria-hidden />
+            {T.toolbar.rerun}
           </Button>
         )}
-      </div>
-    );
-  return (
-    <div className="flex min-h-0 flex-1" data-testid="run-history">
-      <Split
-        direction="row"
-        panes={[
-          {
-            key: "list",
-            min: 160,
-            sized: { id: "run.history", label: P.runHistory, initial: { px: 320 } },
-            children: (
-              <>
-                <div className="flex flex-none items-center gap-1 border-b border-ui-border px-1 py-0.5">
-                  <NativeSelect
-                    size="sm"
-                    aria-label={H.filter}
-                    value={config}
-                    onChange={(e) => setConfig(e.target.value)}
-                  >
-                    <option value="">{H.all}</option>
-                    {names.map(([id, name]) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  {machine !== LOCAL_MACHINE && <MachineMark machine={machine} />}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    muted
-                    className="ml-auto"
-                    aria-label={H.clear}
-                    onClick={() => setClearing(true)}
-                  >
-                    <Trash2 size={13} aria-hidden />
-                  </Button>
-                </div>
-                {failure !== undefined && (
-                  <p role="alert" className="flex-none px-2 py-1 text-ui-danger">
-                    {H.listFailed(failure)}
-                  </p>
-                )}
-                <div className="min-h-0 flex-1 overflow-y-auto">
-                  <ul
-                    ref={listRef}
-                    role="listbox"
-                    tabIndex={0}
-                    aria-label={H.title}
-                    aria-activedescendant={active ? `${rowId}-${active.runId}` : undefined}
-                    onKeyDown={move}
-                    className={`${FOCUS_RING_THIN} focus-visible:ring-inset`}
-                  >
-                    {entries.map((e) => (
-                      <HistoryRow
-                        key={e.runId}
-                        id={`${rowId}-${e.runId}`}
-                        entry={e}
-                        selected={e === active}
-                        locale={locale}
-                        onSelect={() => setPicked(e.runId)}
-                      />
-                    ))}
-                  </ul>
-                  {list.more && (
-                    <Button variant="ghost" className="m-1" onClick={() => void more()}>
-                      {H.more}
-                    </Button>
-                  )}
-                </div>
-              </>
-            ),
-          },
-          {
-            key: "log",
-            min: 200,
-            children: active && (
-              <div className="flex min-w-0 flex-1 flex-col">
-                <div className="flex flex-none items-center gap-2 border-b border-ui-border px-2 py-0.5">
-                  <span className="flex-none font-medium">{active.name}</span>
-                  <span className="truncate text-ui-muted-foreground">
-                    {[
-                      active.launchedBy === "agent" ? T.launchedByAgent(active.client) : undefined,
-                      T.startedAt(historyTime(active.startedAt, new Date(), locale, T)),
-                      active.cwd,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  {active.outcome !== "running" && active.kind !== "debug" && (
-                    <Button
-                      className="ml-auto flex-none"
-                      data-testid="run-history-rerun"
-                      disabled={!known || busy}
-                      title={configs && !known ? H.configGone : undefined}
-                      onClick={() => void rerun(active)}
-                    >
-                      <RotateCw size={12} aria-hidden />
-                      {T.toolbar.rerun}
-                    </Button>
-                  )}
-                </div>
-                {active.log === "kept" ? (
-                  <SavedLog entry={active} machine={machine} tabs={tabs} />
-                ) : (
-                  <NoLog text={H.noLog(active.log)} />
-                )}
-              </div>
-            ),
-          },
-        ]}
-      />
-      {clearing && (
-        <ConfirmDialog
-          danger
-          testId="run-history-clear"
-          title={H.clearTitle}
-          description={H.clearBody}
-          confirmLabel={H.clearConfirm}
-          cancelLabel={T.close.cancel}
-          onAnswer={(ok) => {
-            setClearing(false);
-            if (ok) void clear();
-          }}
-        />
+      </RunHead>
+      {entry.log === "kept" ? (
+        <SavedLog entry={entry} machine={machine} tabs={tabs} />
+      ) : (
+        <NoLog text={H.noLog(entry.log)} />
       )}
     </div>
   );
 }
 
-function HistoryRow({
-  id,
-  entry: e,
-  selected,
-  locale,
-  onSelect,
-}: {
-  id: string;
-  entry: RunHistoryEntry;
-  selected: boolean;
-  locale: string | undefined;
-  onSelect(): void;
-}) {
+const TONES: Readonly<Record<RunTone, string>> = {
+  danger: "text-ui-danger",
+  warning: "text-ui-warning",
+  muted: "text-ui-muted-foreground",
+};
+
+/** 로그 위의 결과. 잘 끝난 것도 종료 코드를 적는다. */
+export function RunResult({ entry }: { entry: RunHistoryEntry }) {
   const T = useRunStrings();
+  const text = historyResult(entry, T);
   return (
-    <li
-      id={id}
-      role="option"
-      aria-selected={selected}
-      data-history-row={e.runId}
-      onClick={onSelect}
-      className={`flex cursor-default flex-col gap-0.5 px-2 py-1 ${selected ? "bg-ui-active text-ui-foreground" : "hover:bg-ui-hover"}`}
-    >
-      <span className="flex items-center gap-1.5">
-        <span aria-hidden className={`size-1.5 flex-none rounded-full ${dotClass(e)}`} />
-        <span className="truncate">{e.name}</span>
-        <span className="ml-auto flex-none text-ui-muted-foreground">{historyResult(e, T)}</span>
+    <span data-testid="run-tab-exit" className={`flex-none ${TONES[endTone(entry) ?? "muted"]}`}>
+      {entry.unexpectedExit && entry.exit ? `${text} · ${T.exit(entry.exit)}` : text}
+    </span>
+  );
+}
+
+/** 목록의 줄에 적는 결과. 잘 끝났으면 없다. */
+export function RunRowResult({ entry }: { entry: RunHistoryEntry }) {
+  const T = useRunStrings();
+  const tone = endTone(entry);
+  return tone && <span className={`flex-none ${TONES[tone]}`}>{historyResult(entry, T)}</span>;
+}
+
+export function RunFacts({ parts }: { parts: readonly (string | null | undefined)[] }) {
+  const text = parts.filter(Boolean).join(" · ");
+  // 60 px 도 남지 않으면 반쪽 글자 대신 아무것도 보이지 않는다: 글이 다음 줄로 넘어가 가려진다.
+  return (
+    <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap overflow-hidden text-ui-muted-foreground">
+      <span aria-hidden className="h-[1lh] w-0" />
+      <span className="min-w-0 flex-[1_1_60px] truncate" title={text}>
+        {text}
       </span>
-      <span className="flex items-center gap-1 pl-3 text-ui-muted-foreground">
-        {e.launchedBy === "agent" && <Bot size={11} aria-label={T.launchedByAgent(e.client)} />}
-        {[historyTime(e.startedAt, new Date(), locale, T), historyTook(e, T.history)]
-          .filter(Boolean)
-          .join(" · ")}
-      </span>
-    </li>
+    </span>
+  );
+}
+
+/** 오른쪽 칸의 머리: 이름 · 상태 · 사실, 그리고 오른쪽 끝의 단추. */
+export function RunHead({
+  name,
+  machine,
+  result,
+  facts,
+  children,
+}: {
+  name: string;
+  machine: string;
+  result?: ReactNode;
+  facts: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-[26px] flex-none items-center gap-2 border-b border-ui-border px-2 py-0.5">
+      <span className="max-w-[40%] flex-none truncate font-medium">{name}</span>
+      {machine !== LOCAL_MACHINE && <MachineMark machine={machine} />}
+      {result}
+      {facts}
+      <div className="ml-auto flex flex-none items-center gap-0.5">{children}</div>
+    </div>
   );
 }
 

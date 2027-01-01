@@ -27,7 +27,6 @@ function remoteEnd(end: RunRemoteEnd): string {
 
 export function runStrings(t: Translate) {
   return {
-    tabs: t("run-tabs-label"),
     empty: t("run-empty"),
     noHost: t("run-no-host"),
     state: (state: RunState) => t("run-state", { state }),
@@ -48,6 +47,7 @@ export function runStrings(t: Translate) {
     startedAt: (time: string) => t("run-started-at", { time }),
     closeTab: (name: string) => t("run-close-tab", { name }),
     toolbar: {
+      label: t("run-toolbar-label"),
       rerun: t("run-rerun"),
       stop: t("run-stop"),
       scrollLock: t("run-scroll-lock"),
@@ -71,10 +71,10 @@ export function runStrings(t: Translate) {
       log: t("run-waiting-log"),
     },
     history: {
-      title: t("run-history-title"),
+      live: t("run-list-live"),
+      past: t("run-list-past"),
       all: t("run-history-all"),
       filter: t("run-history-filter"),
-      empty: t("run-history-empty"),
       off: t("run-history-off"),
       openSettings: t("run-history-open-settings"),
       yesterday: t("run-history-yesterday"),
@@ -187,6 +187,7 @@ export function runStrings(t: Translate) {
       readFailed: (detector: string, message: string) =>
         t("run-picker-read-failed", { detector, message }),
       run: t("run-picker-run"),
+      runNow: (name: string) => t("run-picker-run-now", { name }),
       debug: t("run-picker-debug"),
       debugNone: t("run-picker-debug-none"),
       debugActiveOnly: t("run-picker-debug-active-only"),

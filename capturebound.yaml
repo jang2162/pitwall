@@ -15,6 +15,6 @@ screens:
   - { key: project/db-console, name: DB 콘솔 }
   - { key: project/db-connection, name: DB 연결 창 }
   - { key: project/agent-approval, name: 에이전트 승인 창 }
-  - { key: settings/global, name: 전역 설정 }
-  - { key: settings/agents, name: MCP 설정 }
-  - { key: settings/project, name: 프로젝트 설정 }
+  - { key: settings/global, name: 설정 · 외관과 언어 }
+  - { key: settings/agents, name: 설정 · 권한과 툴 }
+  - { key: settings/project, name: 설정 · 프로젝트별 설정 }

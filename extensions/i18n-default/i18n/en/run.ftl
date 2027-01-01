@@ -3,7 +3,10 @@
 
 ## Run tool window
 
-run-tabs-label = Runs
+# The two groups of the Run tool window
+run-list-live = Running
+run-list-past = Past Runs
+run-toolbar-label = Run log tools
 run-empty = Nothing has run yet
 run-no-host = Cannot show runs: not connected to the Host
 # $state: running, stopping or exited
@@ -197,6 +200,7 @@ run-picker-reread-tasks = Read { $detector } tasks again
 # $detector: as above, $message: why
 run-picker-read-failed = Could not read the { $detector } tasks: { $message }
 run-picker-run = Run
+run-picker-run-now = Run “{ $name }”
 run-picker-debug = Debug
 run-picker-debug-none = This configuration has no [debug] section
 run-picker-debug-install-path = If { $machine } cannot download it, install the adapter there yourself and set its path in that machine's settings: [dap.{ $adapter }] path
@@ -418,10 +422,8 @@ run-unexpected-title = The server exited unexpectedly: { $name }
 run-waiting-for = Waiting for { $server } to be ready. { $config } starts after that.
 run-waiting-port = port { $port }
 run-waiting-log = checking the log
-run-history-title = History
 run-history-all = All configurations
 run-history-filter = Filter by configuration
-run-history-empty = No past runs
 run-history-off = Saving the run history is turned off
 run-history-open-settings = Open Settings
 run-history-yesterday = Yesterday

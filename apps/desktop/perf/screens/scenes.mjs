@@ -171,7 +171,8 @@ export const SCENES = {
       await p.locator("[data-settings-nav=project]").click();
       await p.getByRole("option", { name: "billing-api" }).waitFor({ state: "attached" });
       await p.getByRole("combobox", { name: "프로젝트" }).selectOption("p1");
-      await p.getByText("files.exclude").waitFor();
+      // 같은 키가 전역 설정에도 그려져 있다.
+      await p.locator("[data-settings-keys=project]").getByText("files.exclude").waitFor();
     },
   },
   "dialog-new-file": {

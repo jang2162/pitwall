@@ -1077,7 +1077,8 @@ pane-redis-keys = Key list width
 pane-redis-console = Command console height
 pane-cell-detail = Cell details width
 pane-cell-editor = Value editor width
-pane-run-history = Run history width
+pane-run-list = Run list width
+pane-run-list-rows = Run list height
 pane-frames = Frames width
 pane-find-preview = Preview height
 

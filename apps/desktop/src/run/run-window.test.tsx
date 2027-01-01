@@ -26,6 +26,7 @@ import { clearToasts, toastTexts } from "../test-support/toasts";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { runInfo } from "./fake-run-host";
+import { DOUBLE_PRESS_MS } from "../ui/single-press";
 import { windowRuns } from "./run-tabs";
 import { runStrings } from "./strings";
 import { act, endTest, it } from "../test-support/ended-test";
@@ -254,19 +255,21 @@ it("shows a reloaded window the output its runs printed before", async () => {
   });
   await settle();
   expect(tabEls().map((t) => t.dataset.runId)).toEqual(["r1"]);
-  expect(tabEls()[0]!.querySelector("[data-testid=run-tab-exit]")?.textContent).toBe("종료 코드 0");
+  // 잘 끝난 것은 줄에 적지 않는다. 로그 위의 줄이 말한다.
+  expect(tabEls()[0]!.textContent).not.toContain("종료 코드");
+  expect(byTestId("run-tab-exit")?.textContent).toBe("종료 코드 0");
   const term = windowRuns().console("r1")!.term;
   expect(term.buffer.active.getLine(0)!.translateToString(true)).toBe("VITE ready in 300 ms");
 });
 
-it("moves through the run toolbar with ↑ / ↓ after one Tab (19-v1-plan V1-45)", async () => {
+it("moves through the run toolbar with ← / → after one Tab (19-v1-plan V1-45)", async () => {
   await mount();
   await openRunToolWindow();
   await vi.waitFor(() => expect(host.runSubscriptions.length).toBeGreaterThan(0));
   await act(async () => event("run.started", runInfo({ runId: "a1", name: "test" })));
   await settle();
   expectRovingToolbar(
-    document.querySelector<HTMLElement>('[role="toolbar"][aria-orientation="vertical"]')!,
+    document.querySelector<HTMLElement>('[role="toolbar"][aria-label="실행 로그 도구"]')!,
   );
 });
 
@@ -555,7 +558,6 @@ function historyHost(entries: RunHistoryEntry[], more: Partial<RunHistoryList> =
 async function openHistory() {
   await mount();
   await openRunToolWindow();
-  await click(byTestId("run-history-tab"));
   await settle();
 }
 
@@ -565,29 +567,41 @@ it("lists the past runs with their results and shows the saved log of the picked
     pastRun("h2", { outcome: "unknown", exit: null, endedAt: null, log: "lost" }),
     pastRun("h3", { unexpectedExit: true }),
     pastRun("h4", { stopped: true, exit: { code: null, signal: "Terminated: 15" } }),
+    pastRun("h5"),
   ]);
   await openHistory();
+  const day = new Date(Date.UTC(2026, 10, 18, 9, 30)).toLocaleDateString("ko", {
+    month: "short",
+    day: "numeric",
+  });
+  // 잘못된 것만 줄에 적는다. 걸린 시간과 「종료 코드 0」 은 로그 위에 있다.
   expect(rows().map((r) => r.querySelector(".ml-auto")?.textContent)).toEqual([
-    "종료 코드 1",
-    "결과를 알 수 없음",
-    "예기치 않게 종료됨",
-    "중지됨",
+    `종료 코드 1${day}`,
+    `결과를 알 수 없음${day}`,
+    `예기치 않게 종료됨${day}`,
+    `중지됨${day}`,
+    day,
   ]);
-  expect(rows()[0]!.textContent).toContain("1분 5초");
-  expect(rows()[0]!.querySelector("[aria-label]")?.getAttribute("aria-label")).toContain("claude");
+  expect(rows()[0]!.querySelector("svg[aria-label]")?.getAttribute("aria-label")).toContain(
+    "claude",
+  );
+  expect(byTestId("run-tab-exit")!.textContent).toBe("종료 코드 1");
+  expect(byTestId("run-history")!.textContent).toContain("1분 5초");
   expect(sent("run.history.log")).toEqual([{ projectId: "p1", runId: "h1" }]);
   await click(rows()[1]);
   expect(byTestId("run-history-log")).toBeNull();
   expect(byTestId("run-history")!.textContent).toContain(
     "Pitwall이 예기치 않게 종료되어 로그가 없습니다",
   );
+  await click(rows()[4]);
+  expect(byTestId("run-tab-exit")!.textContent).toBe("종료 코드 0");
 });
 
 it("walks the list with the arrow keys and keeps the picked run when a new one appears", async () => {
   const entries = [pastRun("h1"), pastRun("h2"), pastRun("h3")];
   historyHost(entries);
   await openHistory();
-  const list = document.querySelector('[role=listbox][aria-label="기록"]')!;
+  const list = rows()[0]!.closest("[role=listbox]")!;
   expect((list as HTMLElement).tabIndex).toBe(0);
   await press(list, "ArrowDown");
   expect(picked()).toBe("h2");
@@ -617,87 +631,161 @@ it("walks the list with the arrow keys and keeps the picked run when a new one a
   expect(picked()).toBe("h1");
 });
 
-it("moves along the tabs with ← / → and Home / End, the history tab included", async () => {
-  historyHost([pastRun("h1")]);
+it("walks from the running ones into the past ones with the arrow keys, showing each", async () => {
+  historyHost([pastRun("h1"), pastRun("h2")]);
   host.runs = [runInfo({ runId: "r1", name: "one" }), runInfo({ runId: "r2", name: "two" })];
   await mount();
   await openRunToolWindow();
-  const heads = () => [...document.querySelectorAll<HTMLElement>("[data-tab-head]")];
-  await vi.waitFor(() => expect(heads()).toHaveLength(3));
-  expect(heads().filter((h) => h.tabIndex === 0)).toHaveLength(1);
-  heads()[1]!.focus();
-  await press(heads()[1]!, "ArrowRight");
-  expect(document.activeElement).toBe(byTestId("run-history-tab"));
-  expect(byTestId("run-history-tab")!.getAttribute("aria-selected")).toBe("true");
-  expect(heads().map((h) => h.tabIndex)).toEqual([-1, -1, 0]);
-  await press(document.activeElement!, "ArrowRight");
-  expect(document.activeElement).toBe(heads()[0]);
-  expect(windowRuns().store.getState().activeKey).toBe("r1");
+  await vi.waitFor(() => expect(tabEls()).toHaveLength(2));
+  await vi.waitFor(() => expect(rows()).toHaveLength(2));
+  const lists = () => [...document.querySelectorAll<HTMLElement>("[data-testid=run-list] ul")];
+  const names = lists().map(
+    (l) => document.getElementById(l.getAttribute("aria-labelledby")!)?.textContent,
+  );
+  expect(names).toEqual(["실행 중 2", "지난 실행"]);
+  // Tab 이 멈추는 묶음은 고른 줄이 있는 하나다.
+  await act(async () => windowRuns().activate("r2"));
+  expect(lists().map((l) => l.tabIndex)).toEqual([0, -1]);
+  lists()[0]!.focus();
+  await press(document.activeElement!, "ArrowDown");
+  expect(document.activeElement).toBe(lists()[1]);
+  expect(lists().map((l) => l.tabIndex)).toEqual([-1, 0]);
+  expect(picked()).toBe("h1");
+  expect(byTestId("run-history-log")!.dataset.runId).toBe("h1");
+  await press(document.activeElement!, "ArrowUp");
+  expect(document.activeElement).toBe(lists()[0]);
+  expect(windowRuns().store.getState().activeKey).toBe("r2");
   expect(byTestId("run-history")).toBeNull();
   await press(document.activeElement!, "End");
-  expect(byTestId("run-history-tab")!.getAttribute("aria-selected")).toBe("true");
+  expect(picked()).toBe("h2");
+  await press(document.activeElement!, "Home");
+  expect(windowRuns().store.getState().activeKey).toBe("r1");
+  expect(tabEls()[0]!.getAttribute("aria-selected")).toBe("true");
 });
 
-it("goes to a tab from anywhere on its head, and leaves its buttons to their own work", async () => {
+it("moves a run that ends down to the past ones and keeps its console in view", async () => {
+  const entries = [pastRun("h1")];
+  historyHost(entries);
+  const run = runInfo({ runId: "r1", name: "one", startedAt: Date.now() });
+  host.runs = [run];
+  await mount();
+  await openRunToolWindow();
+  await vi.waitFor(() => expect(tabEls()).toHaveLength(1));
+  expect(tabEls()[0]!.dataset.state).toBe("running");
+  const ended = { ...run, state: "exited" as const, exit: { code: 1, signal: null } };
+  // 기록이 그것을 아는 것과 아직 모르는 것 모두에서 한 줄이고, 보던 콘솔은 그대로다.
+  for (const known of [false, true]) {
+    if (known)
+      entries.unshift(
+        pastRun("r1", { name: "one", startedAt: run.startedAt, exit: { code: 1, signal: null } }),
+      );
+    await act(async () => event("run.exited", { ...ended, logEnd: known ? 1 : 0 }));
+    await settle();
+    expect(
+      rows().map((r) => r.dataset.historyRow),
+      String(known),
+    ).toEqual(["r1", "h1"]);
+    expect(rows()[0]!.textContent).toContain("종료 코드 1");
+    expect(picked(), String(known)).toBe("r1");
+    expect(byTestId("run-history"), String(known)).toBeNull();
+    expect(byTestId("run-view")).not.toBeNull();
+  }
+});
+
+it("lists an ended run without a history, and takes it off when it is closed", async () => {
+  historyHost([], { enabled: false });
   host.runs = [
-    runInfo({ runId: "r1", name: "one", state: "exited", exit: { code: 143, signal: null } }),
+    runInfo({ runId: "r1", name: "one", state: "exited", exit: { code: 0, signal: null } }),
+  ];
+  await mount();
+  await openRunToolWindow();
+  await vi.waitFor(() => expect(rows()).toHaveLength(1));
+  await click(buttonNamed("‘one’ 닫기"));
+  expect(rows()).toHaveLength(0);
+  expect(byTestId("run-history-empty")!.textContent).toContain("실행한 작업이 없습니다");
+});
+
+it("stops only what runs, above its log, and keeps the trash of the history apart", async () => {
+  historyHost([pastRun("h1")]);
+  host.answers["run.stop"] = () => runInfo({ runId: "r1", name: "one", state: "stopping" });
+  host.answers["run.history.clear"] = () => 1;
+  host.runs = [runInfo({ runId: "r1", name: "one" })];
+  await mount();
+  await openRunToolWindow();
+  await vi.waitFor(() => expect(rows()).toHaveLength(1));
+  // 목록 안에는 멈추는 단추도, 줄마다 지우는 단추도 없다.
+  const inList = [...byTestId("run-list")!.querySelectorAll("button")];
+  expect(inList.map((b) => b.getAttribute("aria-label"))).toEqual(["기록 삭제"]);
+  await click(buttonNamed("중지"));
+  expect(sent("run.stop")).toEqual([{ runId: "r1" }]);
+  expect(tabEls()[0]!.textContent).toContain("중지 중");
+  // 지난 실행에는 중지가 없다.
+  await click(rows()[0]);
+  const shown = byTestId("run-history")!;
+  expect(buttonNamed("중지", shown)).toBeUndefined();
+  expect(buttonNamed("다시 실행", shown)).toBeDefined();
+  expect(sent("run.history.clear")).toEqual([]);
+});
+
+it("starts a run again once when the button is pressed twice", async () => {
+  host.runs = [runInfo({ runId: "r1", name: "one" })];
+  host.answers["run.restart"] = () => runInfo({ runId: "r2", name: "one", restartOf: "r1" });
+  await mount();
+  await openRunToolWindow();
+  await vi.waitFor(() => expect(tabEls()).toHaveLength(1));
+  const again = buttonNamed("다시 실행")!;
+  // 첫 누름의 일이 둘째 누름보다 먼저 끝나도 한 번이다.
+  await act(async () => again.click());
+  await vi.waitFor(() => expect(tabEls()[0]!.dataset.runId).toBe("r2"));
+  await act(async () => again.click());
+  await settle();
+  expect(sent("run.restart")).toHaveLength(1);
+  // 나중에 다시 누르면 또 실행한다.
+  const later = performance.now() + DOUBLE_PRESS_MS;
+  vi.spyOn(performance, "now").mockReturnValue(later);
+  await act(async () => again.click());
+  await settle();
+  expect(sent("run.restart")).toHaveLength(2);
+});
+
+it("keeps the past run being read when an agent starts one, and goes to one the person starts", async () => {
+  historyHost([pastRun("h1")]);
+  await openHistory();
+  expect(byTestId("run-history-log")!.dataset.runId).toBe("h1");
+  const agent = { kind: "agent" as const, session: "s", client: "claude" };
+  await act(async () => event("run.started", runInfo({ runId: "a1", launchedBy: agent })));
+  await settle();
+  expect(tabEls().map((t) => t.dataset.runId)).toEqual(["a1"]);
+  expect(byTestId("run-history-log")!.dataset.runId).toBe("h1");
+  await act(async () => event("run.started", runInfo({ runId: "p1" })));
+  await settle();
+  expect(byTestId("run-history")).toBeNull();
+  expect(windowRuns().store.getState().activeKey).toBe("p1");
+});
+
+it("writes the state of a run into its line, where a screen reader finds it", async () => {
+  historyHost([pastRun("h1", { exit: { code: 143, signal: null } })]);
+  host.runs = [
     runInfo({
-      runId: "r2",
-      name: "two",
-      ports: [{ port: 6006, addresses: ["0.0.0.0"], allAddresses: true }],
+      runId: "r1",
+      name: "one",
+      ports: [1, 2, 3].map((n) => ({
+        port: 5170 + n,
+        addresses: ["127.0.0.1"],
+        allAddresses: false,
+      })),
     }),
   ];
   await mount();
   await openRunToolWindow();
-  await vi.waitFor(() => expect(tabEls()).toHaveLength(2));
-  const [one, two] = tabEls() as [HTMLElement, HTMLElement];
-  const active = () => windowRuns().store.getState().activeKey;
-  const click = (el: Element) => act(async () => (el as HTMLElement).click());
-  const port = two.querySelector<HTMLElement>("[data-testid=run-tab-port]")!;
-  const places: [string, HTMLElement, Element][] = [
-    ["the state dot", one, one.querySelector(".rounded-full")!],
-    ["the exit code", one, one.querySelector("[data-testid=run-tab-exit]")!],
-    ["the padding", one, one],
-    ["beside the port", two, port.parentElement!],
-    ["the name", two, two.querySelector("[data-tab-head]")!],
-  ];
-  for (const [where, head, el] of places) {
-    const [key, other] = head === one ? ["r1", "r2"] : ["r2", "r1"];
-    await act(async () => windowRuns().activate(other!));
-    await click(el);
-    expect(active(), where).toBe(key);
-  }
-  // 「기록」 을 보는 중에도 탭의 여백이 그 탭으로 데려간다.
-  await click(byTestId("run-history-tab")!);
-  await click(one);
-  expect(byTestId("run-history")).toBeNull();
-  // 포트는 주소를 열기만, 닫기는 닫기만 한다.
-  const openUrl = vi.spyOn(windowRuns(), "openUrl").mockImplementation(() => {});
-  await click(port.querySelector("[data-testid=run-port-all-addresses]")!);
-  expect(openUrl).toHaveBeenCalledOnce();
-  expect(active()).toBe("r1");
-  await act(async () => windowRuns().activate("r2"));
-  await click(one.querySelector('[aria-label="‘one’ 닫기"]')!);
-  expect(tabEls().map((t) => t.dataset.runId)).toEqual(["r2"]);
-  expect(active()).toBe("r2");
-});
-
-it("gives the tab role to the element that takes the focus", async () => {
-  host.runs = [
-    runInfo({ runId: "r1", name: "one", state: "exited", exit: { code: 143, signal: null } }),
-  ];
-  await mount();
-  await openRunToolWindow();
-  await vi.waitFor(() => expect(tabEls()).toHaveLength(1));
-  const tab = tabEls()[0]!.querySelector<HTMLElement>("[data-tab-head]")!;
-  expect(tab.getAttribute("role")).toBe("tab");
-  expect(tab.getAttribute("aria-selected")).toBe("true");
-  // 탭의 아래 요소는 낭독기에 이름으로만 전해진다 — 닫기 버튼은 탭 밖에 있어야 읽힌다.
-  expect(document.querySelector("[role=tablist] [role=tab] button")).toBeNull();
-  const described = tab.getAttribute("aria-describedby")!.split(" ");
-  expect(described.map((id) => document.getElementById(id)?.textContent).join(" ")).toContain(
-    "종료 코드 143",
-  );
+  await vi.waitFor(() => expect(rows()).toHaveLength(1));
+  const dot = (row: Element) => row.querySelector("[role=img]")?.getAttribute("aria-label");
+  expect(dot(tabEls()[0]!)).toBe("실행 중");
+  expect(dot(rows()[0]!)).toBe("종료 코드 143");
+  // 줄에는 포트를 글로만 적는다. 여는 단추는 로그 위에 있다.
+  expect(tabEls()[0]!.textContent).toContain(":5171 :5172 +1");
+  expect(tabEls()[0]!.querySelector("button")).toBeNull();
+  expect(document.querySelectorAll("[data-testid=run-tab-port]")).toHaveLength(3);
 });
 
 it("asks before it deletes the history, starting at cancel, and a double click does not answer", async () => {
@@ -728,7 +816,7 @@ it("asks before it deletes the history, starting at cancel, and a double click d
   });
   await settle();
   expect(sent("run.history.clear")).toEqual([{ projectId: "p1" }]);
-  expect(byTestId("run-history-empty")!.textContent).toBe("실행 기록이 없습니다");
+  expect(byTestId("run-history-empty")!.textContent).toBe("실행한 작업이 없습니다");
 });
 
 it("says a copy goes with the history, and shows why it could not be deleted", async () => {

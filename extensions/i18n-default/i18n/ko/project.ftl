@@ -1037,7 +1037,8 @@ pane-redis-keys = 키 목록 너비
 pane-redis-console = 명령 콘솔 높이
 pane-cell-detail = 셀 상세 너비
 pane-cell-editor = 값 편집 너비
-pane-run-history = 실행 기록 너비
+pane-run-list = 실행 목록 너비
+pane-run-list-rows = 실행 목록 높이
 pane-frames = 프레임 너비
 pane-find-preview = 미리보기 높이
 

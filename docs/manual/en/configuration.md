@@ -204,7 +204,7 @@ A personal file (`*.local.toml`) can change a run configuration or a database co
 
 ## Run history
 
-Open **History** at the right end of the tabs in the **Run** tool window to see past runs and their logs. In a project on a remote machine, it shows the history of that machine.
+The list on the left of the **Run** tool window shows running and past runs together. Select one under **Past Runs** to see its log on the right. Its duration and exit code are above the log. In a project on a remote machine, it shows the history of that machine.
 
 Pitwall keeps who started a run, where, when, how long it took and its exit code for 90 days. It saves the last 1 MiB of the log for 7 days, for the latest 20 finished runs of each project and up to 200 MiB in total. Logs of `sql` configurations are not saved, because they hold query results.
 
@@ -217,7 +217,7 @@ Before it saves a log, Pitwall masks:
 > [!WARNING]
 > Masking is not complete. It misses values shorter than 6 characters, values printed in another form such as a hash, and secrets that the program creates or reads itself. If your logs can hold such secrets, set `run.history.logs = false`.
 
-To stop saving, turn off **Save run history** or **Save logs of finished runs** in the **Run** section of Settings. To delete what is already saved, use the trash button in **History**.
+To stop saving, turn off **Save run history** or **Save logs of finished runs** in the **Run** section of Settings. To delete what is already saved, use the trash button next to **Past Runs**.
 
 The files are in `~/.local/state/pitwall/runs/`. Only your user account can read them.
 

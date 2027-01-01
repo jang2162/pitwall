@@ -4,6 +4,7 @@
 // - 고르기 팝업은 세 묶음이다: 쓸 수 있는 구성(프로필이 있으면 프로필마다 한 줄) · 감지된 태스크 · 쓸 수 없는 구성(까닭 — 고를 수
 //   없다). 감지된 태스크는 바로 띄우지 않고 「구성으로 저장」 이다(코디네이터 판정 2026-11-19 — `run.start` 가 감지 열쇠를 받지
 //   않는다). gradle · maven · mise 태스크는 「태스크 읽기」 를 누를 때만 읽는다(D70).
+//   쓸 수 있는 구성의 줄은 앞의 ▶ 가 고르고 바로 띄우고, 이름은 고르기만 한다.
 // - 띄우기는 `run.start`(첫 실행 확인 — run-confirm.ts), `sql` 구성은 `run.sql.start`(위험 확인 — sql-run.ts). 띄운 실행은 곧바로
 //   「실행」 툴 윈도우의 탭이 된다(`windowRuns().upsert`, M6-06).
 // - **대상 체크아웃**(18-m7-plan M7-14 ①): 구성 이름 앞의 고르기(run/target.tsx — 기본 활성 체크아웃)가 고른 체크아웃의 머신 연결로
@@ -276,10 +277,14 @@ export function RunChooser({
   useEffect(() => {
     void configs.reload();
   }, [configs]);
-  const pick = (entry: RunConfigEntry, profile: string | null) => {
+  const picked = useRef(false);
+  const pick = (entry: RunConfigEntry, profile: string | null, run = mode === "run") => {
+    // 팝업이 사라지기 전의 둘째 누름은 버린다 — 두 번 누르기가 두 번 띄우지 않게.
+    if (picked.current) return;
+    picked.current = true;
     configs.select({ id: entry.id, profile });
     onClose();
-    if (mode === "run") onRun(entry, profile);
+    if (run) onRun(entry, profile);
   };
   const current = configs.current();
   const taken = [...usable.map((c) => c.id), ...unusable.map((u) => u.id)];
@@ -334,7 +339,10 @@ export function RunChooser({
                 className={SEARCH_ITEM_CLASS}
                 onSelect={() => pick(entry, profile)}
               >
-                <Play size={12} aria-hidden />
+                <RunNow
+                  label={T.runNow(targetLabel(T, entry, profile))}
+                  onRun={() => pick(entry, profile, true)}
+                />
                 <span className="truncate">{targetLabel(T, entry, profile)}</span>
                 <span className="ml-auto text-ui-sm text-ui-muted-foreground">
                   {entry.config.type}
@@ -441,6 +449,30 @@ export function RunChooser({
           ))}
       </Command.Group>
     </SearchPopup>
+  );
+}
+
+/**
+ * 줄 앞의 ▶: 고르고 바로 띄운다. 이름은 고르기만 한다(`mode` 가 `select` 일 때). 누르는 자리는 줄의 나머지와 겹치지 않는다. 키보드로는
+ * ⌃⌥R 이 같은 일을 하므로 Tab 이 서지 않는다.
+ */
+function RunNow({ label, onRun }: { label: string; onRun(): void }) {
+  return (
+    <button
+      type="button"
+      data-run-now=""
+      tabIndex={-1}
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        // 줄의 고르기(`Command.Item`)까지 가면 한 번 누름에 두 번 고른다.
+        e.stopPropagation();
+        onRun();
+      }}
+      className="-ml-1.5 flex size-[22px] flex-none items-center justify-center rounded-sm text-ui-muted-foreground hover:bg-ui-hover hover:text-ui-foreground"
+    >
+      <Play size={12} aria-hidden />
+    </button>
   );
 }
 
