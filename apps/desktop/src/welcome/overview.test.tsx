@@ -865,6 +865,34 @@ it("the history pages, filters, and offers no way to allow again", async () => {
   expect(document.body.textContent).toContain(S.historyNoMatch);
 });
 
+it("says what each past request was about, without the text of the SQL", async () => {
+  host.history = [
+    past(1, { tool: "run_start", args: '{"projectId":"a","configId":"api"}' }),
+    past(2, { tool: "db_execute", args: '{"connectionId":"dev","sql":"[42 chars]"}' }),
+    past(3, { tool: "ssh_run", args: '{"host":"web-1","script":"df -h"}' }),
+    past(4, { tool: "flow_run", args: '{"id":"reissue","inputs":{}}' }),
+    past(5, { tool: "settings_set", args: '{"key":"ui.theme","value":"dark"}' }),
+    past(6, { tool: "breakpoint_set", args: '{"path":"src/app.rs","line":12}' }),
+    // Host 가 길어서 자른 요약은 JSON 이 아니다.
+    past(7, { tool: "db_query", args: '{"connectionId":"dev","params":{"a":"…' }),
+    past(8, { tool: "ssh_run", args: '{"host":"web\\u202e-1"}' }),
+  ];
+  await mount();
+  await click(nav(S.history));
+  const target = (i: number) =>
+    historyLines()[i]!.querySelector("[data-testid=overview-history-target]")?.textContent;
+  expect(historyLines().map((_, i) => target(i))).toEqual([
+    "api",
+    "dev",
+    "web-1",
+    "reissue",
+    "ui.theme",
+    "src/app.rs:12",
+    undefined,
+    "web⟨U+202E⟩-1",
+  ]);
+});
+
 /** 붙어 있는 머신 하나를 둔다. */
 function far(machine: string, requests: McpWaitingRequest[], over: Partial<FarHost> = {}): FarHost {
   const made: FarHost = {

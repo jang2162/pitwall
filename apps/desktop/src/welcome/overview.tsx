@@ -810,6 +810,7 @@ export function RequestHistory({
             </span>
             <span className="flex min-w-0 flex-1 basis-[160px] items-baseline gap-2 overflow-hidden">
               <AgentText text={r.tool} className="max-w-[60%] flex-none font-mono text-ui-sm" />
+              <RequestTarget row={r} />
               {r.client === null ? (
                 <span className="min-w-0 truncate text-ui-sm text-ui-muted-foreground">
                   {M.approval.unknownAgent}
@@ -844,4 +845,39 @@ export function RequestHistory({
       )}
     </Section>
   );
+}
+
+function RequestTarget({ row }: { row: McpRequestRow }) {
+  const target = requestTarget(row);
+  if (target === undefined) return null;
+  return (
+    <span data-testid="overview-history-target" className="flex min-w-0 text-ui-sm">
+      <AgentText text={target} />
+    </span>
+  );
+}
+
+/** 그 툴이 겨누는 것의 인자 이름. 앞의 것이 먼저다. */
+const TARGETS = ["host", "configId", "connectionId", "id", "path", "root"] as const;
+
+/**
+ * 무엇을 겨눈 요청인가(구성 · 연결 · 호스트 · 흐름 · 파일). 인자 요약에는 SQL 이 없고 글자 수만 있다 — 명령과 값은 여기 보이지 않는다.
+ * 길어서 잘린 요약은 JSON 이 아니라 아무것도 보이지 않는다.
+ */
+function requestTarget({ tool, args }: McpRequestRow): string | undefined {
+  let named: Record<string, unknown>;
+  try {
+    named = JSON.parse(args) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  // `key` 는 Redis 툴에서는 데이터의 키다.
+  if (tool === "settings_set" || tool === "settings_get")
+    return typeof named.key === "string" ? named.key : undefined;
+  for (const name of TARGETS) {
+    const value = named[name];
+    if (typeof value !== "string" || value === "") continue;
+    return name === "path" && typeof named.line === "number" ? `${value}:${named.line}` : value;
+  }
+  return undefined;
 }
