@@ -64,12 +64,27 @@ search-tab-files = 파일
 search-tab-actions = 액션
 search-tab-projects = 프로젝트
 search-tab-branches = 브랜치
-search-tab-db-objects = DB 객체
-search-placeholder-all = 파일 · 심볼 · 액션 · 프로젝트 · 브랜치 · DB 객체
+search-tab-runs = 실행
+search-tab-db = DB
+# 전체 탭의 묶음 제목
+search-recent-runs = 최근 실행
+search-queries = 저장한 쿼리
+search-db-objects = 테이블 · 뷰
+search-settings = 설정
+# 실행 구성의 줄 끝: 고르면 바로 실행한다. 흐름의 줄 끝: 고르면 연다
+search-run-now = 실행
+search-open = 열기
+search-flow = 흐름 · { $steps }단계
+# $what 은 실행 구성의 종류(npm, cargo …), $machine 은 실행할 머신의 이름
+search-on-machine = { $what } · { $machine }
+# $group 은 설정 창의 메뉴 이름
+search-setting-in = 설정 › { $group }
+search-placeholder-all = 파일 · 심볼 · 실행 · DB · 설정 · 액션 · 프로젝트 · 브랜치
 search-placeholder-files = 파일 이름(이름:줄)
 search-placeholder-projects = 프로젝트 이름
 search-placeholder-branches = 브랜치 · 태그 이름
-search-placeholder-db-objects = 테이블 · 뷰 이름(탐색기에서 불러온 것만)
+search-placeholder-runs = 실행 구성 · 흐름 이름
+search-placeholder-db-objects = 저장한 쿼리 · 테이블 · 뷰 이름(테이블과 뷰는 탐색기에서 불러온 것만)
 search-placeholder-recent-files = 파일 이름
 search-empty = 검색 결과가 없습니다
 search-more = 더 보기

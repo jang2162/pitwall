@@ -697,9 +697,9 @@ it("shows only types with ⌘O, keeps the symbols tab lit and asks both sources 
     "typeAlias",
   ]);
   expect(host.lspSearches.at(-1)!.kinds).toEqual([5, 10, 11, 23, 26]);
-  // Tab 은 심볼 탭 다음(액션)으로 간다.
+  // Tab 은 심볼 탭 다음(실행)으로 간다.
   await press({ code: "Tab", key: "Tab" }, input());
-  expect(popup()?.getAttribute("data-search-everywhere")).toBe("actions");
+  expect(popup()?.getAttribute("data-search-everywhere")).toBe("runs");
 });
 
 it("draws the index results first when the server is slow and puts the server's on top when they come", async () => {

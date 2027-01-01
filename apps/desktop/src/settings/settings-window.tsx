@@ -50,6 +50,7 @@ import { ThemeSwitcher } from "../theme/theme-switcher";
 import { ToolsSection } from "../tools/tools-section";
 import { Button } from "../ui/button";
 import { SearchInput } from "../ui/inputs";
+import { onSettingsAsk, type SettingsAsk, takeSettingsAsk } from "./ask";
 import type { SettingsNative } from "./native";
 import { DbSection } from "./db-section";
 import { useFindSettings } from "./find";
@@ -119,6 +120,16 @@ export function SettingsWindow({ native }: { native: SettingsNative }) {
   const body = useRef<HTMLDivElement>(null);
   const searching = query.trim() !== "";
   const found = useFindSettings(body, query);
+  // 다른 창의 통합 검색에서 고른 설정.
+  useEffect(() => {
+    const show = ({ pane, find }: SettingsAsk) => {
+      setPane(pane);
+      setQuery(find);
+    };
+    const waiting = takeSettingsAsk();
+    if (waiting) show(waiting);
+    return onSettingsAsk(show);
+  }, []);
   // 앞 묶음에서 굴린 자리에서 시작하지 않는다.
   useLayoutEffect(() => {
     body.current?.scrollTo?.({ top: 0 });

@@ -36,6 +36,8 @@ Choose **Trust** for your own code. Choose **Don't Trust** to look around first.
 | Switch projects | `⌘⇧P` |
 | Go to the next or previous project tab. With one tab, go to the next or previous window | `` ⌘` `` or `` ⌘⇧` `` |
 
+**Search Everywhere** finds files, symbols, run configurations, flows, saved queries, tables, settings, actions, projects and branches in one place. Choose a line and press `Enter` to open it. A run configuration runs at once instead. Before a command runs for the first time, Pitwall shows it and asks.
+
 The buttons on the edges of the window open and close the tool windows, such as **Commit**, **Database**, **Run** and **Terminal**. The left and right edges each show up to two tool windows, one above the other. The bottom tool window spans the full width of the window. To move a tool window, drag its button on a side bar to another group.
 
 In **Terminal** and **Run**, hold `⌘` and click a web address or the path of a file in the project to open it. Web addresses open in your browser. Files open in the editor. Point at a link to see what it opens. Right-click it to copy the address or the path.

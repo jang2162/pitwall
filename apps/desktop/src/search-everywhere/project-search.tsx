@@ -33,6 +33,7 @@ import { type AppStrings, useAppStrings } from "../i18n/app-strings";
 import { useKeymap, useRegisterActions, useSearchSource } from "../keymap/keymap-provider";
 import type { KeymapNative } from "../keymap/native";
 import { useHost } from "../rpc/host";
+import { settingSearchSource } from "../settings/setting-search";
 import { MATCH_CLASS } from "../search/match-text";
 import { GROUP_HEADING_CLASS, SEARCH_ITEM_CLASS, searchFilter } from "../ui/search-popup";
 import { projectIdFromQuery } from "../project-open";
@@ -303,6 +304,7 @@ function makeFileResults(deps: Deps) {
     onMore,
     choose,
     onResults,
+    onSettled,
   }: SearchResultsProps) {
     const T = useAppStrings().search;
     const { text, line, column } = parseFileQuery(query);
@@ -326,11 +328,24 @@ function makeFileResults(deps: Deps) {
     const shown = rows.slice(0, max);
     // Host 결과는 질의보다 늦게 온다 — 그린 뒤 팝업이 첫 줄을 고른다. 같은 질의의 결과가 다시 오면(바쁨 뒤 등) 고른 줄을 둔다.
     const resultsFor = trimmed ? state.query : undefined;
+    // 바쁨이면 조금 뒤에 온다. 다른 실패는 더 오지 않는다.
+    const settled = state.query === text || (state.error !== undefined && !state.busy);
+    useLayoutEffect(() => {
+      if (settled) onSettled?.();
+    }, [settled, query, onSettled]);
     useLayoutEffect(() => {
       if (resultsFor !== undefined) onResults();
     }, [resultsFor, onResults]);
     const items = shown.map((row) => (
-      <FileItem key={row.path} row={row} line={line} column={column} deps={deps} choose={choose} />
+      <FileItem
+        key={row.path}
+        // 아무것도 치지 않았으면 모두 최근 파일이다. 줄마다 적지 않는다.
+        row={trimmed ? row : { ...row, recent: false }}
+        line={line}
+        column={column}
+        deps={deps}
+        choose={choose}
+      />
     ));
     const notes: ReactNode[] = [];
     if (trimmed && heading === undefined) {
@@ -552,5 +567,6 @@ export function ProjectSearch({
   useSearchSource(sources.files);
   useSearchSource(sources.recentFiles);
   useSearchSource(openProjectWindow ? sources.projects : undefined);
+  useSearchSource(settingSearchSource);
   return null;
 }

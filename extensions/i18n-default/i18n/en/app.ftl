@@ -64,12 +64,30 @@ search-tab-files = Files
 search-tab-actions = Actions
 search-tab-projects = Projects
 search-tab-branches = Branches
-search-tab-db-objects = DB Objects
-search-placeholder-all = Files, symbols, actions, projects, branches, DB objects
+search-tab-runs = Runs
+search-tab-db = DB
+# Headings of the All tab
+search-recent-runs = Recent Runs
+search-queries = Saved Queries
+search-db-objects = Tables and Views
+search-settings = Settings
+# At the end of a run configuration: choosing it runs it. At the end of a flow: choosing it opens it
+search-run-now = Run
+search-open = Open
+search-flow = { $steps ->
+    [one] Flow · { $steps } step
+   *[other] Flow · { $steps } steps
+}
+# $what is the kind of the configuration (npm, cargo …), $machine the name of the machine that runs it
+search-on-machine = { $what } · { $machine }
+# $group is a name in the menu of the settings window
+search-setting-in = Settings › { $group }
+search-placeholder-all = Files, symbols, runs, DB, settings, actions, projects, branches
 search-placeholder-files = File name, or name:line to go to the line
 search-placeholder-projects = Project name
 search-placeholder-branches = Branch or tag name
-search-placeholder-db-objects = Table or view name (only those the explorer has read)
+search-placeholder-runs = Run configuration or flow name
+search-placeholder-db-objects = Saved query, table or view name (only tables and views the explorer has read)
 search-placeholder-recent-files = File name
 search-empty = Nothing found
 search-more = More

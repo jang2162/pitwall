@@ -4,7 +4,13 @@
 // 복사한다. 가짜 Host 는 판정을 흉내 내지 않는다 — 돌려줄 값을 시험이 정한다(Host 쪽 판정 · 파일 쓰기는
 // crates/pw-mcp/tests/settings.rs).
 
-import type { HostInfo, McpSettingsView, McpToolInfo, Project } from "@pitwall/rpc-client";
+import type {
+  HostInfo,
+  McpSettingsView,
+  McpToolInfo,
+  Project,
+  SettingKeyInfo,
+} from "@pitwall/rpc-client";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
@@ -13,12 +19,17 @@ import { App } from "../App";
 import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
 import { mcpStrings } from "../mcp/strings";
+import { runStrings } from "../run/strings";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
 import { REGISTRATIONS } from "./mcp-section";
+import { settingEntries } from "./entries";
+import { findSettings } from "./find";
 import type { SettingsNative } from "./native";
+import { SECTION_KEYS } from "./settings-window";
+import { settingsStrings } from "./strings";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -306,6 +317,33 @@ async function type(input: HTMLInputElement, text: string) {
 const groupSelect = (group: string) =>
   section().querySelector<HTMLSelectElement>(`#mcp-group-${group}`)!;
 const toolBox = (name: string) => row(name)!.querySelector<HTMLInputElement>("input")!;
+
+it("finds every agent setting that Search Everywhere offers by its name", async () => {
+  await mount();
+  const t = bundledTranslator("ko");
+  const key = { scope: "global", description: { ko: "", en: "" } } as SettingKeyInfo;
+  const names = SECTION_KEYS.filter((k) => k.startsWith("mcp.")).map((k) => ({ ...key, key: k }));
+  const entries = settingEntries(
+    names,
+    true,
+    settingsStrings(t),
+    mcpStrings(t).settings,
+    runStrings(t).settings,
+  ).filter((e) => e.id.startsWith("mcp."));
+  expect(entries.map((e) => e.name)).toEqual([
+    "프리셋",
+    "자동 승인",
+    "툴 그룹",
+    "툴",
+    "에이전트 활동 보관 기간",
+    "HTTP 연결",
+  ]);
+  for (const entry of entries) {
+    expect(findSettings(document.body, entry.find), entry.id).toBe(true);
+    const pane = document.querySelector(`[data-settings-pane="${entry.pane}"]`)!;
+    expect(pane.hasAttribute("data-missed"), entry.id).toBe(false);
+  }
+});
 
 it("a group toggle writes [mcp.groups] through the host and shows the value read back", async () => {
   await mount();

@@ -22,7 +22,12 @@ import { useStore } from "zustand";
 
 import { useRiskConfirm } from "../db/safety/risk-confirm";
 import { startOrInstallAdapter } from "../debug/adapter-install";
-import { useKeymap, useKeymapPopup, useRegisterActions } from "../keymap/keymap-provider";
+import {
+  useKeymap,
+  useKeymapPopup,
+  useRegisterActions,
+  useSearchSource,
+} from "../keymap/keymap-provider";
 import { showPanel } from "../layout/project-layout";
 import { useNotify } from "../notifications/notifications";
 import { windowDebug } from "../debug/debug-session";
@@ -42,6 +47,7 @@ import { runActions } from "./run-actions";
 import { confirmAskerOn, withRunConfirms } from "./run-confirm";
 import { RunConfirmHost } from "./run-confirm-dialog";
 import { errorText, type RunConfigs, sqlConnectionsOf, windowRunConfigs } from "./run-configs";
+import { runSearchSource } from "./run-search";
 import { isLive, type RunTabs, windowRuns } from "./run-tabs";
 import { sqlRunQuestion, startSqlRun } from "./sql-run";
 import { type RunStrings, useRunStrings } from "./strings";
@@ -652,6 +658,20 @@ export function RunPickerFeature({
     [strings, configs, tabs, runCurrent, debug],
   );
   useRegisterActions(actions);
+  // 통합 검색에서 고른 구성도 ⌃⌥R 에서 고른 것과 같은 길로 띄운다.
+  const launcher = useRef({ launch, machine: target.machine });
+  launcher.current = { launch, machine: target.machine };
+  const [searched] = useState(() =>
+    runSearchSource({
+      configs,
+      machine: () => launcher.current.machine,
+      run: (entry, profile) => {
+        configs.select({ id: entry.id, profile });
+        void launcher.current.launch(entry, profile);
+      },
+    }),
+  );
+  useSearchSource(searched);
   // 실행 · 중지 액션의 `enabled` 가 목록 · 탭을 본다 — 바뀌면 메뉴 · 키가 다시 본다.
   useStore(configs.store);
   useStore(tabs.store);

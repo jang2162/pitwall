@@ -500,8 +500,11 @@ it("shows actions and files together in the All tab of ⇧⇧", async () => {
   await shiftShift();
   expect(popup()?.getAttribute("data-search-everywhere")).toBe("all");
   const tabs = [...popup()!.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-  // 브랜치 탭은 프로젝트 창의 git 기능이(M2-13), DB 객체 탭은 DB 기능이(M3-20) 더한다. 이 가짜 Host 는 저장소 · 캐시가 없어 결과가 빈다.
-  expect(tabs).toEqual(["전체", "파일", "심볼", "액션", "프로젝트", "브랜치", "DB 객체"]);
+  // 브랜치 탭은 프로젝트 창의 git 기능이(M2-13), DB 탭은 DB 기능이(M3-20), 실행 탭은 실행 선택기가 더한다. 이 가짜 Host 는 저장소 · 캐시 ·
+  // 실행 구성이 없어 결과가 빈다.
+  expect(tabs).toEqual(["전체", "파일", "심볼", "실행", "DB", "액션", "프로젝트", "브랜치"]);
+  // 아무것도 치지 않으면 최근 파일 · 최근 실행 · 프로젝트만 보인다. 액션은 치면 나온다.
+  expect(values().filter((v) => !v!.startsWith("project:"))).toEqual([]);
   await type("settings");
   await vi.waitFor(() => expect(values()).toContain("file:/work/demo/src/settings.rs"));
   expect(values()).toContain("action:settings.open");
@@ -528,9 +531,13 @@ it("opens ⇧⇧ and ⌘⇧O while the IME is in Korean, but not while composing
 it("cycles the tabs with Tab and keeps a single popup when another search key is pressed", async () => {
   await mount();
   await gotoFile();
-  // 파일 → 심볼(M4-16) → 액션 → 프로젝트.
+  // 파일 → 심볼(M4-16) → 실행 → DB → 액션 → 프로젝트.
   await press({ code: "Tab", key: "Tab" }, input());
   expect(popup()?.getAttribute("data-search-everywhere")).toBe("symbols");
+  await press({ code: "Tab", key: "Tab" }, input());
+  expect(popup()?.getAttribute("data-search-everywhere")).toBe("runs");
+  await press({ code: "Tab", key: "Tab" }, input());
+  expect(popup()?.getAttribute("data-search-everywhere")).toBe("dbObjects");
   await press({ code: "Tab", key: "Tab" }, input());
   expect(popup()?.getAttribute("data-search-everywhere")).toBe("actions");
   await press({ code: "Tab", key: "Tab" }, input());

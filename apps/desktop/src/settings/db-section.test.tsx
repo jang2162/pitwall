@@ -3,7 +3,7 @@
 // 보내고(범위를 스스로 막지 않는다) Host 가 거절한 까닭을 번역해 보인다. 가짜 Host 는 crates/pw-db/src/settings.rs 와 같은 범위로
 // 판정한다(Host 쪽 판정 · 파일 쓰기 · 다음 실행의 상한은 crates/pw-db/tests/settings.rs).
 
-import type { DbSettingItem, DbSettingsView, HostInfo } from "@pitwall/rpc-client";
+import type { DbSettingItem, DbSettingsView, HostInfo, SettingKeyInfo } from "@pitwall/rpc-client";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
@@ -11,10 +11,15 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
+import { mcpStrings } from "../mcp/strings";
+import { runStrings } from "../run/strings";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
+import { settingEntries } from "./entries";
+import { findSettings } from "./find";
+import { SECTION_KEYS } from "./settings-window";
 import { settingsStrings } from "./strings";
 
 declare global {
@@ -116,7 +121,7 @@ function int(key: DbSettingItem["key"], value: number, min: number, max: number)
         : "bytes";
   return {
     key,
-    fileKey: `db.${key}`,
+    fileKey: `db.${key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`,
     unit,
     value,
     default: value,
@@ -223,6 +228,27 @@ async function click(key: string, label: string) {
   await settle();
 }
 
+it("finds every DB setting that Search Everywhere offers by its name", async () => {
+  await mount();
+  const t = bundledTranslator("ko");
+  const key = { scope: "global", description: { ko: "", en: "" } } as SettingKeyInfo;
+  const names = SECTION_KEYS.filter((k) => k.startsWith("db.")).map((k) => ({ ...key, key: k }));
+  const entries = settingEntries(
+    names,
+    true,
+    settingsStrings(t),
+    mcpStrings(t).settings,
+    runStrings(t).settings,
+  ).filter((e) => e.id.startsWith("db."));
+  expect(entries).toHaveLength(6);
+  for (const entry of entries) {
+    expect(entry.pane).toBe("db");
+    expect(findSettings(document.body, entry.find), entry.id).toBe(true);
+    const row = document.querySelector(`[data-find="${entry.id}"]`)!;
+    expect(row.closest("[data-missed]"), entry.id).toBeNull();
+  }
+});
+
 it("shows every [db] item with its default and the range the host gave", async () => {
   await mount();
   for (const key of [
@@ -309,6 +335,6 @@ it("says when the file's value is not used", async () => {
   };
   await mount();
   expect(row("gridMaxRows").querySelector("[data-refused]")?.textContent).toBe(
-    T.fileRefused("db.gridMaxRows", T.range(1, 1_000_000)),
+    T.fileRefused("db.grid_max_rows", T.range(1, 1_000_000)),
   );
 });

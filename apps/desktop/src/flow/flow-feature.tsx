@@ -7,12 +7,13 @@ import { useStore } from "zustand";
 
 import { tabParams } from "../editor/editor-tabs";
 import type { EditorWorkspace } from "../editor/editor-workspace";
-import { useRegisterActions } from "../keymap/keymap-provider";
+import { useRegisterActions, useSearchSource } from "../keymap/keymap-provider";
 import { useNotify } from "../notifications/notifications";
 import { useActiveWorktree } from "../open-with/active-worktree";
 import { useHost } from "../rpc/host";
 import { FlowAsks } from "./flow-asks";
 import { FlowHub, flowHubStore, type FlowRun, isLive } from "./flow-hub";
+import { querySearchSource } from "./query-search";
 import { closeFlow, flowFilesChanged } from "./open-flows";
 import { openFlow } from "./open-tab";
 import { useFlowStrings } from "./strings";
@@ -99,5 +100,6 @@ export function FlowFeature({
     [F, workspace],
   );
   useRegisterActions(actions);
+  useSearchSource(querySearchSource);
   return hub ? <FlowAsks hub={hub} /> : null;
 }

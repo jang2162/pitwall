@@ -1,4 +1,4 @@
-// Search Everywhere 의 「DB 객체」 탭(⇧⇧, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 SE 행, 14-m3-plan.md M3-20).
+// Search Everywhere 의 「DB」 탭의 테이블 · 뷰(⇧⇧, 10-ui 「기본 단축키 (IntelliJ 기준)」 의 SE 행, 14-m3-plan.md M3-20).
 //
 // - 원천은 Host 의 스키마 캐시에 이미 든 테이블 · 뷰 이름이다(`db.schema.cached` — M3-10 의 캐시). Host 는 연결을 열지 않고 드라이버를
 //   부르지 않는다(결정 M3-D13: 연결은 사람이 누를 때만). 팝업을 열 때마다 한 번 읽고, 글자마다 묻지 않고 창에서 거른다(액션 탭과
@@ -253,7 +253,8 @@ function makeResults(deps: Deps) {
     }, [platform, registry, choose]);
 
     const notes: ReactNode[] = [];
-    if (heading === undefined) {
+    // 전체 탭에서는 까닭을 보이지 않는다.
+    if (limit === undefined) {
       if (state.untrusted) notes.push(<Note key="u">{T.db.untrusted}</Note>);
       else if (state.error)
         notes.push(
@@ -305,6 +306,7 @@ function makeResults(deps: Deps) {
       <Command.Group heading={heading} className={GROUP_HEADING_CLASS}>
         {items}
         {onMore && matched.length > shown.length && <MoreItem id="dbObjects" onMore={onMore} />}
+        {notes}
       </Command.Group>
     );
   };

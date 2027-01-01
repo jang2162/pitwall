@@ -9,6 +9,8 @@ import type {
   Project,
   SettingKeyInfo,
 } from "@pitwall/rpc-client";
+import { readFileSync } from "node:fs";
+
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
@@ -16,12 +18,16 @@ import defaultTheme from "../../../../extensions/theme-default/themes/default.js
 import { App } from "../App";
 import { bundledTranslator } from "../i18n/testing";
 import type { KeymapNative } from "../keymap/native";
+import { mcpStrings } from "../mcp/strings";
+import { runStrings } from "../run/strings";
 import { createThemeStore } from "../theme/theme-store";
 import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
 import { LONG_VALUE } from "./key-table";
 import type { SettingsNative } from "./native";
+import { askSettings, takeSettingsAsk } from "./ask";
+import { settingEntries } from "./entries";
 import type { PaneId } from "./panes";
 import { settingsStrings } from "./strings";
 
@@ -507,6 +513,69 @@ it("finds settings in every group, by what the screen says and by the key", asyn
   await click(nav("git")!);
   expect(document.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("");
   expect(visiblePanes()).toEqual(["git"]);
+});
+
+it("shows every setting that Search Everywhere offers, when it is asked for one", async () => {
+  // 앱이 아는 키 모두. 이름의 목록은 Rust 의 시험이 지킨다(panes.test.ts 와 같은 원천).
+  const source = readFileSync("src-tauri/src/settings_keys.rs", "utf8");
+  const names = [
+    ...new Set([...source.matchAll(/"([a-z_]+(?:\.(?:[a-z_]+|\*))+)"/g)].map((m) => m[1]!)),
+  ];
+  expect(names.length).toBeGreaterThan(40);
+  const known = new Map(host.keys.map((k) => [k.key, k]));
+  host.keys = names.map(
+    (key) =>
+      known.get(key) ?? {
+        ...host.keys[0]!,
+        key,
+        description: { ko: `${key} 의 설명`, en: `about ${key}` },
+      },
+  );
+  await mount({ checkForUpdates: async () => {} });
+  const t = bundledTranslator("ko");
+  const entries = settingEntries(
+    host.keys,
+    true,
+    settingsStrings(t),
+    mcpStrings(t).settings,
+    runStrings(t).settings,
+  );
+  // 이 세 묶음은 이 가짜 Host 가 답하지 않는다 — mcp-section.test.tsx 와 db-section.test.tsx 가 본다.
+  const elsewhere: readonly PaneId[] = ["agentTools", "agentConnect", "db"];
+  for (const entry of entries.filter((e) => !elsewhere.includes(e.pane))) {
+    await act(async () => {
+      askSettings(entry);
+      // 다른 창이 적으면 브라우저가 이 창에 알린다.
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "pitwall.settings.ask", newValue: "x" }),
+      );
+    });
+    await settle();
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+    expect(search.value, entry.id).toBe(entry.find);
+    expect(visiblePanes(), entry.id).toContain(entry.pane);
+    if (entry.find !== "")
+      expect(
+        [...pane(entry.pane).querySelectorAll("section")].filter(visible).length,
+        entry.id,
+      ).toBeGreaterThan(0);
+  }
+});
+
+it("opens where another window asked, once, and forgets what it could not show in time", async () => {
+  askSettings({ pane: "db", find: "" });
+  await mount();
+  await settle();
+  expect(visiblePanes()).toEqual(["db"]);
+  expect(localStorage.getItem("pitwall.settings.ask")).toBeNull();
+  // 설정 창이 열리지 못했던 오래된 부탁과 모르는 묶음은 쓰지 않는다.
+  for (const old of [
+    { pane: "git", find: "", at: Date.now() - 60_000 },
+    { pane: "later", find: "", at: Date.now() },
+  ]) {
+    localStorage.setItem("pitwall.settings.ask", JSON.stringify(old));
+    expect(takeSettingsAsk()).toBeUndefined();
+  }
 });
 
 it("says when nothing matches", async () => {
