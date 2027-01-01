@@ -156,8 +156,8 @@ describe("toAccelerator", () => {
 
 describe("reservedReason", () => {
   it("names the OS keys an app never receives", () => {
-    expect(reservedReason(parseKeySequence("cmd+q"), "mac")).toBe("앱 종료");
-    expect(reservedReason(parseKeySequence("alt+f4"), "win")).toBe("창 닫기");
+    expect(reservedReason(parseKeySequence("cmd+q"), "mac")).toBe("quitApp");
+    expect(reservedReason(parseKeySequence("alt+f4"), "win")).toBe("closeWindow");
     expect(reservedReason(parseKeySequence("cmd+q"), "win")).toBeUndefined();
     expect(reservedReason(parseKeySequence("cmd+shift+a"), "mac")).toBeUndefined();
   });

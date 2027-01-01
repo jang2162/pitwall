@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { FluentBundle, FluentResource, type FluentVariable } from "@fluent/bundle";
+import { parseKeySequence, reservedReason } from "@pitwall/keymap";
 import { describe, expect, it } from "vitest";
 
 import { dbConnectionStrings } from "../db/connection/strings";
@@ -412,6 +413,23 @@ describe("task titles", () => {
     const { t, used } = strictTranslator("en");
     expect(projectStrings(t).tasks.title("demo")).toBe("demo");
     expect(used.has("demo")).toBe(false);
+  });
+});
+
+describe("keys the OS takes", () => {
+  it("are explained in the language of the app", () => {
+    const keys = ["cmd+q", "ctrl+space", "cmd+space"].map((k) =>
+      reservedReason(parseKeySequence(k), "mac")!,
+    );
+    const said = (locale: string) => {
+      const { t, problems } = strictTranslator(locale);
+      const T = appStrings(t).findAction;
+      const text = keys.map((k) => T.reserved(T.reservedKeys[k]));
+      expect(problems).toEqual([]);
+      return text;
+    };
+    expect(said("ko")[1]).toContain("입력 소스 전환");
+    for (const text of said("en")) expect(text).not.toMatch(/[가-힣]/);
   });
 });
 

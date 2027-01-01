@@ -12,6 +12,7 @@ import {
   menuAccelerators,
   type Platform,
   reachableBindings,
+  type ReservedKey,
   reservedReason,
 } from "@pitwall/keymap";
 import type { UiLogger } from "@pitwall/logger";
@@ -83,7 +84,7 @@ function writeLastGood(good: LastGoodKeymap) {
 export interface ShortcutLabel {
   readonly text: string;
   /** OS 가 가져가 앱에 오지 않는 키면 그 이유(10-ui 「키맵 엔진 설계 (`packages/keymap`)」 의 「OS 예약 키」). */
-  readonly reserved?: string;
+  readonly reserved?: ReservedKey;
 }
 
 export interface KeymapContextValue {

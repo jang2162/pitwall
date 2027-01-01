@@ -328,34 +328,50 @@ export function toAccelerator(seq: KeySequence, platform?: Platform): string | u
   return [...mods, s.code].join("+");
 }
 
+/** OS 가 그 키로 하는 일. 글은 앱이 그 언어로 쓴다. */
+export type ReservedKey =
+  | "hideApp"
+  | "minimizeWindow"
+  | "quitApp"
+  | "switchApp"
+  | "spotlight"
+  | "inputSource"
+  | "missionControl"
+  | "appWindows"
+  | "forceQuit"
+  | "closeWindow"
+  | "securityScreen"
+  | "lock"
+  | "showDesktop";
+
 // 배정해도 앱에 오지 않는 OS 키(10-ui 「키맵 엔진 설계 (`packages/keymap`)」 의 「OS 예약 키」). 다 모은 목록이 아니라 흔히 부딪히는 것만이다.
-const RESERVED: Record<Platform, [string, string][]> = {
+const RESERVED: Record<Platform, [string, ReservedKey][]> = {
   mac: [
-    ["cmd+h", "앱 가리기"],
-    ["cmd+m", "창 최소화"],
-    ["cmd+q", "앱 종료"],
-    ["cmd+tab", "앱 전환"],
-    ["cmd+space", "Spotlight"],
-    ["ctrl+space", "입력 소스 전환"],
-    ["ctrl+up", "Mission Control"],
-    ["ctrl+down", "앱 윈도우"],
-    ["cmd+alt+escape", "강제 종료"],
+    ["cmd+h", "hideApp"],
+    ["cmd+m", "minimizeWindow"],
+    ["cmd+q", "quitApp"],
+    ["cmd+tab", "switchApp"],
+    ["cmd+space", "spotlight"],
+    ["ctrl+space", "inputSource"],
+    ["ctrl+up", "missionControl"],
+    ["ctrl+down", "appWindows"],
+    ["cmd+alt+escape", "forceQuit"],
   ],
   win: [
-    ["alt+tab", "앱 전환"],
-    ["alt+f4", "창 닫기"],
-    ["ctrl+alt+delete", "보안 화면"],
-    ["cmd+l", "잠금"],
-    ["cmd+d", "바탕 화면 보기"],
+    ["alt+tab", "switchApp"],
+    ["alt+f4", "closeWindow"],
+    ["ctrl+alt+delete", "securityScreen"],
+    ["cmd+l", "lock"],
+    ["cmd+d", "showDesktop"],
   ],
   linux: [
-    ["alt+tab", "앱 전환"],
-    ["alt+f4", "창 닫기"],
+    ["alt+tab", "switchApp"],
+    ["alt+f4", "closeWindow"],
   ],
 };
 
-/** OS 가 가져가 앱에 오지 않는 키면 그 이유. 아니면 `undefined`. */
-export function reservedReason(seq: KeySequence, platform: Platform): string | undefined {
+/** OS 가 가져가 앱에 오지 않는 키면 OS 가 그 키로 하는 일. 아니면 `undefined`. */
+export function reservedReason(seq: KeySequence, platform: Platform): ReservedKey | undefined {
   if (seq.kind !== "strokes" || seq.strokes.length !== 1) return undefined;
   for (const [text, reason] of RESERVED[platform]) {
     if (sameSequence(seq, parseKeySequence(text))) return reason;

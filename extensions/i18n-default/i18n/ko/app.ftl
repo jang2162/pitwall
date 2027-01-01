@@ -25,6 +25,20 @@ find-action-placeholder = 액션 이름
 find-action-empty = 검색 결과가 없습니다
 # $reason: OS 가 그 키를 가져가는 이유
 find-action-reserved = 운영체제가 쓰는 키({ $reason })
+# OS 가 그 키로 하는 일(위 글의 $reason)
+reserved-key-hide-app = 앱 가리기
+reserved-key-minimize-window = 창 최소화
+reserved-key-quit-app = 앱 종료
+reserved-key-switch-app = 앱 전환
+reserved-key-spotlight = Spotlight
+reserved-key-input-source = 입력 소스 전환
+reserved-key-mission-control = Mission Control
+reserved-key-app-windows = 앱 윈도우
+reserved-key-force-quit = 강제 종료
+reserved-key-close-window = 창 닫기
+reserved-key-security-screen = 보안 화면
+reserved-key-lock = 잠금
+reserved-key-show-desktop = 바탕 화면 보기
 
 theme-switcher-label = 테마
 theme-system = 시스템 테마

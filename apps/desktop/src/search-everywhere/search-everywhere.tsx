@@ -326,7 +326,7 @@ function ActionResults({ query, limit, heading, onMore, choose }: SearchResultsP
         {keys.map((k) => (
           <kbd
             key={k.text}
-            title={k.reserved ? T.reserved(k.reserved) : undefined}
+            title={k.reserved ? T.reserved(T.reservedKeys[k.reserved]) : undefined}
             className={`font-sans text-ui-xs text-ui-muted-foreground ${k.reserved ? "line-through" : ""}`}
           >
             {k.text}

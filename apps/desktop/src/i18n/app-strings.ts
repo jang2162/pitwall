@@ -5,6 +5,7 @@
 import { useLocalization } from "@fluent/react";
 import { useMemo } from "react";
 
+import type { ReservedKey } from "@pitwall/keymap";
 import type { IndexSymbolKind } from "@pitwall/rpc-client";
 
 import type { ThemePreference } from "../theme/theme-store";
@@ -47,6 +48,22 @@ export function appStrings(t: Translate) {
       placeholder: t("find-action-placeholder"),
       empty: t("find-action-empty"),
       reserved: (reason: string) => t("find-action-reserved", { reason }),
+      /** OS 가 그 키로 하는 일(위의 `reason`). */
+      reservedKeys: {
+        hideApp: t("reserved-key-hide-app"),
+        minimizeWindow: t("reserved-key-minimize-window"),
+        quitApp: t("reserved-key-quit-app"),
+        switchApp: t("reserved-key-switch-app"),
+        spotlight: t("reserved-key-spotlight"),
+        inputSource: t("reserved-key-input-source"),
+        missionControl: t("reserved-key-mission-control"),
+        appWindows: t("reserved-key-app-windows"),
+        forceQuit: t("reserved-key-force-quit"),
+        closeWindow: t("reserved-key-close-window"),
+        securityScreen: t("reserved-key-security-screen"),
+        lock: t("reserved-key-lock"),
+        showDesktop: t("reserved-key-show-desktop"),
+      } satisfies Record<ReservedKey, string>,
     },
     search: {
       label: t("search-everywhere-label"),

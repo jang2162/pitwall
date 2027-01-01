@@ -25,6 +25,20 @@ find-action-placeholder = Action name
 find-action-empty = No matching actions
 # $reason: why the OS takes the key
 find-action-reserved = Reserved by the OS ({ $reason }), the app never receives it
+# What the OS does with the key ($reason above)
+reserved-key-hide-app = hide the app
+reserved-key-minimize-window = minimize the window
+reserved-key-quit-app = quit the app
+reserved-key-switch-app = switch apps
+reserved-key-spotlight = Spotlight
+reserved-key-input-source = switch the input source
+reserved-key-mission-control = Mission Control
+reserved-key-app-windows = windows of the app
+reserved-key-force-quit = force quit
+reserved-key-close-window = close the window
+reserved-key-security-screen = security screen
+reserved-key-lock = lock the screen
+reserved-key-show-desktop = show the desktop
 
 theme-switcher-label = Theme
 theme-system = System Theme
