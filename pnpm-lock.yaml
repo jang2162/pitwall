@@ -62,8 +62,8 @@ importers:
         specifier: ^3.1.5
         version: 3.1.5
       '@develma/ui':
-        specifier: ^0.12.0
-        version: 0.12.0(react-aria-components@1.23.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-aria@3.54.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(tailwindcss@4.3.5)
+        specifier: ^0.13.0
+        version: 0.13.0(react-aria-components@1.23.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-aria@3.54.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(tailwindcss@4.3.5)
       '@floating-ui/dom':
         specifier: ^1.8.0
         version: 1.8.0
@@ -345,8 +345,8 @@ packages:
   '@dagrejs/graphlib@4.1.0':
     resolution: {integrity: sha512-7oFU4fumrAOl2Rb2Gj9IjxYPyhZNqBd5upBVy/uYjQ3dRaPBccjmgvEeaWTAcFBemhFzUkv6EvPUhCiYrpZIpg==}
 
-  '@develma/ui@0.12.0':
-    resolution: {integrity: sha512-tSvOb7DyvNSRo7P0LSSUscZPP+axWUP72r4kh5mA+v8EO1a4SjAHPkjaWxY2b3p9vpZsK+NpON/Re/14fBso4A==}
+  '@develma/ui@0.13.0':
+    resolution: {integrity: sha512-bPRFNfC33sM6byj3552B/FOfXiOrDXSkWpxvUvSXAdvBQerRi6pO9LnzBUfszGVZ+yexfnuckaH2Nkmf8bvCqQ==}
     hasBin: true
     peerDependencies:
       '@storybook/addon-docs': '>=10.5.10'
@@ -3132,7 +3132,7 @@ snapshots:
 
   '@dagrejs/graphlib@4.1.0': {}
 
-  '@develma/ui@0.12.0(react-aria-components@1.23.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-aria@3.54.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(tailwindcss@4.3.5)':
+  '@develma/ui@0.13.0(react-aria-components@1.23.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-aria@3.54.0(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(tailwindcss@4.3.5)':
     dependencies:
       '@internationalized/date': 3.12.4
       cva: 1.0.0-beta.12
