@@ -9,7 +9,7 @@
 //! - preview: [`RELEASES_API`] 의 릴리스 목록에서 `latest.json` 을 가진 가장 높은 버전(stable 포함)의 그 파일([`newest_manifest`]).
 //!   GitHub API 는 인증 없이 IP 당 시간당 60회다 — 넘으면 그 확인만 실패한다.
 //!
-//! 언제 확인하나: 시작할 때 조용히(새 버전이 있을 때만 묻는다) + 메뉴 「업데이트 확인…」. 시작 확인은 release 빌드가 기본
+//! 언제 확인하나: 시작할 때 조용히(새 버전이 있을 때만 묻는다) + 메뉴 「업데이트 확인…」 과 설정 창의 「업데이트 확인」. 시작 확인은 release 빌드가 기본
 //! `$DATA` 로 떴고([`auto_check`]) 전역 설정 `[update] check_on_startup` 이 켜져 있을 때만 한다 — `mise run dev`(debug) ·
 //! `mise run perf`(회마다 임시 `$DATA`) · 시험은 네트워크에 나가지 않고 대화상자도 띄우지 않는다. debug 빌드는 메뉴로도 확인하지
 //! 않는다 — 설치가 개발 바이너리를 바꿔 끼우지 않게. 찾은 버전은 「나중에」 를 골라도 메뉴 항목의 글자에 남는다([`available`]).
@@ -43,7 +43,7 @@ use pw_core::config::ConfigStore;
 use pw_i18n::{FluentArgs, I18n};
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, Runtime, Url};
+use tauri::{AppHandle, Emitter, EventTarget, Manager, Runtime, Url};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -544,8 +544,40 @@ fn set_available<R: Runtime>(app: &AppHandle<R>, version: Option<String>) {
     }
 }
 
-/// 확인은 한 번에 하나다 — 시작 확인 중에 메뉴를 고르거나 메뉴를 두 번 골라도 대화상자가 겹치지 않게.
+/// 확인은 한 번에 하나다 — 시작 확인 중에 메뉴를 고르거나, 메뉴와 설정 창의 단추를 함께 눌러도 대화상자가 겹치지 않게.
 static CHECKING: AtomicBool = AtomicBool::new(false);
+
+/// 확인이 돌기 시작했다(`true`) · 끝났다(`false`). 설정 창이 「업데이트 확인」 을 잠근다(src/settings/native.ts).
+pub const CHECKING_EVENT: &str = "update://checking";
+
+/// 도는 확인 하나. 버리면 다음 확인을 할 수 있다 — 도중에 끊겨도 잠긴 채로 남지 않는다.
+struct Checking<R: Runtime>(AppHandle<R>);
+
+impl<R: Runtime> Checking<R> {
+    /// 이미 하나가 돌고 있으면 `None`.
+    fn start(app: &AppHandle<R>) -> Option<Self> {
+        if CHECKING.swap(true, Ordering::SeqCst) {
+            return None;
+        }
+        tell_settings(app, true);
+        Some(Self(app.clone()))
+    }
+}
+
+impl<R: Runtime> Drop for Checking<R> {
+    fn drop(&mut self) {
+        CHECKING.store(false, Ordering::SeqCst);
+        tell_settings(&self.0, false);
+    }
+}
+
+/// 설정 창이 없으면 아무 일도 없다.
+fn tell_settings<R: Runtime>(app: &AppHandle<R>, checking: bool) {
+    let target = EventTarget::webview_window(windows::SETTINGS_LABEL);
+    if let Err(error) = app.emit_to(target, CHECKING_EVENT, checking) {
+        tracing::warn!(%error, "cannot tell the settings window about the update check");
+    }
+}
 
 /// 시작할 때(setup 에서 부른다): 지난번 끝날 때의 설치가 실패했으면 알리고, `enabled`([`auto_check`])면 잠시 뒤 확인한다.
 pub fn on_startup<R: Runtime>(app: &AppHandle<R>, enabled: bool) {
@@ -626,6 +658,14 @@ pub fn on_menu<R: Runtime>(app: &AppHandle<R>) {
     tauri::async_runtime::spawn(async move { check(&app, Trigger::Menu).await });
 }
 
+/// 설정 창의 「업데이트 확인」. 메뉴와 같은 확인이고 결과도 같은 대화상자로 알린다. 확인(과 이어지는 받기)이 끝나야 돌아온다.
+/// 설정 창만 부를 수 있다(app_commands.rs).
+#[tauri::command]
+pub async fn check_for_updates<R: Runtime>(app: AppHandle<R>) {
+    check(&app, Trigger::Menu).await;
+}
+
+/// 확인 하나. [`Trigger::Menu`] 는 사람이 눌렀다는 뜻이다(메뉴 · 설정 창) — 새 버전이 없거나 실패한 것도 알린다.
 async fn check<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
     if cfg!(debug_assertions) {
         tracing::info!(?trigger, "update check skipped: development build");
@@ -639,7 +679,7 @@ async fn check<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
         }
         return;
     }
-    if CHECKING.swap(true, Ordering::SeqCst) {
+    let Some(_checking) = Checking::start(app) else {
         tracing::info!(?trigger, "update check already running");
         if trigger == Trigger::Menu {
             notify(
@@ -650,10 +690,9 @@ async fn check<R: Runtime>(app: &AppHandle<R>, trigger: Trigger) {
             .await;
         }
         return;
-    }
+    };
     // 묻거나 받는 사이에 채널이 바뀌었으면 새 채널로 다시 본다.
     while run(app, trigger).await == Checked::ChannelChanged {}
-    CHECKING.store(false, Ordering::SeqCst);
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -860,6 +899,30 @@ mod tests {
             assets.push(json!({"name": "latest.json", "browser_download_url": format!("https://x/{tag}/latest.json")}));
         }
         json!({"tag_name": tag, "draft": false, "prerelease": tag.contains('-'), "assets": assets})
+    }
+
+    /// 메뉴와 설정 창의 단추가 함께 눌려도 확인은 하나다. 설정 창은 시작과 끝을 듣고 단추를 잠갔다 푼다.
+    #[test]
+    fn only_one_check_runs_and_the_settings_window_hears_when() {
+        use tauri::{Listener, WebviewWindowBuilder};
+
+        let app = tauri::test::mock_app();
+        let heard = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let settings = WebviewWindowBuilder::new(&app, windows::SETTINGS_LABEL, Default::default())
+            .build()
+            .unwrap();
+        let log = heard.clone();
+        settings.listen(CHECKING_EVENT, move |event| {
+            log.lock().unwrap().push(event.payload().to_owned());
+        });
+
+        let first = Checking::start(app.handle()).expect("nothing runs yet");
+        assert!(Checking::start(app.handle()).is_none());
+        assert_eq!(*heard.lock().unwrap(), ["true"]);
+        drop(first);
+        assert_eq!(*heard.lock().unwrap(), ["true", "false"]);
+        drop(Checking::start(app.handle()).expect("the first check ended"));
+        assert_eq!(*heard.lock().unwrap(), ["true", "false", "true", "false"]);
     }
 
     /// 받는 중에 서버가 멈추면(연결은 살아 있고 바이트가 오지 않는다) 받기가 실패로 끝난다 — 끝나지 않으면 앱이 꺼질 때까지 다시

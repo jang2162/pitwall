@@ -37,6 +37,8 @@ pub const COMMANDS: &[(&str, &[WindowKind])] = &[
     ("open_file_window", &[Welcome, Settings]),
     // 설정 창 표 기반 화면의 「파일로 열기」(src/settings/native.ts — 경로가 아니라 자리를 보내고 경로는 Host 판정으로, V1-21 리뷰).
     ("open_settings_file", &[Settings]),
+    // 설정 창 「업데이트」 의 「업데이트 확인」(src/settings/native.ts, update.rs — 메뉴 「업데이트 확인…」 과 같은 길).
+    ("check_for_updates", &[Settings]),
     ("take_pending_find_project", &[Welcome]),
     // 프로젝트 목록 팝업의 「새 프로젝트」 · 「폴더 열기」(src/search-everywhere/project-search.tsx)와 그것을 받는 새 탭 화면.
     ("start_project", &[Project]),
@@ -219,7 +221,8 @@ mod tests {
                 "write_clipboard",
                 "mcp_approval_notify",
                 "open_file_window",
-                "open_settings_file"
+                "open_settings_file",
+                "check_for_updates"
             ])
         );
         assert_eq!(
@@ -319,6 +322,23 @@ mod tests {
 
     fn refused(command: &str) -> Result<Value, Value> {
         Err(json!(refusal(command)))
+    }
+
+    /// 업데이트 확인은 설정 창만 부른다. 확인은 네트워크에 나가고 대화상자를 띄운다.
+    #[test]
+    fn only_the_settings_window_checks_for_updates() {
+        let app = app();
+        for label in ["welcome-1", "project-ab12", "file-1"] {
+            let window = WebviewWindowBuilder::new(&app, label, Default::default())
+                .build()
+                .unwrap();
+            assert_eq!(
+                invoke(&window, "check_for_updates", json!({})),
+                refused("check_for_updates"),
+                "{label}"
+            );
+        }
+        assert!(allowed("settings", "check_for_updates"));
     }
 
     /// 단일 파일 창은 웰컴 창의 명령을 부르지 못한다: 범위 밖 경로의 종류를 묻지 못하고, 다른 파일의 창을 만들지 못하고, 웰컴
