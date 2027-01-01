@@ -50,4 +50,30 @@
    ```
 
 5. 찍는 너비와 배율을 맞춘다. 서버의 기본은 `desktop-1440` 이 1배, `mobile-390` 이 3배이고, 다른 배율로 찍은 그림은 거절된다. 긴 화면은 3배에서 Chromium 이 한 장에 그릴 수 있는 높이(16384px)를 넘으니 `capturebound.yaml` 의 `profiles` 에 `scale: 2` 로 적는다. 0.3.2 부터 `push --dry-run` 이 `capturebound.yaml` 의 `profiles` 와 너비가 다른 이미지를 알리고 실패한다. `profiles` 를 적지 않았거나 `--no-manifest` 를 주면 확인하지 않는다. 폰은 `fullPage` 로 찍지 말고 창 높이를 화면 길이로 늘려 찍는다. `fullPage` 는 찍는 동안 폭이 바뀌어 가로 메뉴의 자리가 틀어진다.
-6. CI 와 로그인할 수 없는 환경에는 `CAPTUREBOUND_TOKEN` 과 `CAPTUREBOUND_SERVER` 를 함께 준다. 서버 주소가 없거나 `.capturebound.json` 과 다르면 아무것도 보내지 않고 실패한다. 둘 다 저장소의 파일이 아니라 셸이나 CI 설정에 둔다.
+6. 프로젝트의 테마는 처음부터 라이트(`light`, 기본 테마)와 다크(`dark`)다. 다른 테마를 쓰거나, 있어야 할 화면 상태와 테마를 적어 두려면 `capturebound.yaml` 에 적는다. **CLI 와 MCP 를 0.4.0 이상으로 올린 뒤에 적는다.** 0.3 의 `push --dry-run` 은 `themes` 와 `states` 를 모르는 항목이라며 실패한다.
+
+   ```yaml
+   themes:                # 기본 테마가 하나 있어야 한다. 이름에 테마가 없는 파일이 기본 테마다
+     - { key: light, name: 라이트, default: true }
+     - { key: dark, name: 다크 }
+   states:                # 여러 화면이 함께 쓰는 이름
+     - { key: empty, name: 빈 목록 }
+   screens:
+     - key: order/list
+       name: 주문 목록
+       states: [empty, { key: failed, name: 불러오기 실패 }]   # 있어야 할 것. 빠지면 push 가 알린다
+       themes: [light, dark]   # 안 적으면 기본 테마와, 이 화면에 올린 적이 있는 테마만 있어야 한다
+   ```
+
+   `themes` 는 소유자가 `push` 할 때만 반영된다. 에이전트의 `editor` 계정으로는 바뀌지 않으므로, 라이트와 다크 말고 다른 테마가 필요하면 소유자에게 웹의 프로젝트 설정에서 추가해 달라고 한다. 0.4.0 이전에 `@dark` 나 `@light` 를 올린 프로젝트는 테마가 비어 있다. `@dark` 를 올렸으면 소유자가 그 자리의 「테마로 이동」 을 누른다. 버전과 피드백은 그대로다.
+7. 웹 캡처도 올리려면 캡처 스크립트에 한 줄을 더한다. CLI 와 MCP, 서버가 0.5.0 이상이어야 한다. 옛 서버에는 이미지만 올라간다.
+
+   ```ts
+   import { saveWebCapture } from 'capturebound/web'
+
+   await page.screenshot({ path: 'captures/order/list.png' })
+   await saveWebCapture(page, 'captures/order/list.png') // captures/order/list.html
+   ```
+
+   ES 모듈이라 CommonJS 스크립트에서는 `await import('capturebound/web')` 로 부른다. 창 전체나 `fullPage` 로 찍은 이미지에만 만들 수 있다. 만든 파일을 브라우저로 열어 이미지와 같은지 한 번 본다. 경고(`웹 캡처 …: …`)가 나오면 담지 못한 것이 있다는 뜻이다. shadow DOM 의 `<slot>` 에 넣은 글은 서버가 0.6.0 이상이어야 보인다.
+8. CI 와 로그인할 수 없는 환경에는 `CAPTUREBOUND_TOKEN` 과 `CAPTUREBOUND_SERVER` 를 함께 준다. 서버 주소가 없거나 `.capturebound.json` 과 다르면 아무것도 보내지 않고 실패한다. 둘 다 저장소의 파일이 아니라 셸이나 CI 설정에 둔다.
