@@ -35,9 +35,11 @@ export const tauriSettingsNative: SettingsNative = {
   copyText: (text) => invoke<void>("write_clipboard", { text }),
   checkForUpdates: () => invoke<void>("check_for_updates"),
   onUpdateChecking: (listener) => {
-    const listening = getCurrentWebviewWindow().listen<boolean>("update://checking", (event) =>
-      listener(event.payload),
-    );
+    // Tauri 밖(브라우저 · 시험)에서는 창을 얻는 것부터 던진다. 단추가 잠기지 않을 뿐 설정은 그려져야 한다.
+    const listening = (async () =>
+      getCurrentWebviewWindow().listen<boolean>("update://checking", (event) =>
+        listener(event.payload),
+      ))();
     listening.catch((e: unknown) => console.warn("[settings] update checks not heard", e));
     return () => void listening.then((off) => off()).catch(() => {});
   },
