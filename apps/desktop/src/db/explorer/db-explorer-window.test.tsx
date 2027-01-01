@@ -251,6 +251,11 @@ const rowsOf = (kind: string) =>
   );
 const statusOf = (connection: string) =>
   row("connection", connection)?.querySelector("[data-status]")?.getAttribute("data-status");
+/** 상태는 점이 나타내고, 글은 점의 이름으로 낭독기가 읽는다. */
+const statusName = (connection: string) =>
+  row("connection", connection)
+    ?.querySelector("[data-status][role=img]")
+    ?.getAttribute("aria-label");
 
 async function mouse(
   el: Element,
@@ -521,7 +526,10 @@ it("shows connecting, connected and disconnected, and reconnects only when expan
   expect(statusOf("pg")).toBe("idle");
   await expand("connection", "pg");
   expect(statusOf("pg")).toBe("connecting");
-  expect(row("connection", "pg")!.textContent).toContain("연결 중");
+  expect(statusName("pg")).toBe("연결 중");
+  expect(row("connection", "pg")!.querySelector("[data-status]")!.getAttribute("title")).toBe(
+    "연결 중",
+  );
   await act(async () => release());
   await settle();
   expect(statusOf("pg")).toBe("connected");
@@ -629,7 +637,7 @@ it("drops a connection whose settings changed and reads nothing until it is expa
   host.calls.length = 0;
   await events.emit("config.changed", { changed: ["db/pg"] });
   expect(statusOf("pg")).toBe("configChanged");
-  expect(row("connection", "pg")!.textContent).toContain("설정 변경됨, 다시 연결 필요");
+  expect(statusName("pg")).toBe("설정 변경됨, 다시 연결 필요");
   expect(rowsOf("database")).toEqual([]);
   expect(opens()).toEqual([]);
   expect(called("db.connection.list")).toHaveLength(1);
@@ -985,7 +993,7 @@ it("shows a secret-needed connection and the broken approval record before askin
   host.list.stateProblem = "/data/projects/p1/db.json: expected value at line 1";
   await mount();
   expect(statusOf("pg")).toBe("secretRequired");
-  expect(row("connection", "pg")!.textContent).toContain("비밀번호 필요");
+  expect(statusName("pg")).toBe("비밀번호 필요");
   expect(document.querySelector("[data-testid=db-explorer-state-problem]")?.textContent).toContain(
     "/data/projects/p1/db.json",
   );

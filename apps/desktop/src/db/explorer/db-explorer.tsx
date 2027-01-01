@@ -53,6 +53,7 @@ import {
 import type { GitConfirm } from "../../git/dialogs/git-dialogs";
 import type { NotificationInput } from "../../notifications/notifications";
 import { Button } from "../../ui/button";
+import { StatusDot, type StatusTone } from "../../ui/status-dot";
 import { useAppStrings } from "../../i18n/app-strings";
 import { NOTHING, type Picked } from "../../ui/tree/selection";
 import { TreeArrow, treePadding, treeRowClass } from "../../ui/tree/tree-row";
@@ -111,17 +112,17 @@ const DRIVER_NAMES: Record<DriverKind, string> = {
   redis: "Redis",
 };
 
-/** 상태 글자의 색(색만으로 가르지 않는다 — 글자가 함께 있다). */
-const BADGE_TONE: Record<ConnectionBadge, string> = {
-  idle: "text-ui-muted-foreground",
-  connecting: "text-ui-muted-foreground",
-  connected: "text-ui-foreground",
-  lost: "text-ui-warning",
-  configChanged: "text-ui-warning",
-  secretRequired: "text-ui-warning",
-  approvalRequired: "text-ui-warning",
-  untrusted: "text-ui-muted-foreground",
-  invalid: "text-ui-danger",
+/** 상태의 점. 글은 낭독기와 툴팁이 말한다 — 운영 연결은 표지가 둘이라 글까지 두면 이름이 밀려난다. */
+const BADGE_TONE: Record<ConnectionBadge, StatusTone> = {
+  idle: "off",
+  connecting: "busy",
+  connected: "on",
+  lost: "warning",
+  configChanged: "warning",
+  secretRequired: "warning",
+  approvalRequired: "warning",
+  untrusted: "off",
+  invalid: "danger",
 };
 
 /** 노드의 이름(이름 복사 · 끌어 넣기). 이름이 없는 묶음은 `undefined`. */
@@ -194,15 +195,14 @@ function Label({
             readOnly={config?.readOnly}
             color={config?.color}
           />
-          <span
+          <StatusDot
             data-testid="db-explorer-status"
             data-status={badge}
-            title={hint ?? T.status[badge]}
-            // 자리가 모자라면 이름보다 상태가 먼저 줄어든다. 운영 연결은 표지가 둘이라 이름이 다 밀려났다.
-            className={`ml-1 min-w-[1.5em] shrink-[999] truncate text-ui-xs ${BADGE_TONE[badge]}`}
-          >
-            {T.status[badge]}
-          </span>
+            tone={BADGE_TONE[badge]}
+            label={T.status[badge]}
+            title={hint}
+            className="ml-auto pr-1"
+          />
         </>
       );
     }
@@ -425,7 +425,7 @@ function RowView({
         aria-hidden={node.kind === "connection" ? undefined : true}
         className="flex-none"
       />
-      <span className="flex min-w-0 items-center gap-1">
+      <span className="flex min-w-0 flex-1 items-center gap-1">
         <Label
           node={node}
           model={model}
