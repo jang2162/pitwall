@@ -88,6 +88,8 @@ const host = vi.hoisted(() => ({
   /** 연결 설정의 프로덕션 표지와, 연결한 뒤 Host 가 답하는 표지. */
   listedProduction: false,
   openedProduction: false,
+  /** `db.session.open` 이 연 세션의 연결. */
+  openedConnection: "dev",
 }));
 
 /** 손으로 푸는 약속(느린 Host). */
@@ -280,7 +282,7 @@ vi.mock("../../tauri-transport", async () => {
             }
             return void (host.openGate ?? Promise.resolve()).then(() =>
               reply({
-                session: session(),
+                session: session({ connectionId: host.openedConnection }),
                 name: "dev db",
                 readOnly: false,
                 production: host.openedProduction,
@@ -452,6 +454,7 @@ beforeEach(() => {
   host.secretFor = "dev";
   host.listedProduction = false;
   host.openedProduction = false;
+  host.openedConnection = "dev";
   host.unattended = [];
   host.closeWork = [];
   glide.rows = [];
@@ -653,6 +656,52 @@ it("runs nothing when the connection turns out to be production only after it op
   expect(document.body.textContent).toContain("프로덕션 연결이라 실행하지 않았습니다");
   // 토스트는 모듈 전역이라 다음 시험에 남는다.
   await clearToasts();
+});
+
+it("runs what was there when Run was pressed, not what was typed while it connected", async () => {
+  const opening = gate();
+  host.openGate = opening.promise;
+  await mount();
+  await openConsole();
+  await act(async () => view().dispatch({ selection: { anchor: 13 } }));
+  await click(button("db-console-run"));
+  expect(callsOf("db.session.open")).toHaveLength(1);
+  await act(async () =>
+    view().dispatch({
+      changes: { from: 0, to: view().state.doc.length, insert: "DELETE FROM t" },
+      selection: { anchor: 0 },
+    }),
+  );
+  await act(async () => opening.open());
+  await settle();
+  expect(callsOf("db.query.execute").map((c) => [c.params.sql, c.params.statements])).toEqual([
+    ["SELECT 1;\nSELECT 2;\nSELECT 3;", [1]],
+  ]);
+  expect(view().state.doc.toString()).toBe("DELETE FROM t");
+});
+
+it("runs nothing on a connection other than the one Run was pressed for", async () => {
+  const opening = gate();
+  host.openGate = opening.promise;
+  // 여는 사이 Host 가 다른 연결의 세션을 준 꼴이다.
+  host.openedConnection = "other";
+  await mount();
+  await openConsole();
+  await click(button("db-console-run"));
+  await act(async () => opening.open());
+  await settle();
+  expect(callsOf("db.query.execute")).toEqual([]);
+});
+
+it("does not let the connection be changed while Run connects", async () => {
+  const opening = gate();
+  host.openGate = opening.promise;
+  await mount();
+  await openConsole();
+  await click(button("db-console-run"));
+  expect(q<HTMLSelectElement>("[data-testid=db-console-connection]")!.disabled).toBe(true);
+  await act(async () => opening.open());
+  await settle();
 });
 
 it("runs nothing when the password is not given", async () => {

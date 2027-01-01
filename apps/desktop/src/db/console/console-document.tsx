@@ -215,6 +215,13 @@ export function ConsoleDocument(props: ConsoleDocumentProps) {
   return <ConsoleBody {...props} projectId={projectId} />;
 }
 
+/** 실행을 누른 순간의 콘솔 글과 선택. */
+interface Pressed {
+  sql: string;
+  from: number;
+  to: number;
+}
+
 function ConsoleBody({
   panelId,
   spec,
@@ -386,25 +393,27 @@ function ConsoleBody({
     [workspace, panelId, store],
   );
 
-  // 실행 범위(선택 · 현재 문장)를 정해 돌린다.
-  const scope = useCallback(async (): Promise<
-    { sql: string; statements: number[] } | undefined
-  > => {
+  /** 누른 순간의 글과 선택. 연결하거나 문장을 나누는 사이에 고친 것은 실행하지 않는다 — 사람이 보고 누른 것만 돈다. */
+  const pressed = useCallback((): Pressed | undefined => {
     const view = viewRef.current;
-    const now = store.getState().opened;
-    const c = latest.current.client;
-    const dialect = now?.driver.dialect;
-    if (!view || !c || !dialect) return undefined;
-    const sql = view.state.doc.toString();
+    if (!view) return undefined;
     const { from, to } = view.state.selection.main;
-    const statements = await statementsToRun(
-      (method, params) => c.call(method, params),
-      dialect,
-      sql,
-      { from, to },
-    );
-    return { sql, statements };
-  }, [store]);
+    return { sql: view.state.doc.toString(), from, to };
+  }, []);
+
+  // 실행 범위(선택 · 현재 문장)를 정해 돌린다.
+  const scope = useCallback(
+    async ({ sql, from, to }: Pressed): Promise<number[] | undefined> => {
+      const c = latest.current.client;
+      const dialect = store.getState().opened?.driver.dialect;
+      if (!c || !dialect) return undefined;
+      return statementsToRun((method, params) => c.call(method, params), dialect, sql, {
+        from,
+        to,
+      });
+    },
+    [store],
+  );
 
   // 연결하기 전에 눌러도 되는 연결. 프로덕션은 사람이 [연결] 로 먼저 붙는다 — 무엇에 붙는지 보고 나서 실행하게. 설정을 아직 읽지 못했으면
   // 프로덕션인지 모르므로 막는다.
@@ -414,12 +423,15 @@ function ConsoleBody({
 
   const runNow = useCallback(
     async (all: boolean) => {
-      if (!store.getState().opened) {
+      const what = pressed();
+      if (!what) return;
+      const before = store.getState();
+      if (!before.opened) {
         if (!latest.current.connectsToRun) return;
         await store.connect();
         const now = store.getState().opened;
-        // 연결하지 못했으면 그 까닭은 연결이 보였다.
-        if (!now) return;
+        // 연결하지 못했으면 그 까닭은 연결이 보였다. 누른 때 고른 연결이 아니면 사람이 보고 누른 것이 아니다.
+        if (!now || now.session.connectionId !== before.spec.connectionId) return;
         // 그사이 설정이 바뀌어 프로덕션이 됐다.
         if (now.production) {
           notify({ level: "warning", title: T.bar.runProductionStopped });
@@ -427,33 +439,32 @@ function ConsoleBody({
         }
         if (now.driver.capabilities.sql === false) return;
       }
-      const view = viewRef.current;
-      if (!view) return;
-      if (all) return store.run(view.state.doc.toString(), undefined);
-      const chosen = await scope().catch((e: unknown) => {
+      if (all) return store.run(what.sql, undefined);
+      const statements = await scope(what).catch((e: unknown) => {
         notify({ level: "error", title: T.title, body: String(e) });
         return undefined;
       });
-      if (!chosen) return;
-      if (chosen.statements.length === 0) {
+      if (!statements) return;
+      if (statements.length === 0) {
         notify({ level: "info", title: T.error.nothingToRun });
         return;
       }
-      await store.run(chosen.sql, chosen.statements);
+      await store.run(what.sql, statements);
     },
-    [store, scope, notify, T],
+    [store, pressed, scope, notify, T],
   );
 
   const explainNow = useCallback(async () => {
-    if (!store.getState().opened) return;
-    const chosen = await scope().catch(() => undefined);
-    if (!chosen) return;
-    if (chosen.statements.length !== 1) {
+    const what = pressed();
+    if (!what || !store.getState().opened) return;
+    const statements = await scope(what).catch(() => undefined);
+    if (!statements) return;
+    if (statements.length !== 1) {
       notify({ level: "info", title: T.error.explainOne });
       return;
     }
-    await store.explain(chosen.sql, chosen.statements);
-  }, [store, scope, notify, T]);
+    await store.explain(what.sql, statements);
+  }, [store, pressed, scope, notify, T]);
 
   // 창의 액션이 부르는 자리.
   useEffect(
