@@ -437,7 +437,22 @@ run-history-clear-body = 끝난 실행의 기록과 저장된 로그가 사라�
 run-history-clear-confirm = 삭제
 run-editor-program = 프로그램
 run-editor-args = 인수
-run-editor-command-hint = 셸을 거치지 않고 프로그램을 실행합니다. 파이프나 변수 확장이 필요하면 shell을 선택하세요.
+run-editor-kind-hint = { $type ->
+    [shell] 로그인 셸에서 명령 한 줄을 실행합니다. 파이프와 변수 확장을 사용할 수 있습니다.
+    [command] 셸을 거치지 않고 프로그램을 실행합니다. 파이프나 변수 확장이 필요하면 shell을 선택하세요.
+    [npm] package.json의 스크립트를 실행합니다. 패키지 매니저(npm, pnpm, yarn, bun)는 lockfile에 따라 정해집니다.
+    [gradle] Gradle 태스크를 실행합니다. 프로젝트에 gradlew가 있으면 그것을 사용합니다.
+    [maven] Maven goal을 실행합니다. 프로젝트에 mvnw가 있으면 그것을 사용합니다.
+    [cargo] cargo 명령을 실행합니다.
+    [go] go 명령을 실행합니다.
+    [python] Python 모듈이나 스크립트 가운데 하나를 실행합니다.
+    [docker-compose] docker compose up을 실행합니다. 중지하면 컨테이너도 중지됩니다.
+    [mise-task] mise 태스크를 실행합니다.
+    [sql] SQL 파일을 DB 연결에서 순서대로 실행합니다.
+    [ssh] 등록한 원격 호스트에 명령을 한 번 보냅니다. 계속 실행되는 서버에는 사용할 수 없습니다.
+    [compound] 다른 구성을 함께 실행합니다. sequence는 앞 구성이 성공해야 다음을 시작하고, parallel은 동시에 시작합니다.
+   *[other] { "" }
+}
 run-editor-ready = 준비 조건
 run-editor-ready-hint = 이 구성을 ‘먼저 실행’에 적은 구성은 서버가 준비된 뒤에 시작합니다.
 run-editor-ready-none = 사용 안 함
@@ -469,7 +484,6 @@ run-editor-ssh-script = 스크립트
 run-editor-ssh-script-hint = 원격 호스트의 sh가 한 번 실행합니다. 인수는 "$1", "$2"로 사용하세요.
 run-editor-ssh-args-hint = 한 줄에 하나씩. 공백과 따옴표도 그대로 전달합니다.
 run-editor-ssh-timeout = 시간 제한
-run-editor-ssh-hint = 등록한 원격 호스트에 명령을 한 번 보냅니다. 계속 실행되는 서버에는 사용할 수 없습니다.
 run-confirm-ssh-production = 운영 서버에 명령을 보냅니다. 내용과 주소를 확인하세요.
 # $name: 호스트 이름
 run-confirm-ssh-title = ‘{ $name }’에 명령을 보냅니다

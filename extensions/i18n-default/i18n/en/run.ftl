@@ -444,7 +444,23 @@ run-history-clear-body = The records and saved logs of finished runs will be gon
 run-history-clear-confirm = Delete
 run-editor-program = Program
 run-editor-args = Arguments
-run-editor-command-hint = Runs a program without a shell. Choose shell if you need pipes or variable expansion.
+# $type: the kind of the configuration
+run-editor-kind-hint = { $type ->
+    [shell] Runs a command line in the login shell. Pipes and variable expansion work.
+    [command] Runs a program without a shell. Choose shell if you need pipes or variable expansion.
+    [npm] Runs a script of package.json. The lockfile decides the package manager (npm, pnpm, yarn, bun).
+    [gradle] Runs Gradle tasks. Uses gradlew if the project has it.
+    [maven] Runs Maven goals. Uses mvnw if the project has it.
+    [cargo] Runs a cargo command.
+    [go] Runs a go command.
+    [python] Runs either a Python module or a script.
+    [docker-compose] Runs docker compose up. Stopping it stops the containers.
+    [mise-task] Runs a mise task.
+    [sql] Runs SQL files in order on a database connection.
+    [ssh] Sends a command once to a saved remote host. Not for servers that keep running.
+    [compound] Runs other configurations together. sequence starts the next one only after the one before it succeeds; parallel starts them at once.
+   *[other] { "" }
+}
 run-editor-ready = Ready when
 run-editor-ready-hint = Configurations that run this one first start once the server is ready.
 run-editor-ready-none = Not used
@@ -475,7 +491,6 @@ run-editor-ssh-script = Script
 run-editor-ssh-script-hint = The host’s sh runs it once. Refer to arguments as "$1", "$2".
 run-editor-ssh-args-hint = One per line. Spaces and quotes are passed as they are.
 run-editor-ssh-timeout = Time limit
-run-editor-ssh-hint = Sends a command once to a saved remote host. Not for servers that keep running.
 run-confirm-ssh-production = This sends a command to a production server. Check the content and address.
 # $name: 호스트 이름
 run-confirm-ssh-title = Send a command to “{ $name }”

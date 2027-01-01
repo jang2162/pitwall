@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { RunConfig } from "@pitwall/rpc-client";
 import schemaJson from "../../../../packages/rpc-client/src/generated/schema.json";
 import type { JsonSchemaNode } from "../db/connection/form";
+import { bundledTranslator } from "../i18n/testing";
 import {
   canWaitReady,
   COMMON,
@@ -17,6 +18,7 @@ import {
   runFormSchema,
   shownFields,
 } from "./config-form";
+import { runStrings } from "./strings";
 
 const params = (schemaJson as unknown as { methods: Record<string, { params: JsonSchemaNode }> })
   .methods["run.config.save"]!.params;
@@ -248,6 +250,13 @@ describe("the run config form", () => {
     expect(configOf(edited, schema, kept)).toMatchObject({ args: [" a ", "", "'b c'"] });
     const none = { ...form, kind: { ...form.kind, args: "" } };
     expect(configOf(none, schema, kept)).toMatchObject({ args: [] });
+  });
+
+  // 설명이 없는 종류는 스키마의 영어 설명이 그대로 나온다.
+  it("describes every kind in the language of the app", () => {
+    const { kindHint } = runStrings(bundledTranslator("ko")).editor;
+    const kinds = runFormSchema(params).kinds.map((k) => k.type);
+    expect(kinds.filter((type) => !/[가-힣]/.test(kindHint(type)))).toEqual([]);
   });
 
   it("sends nothing an ssh command cannot have when a configuration becomes one", () => {

@@ -338,19 +338,10 @@ export function RunConfigEditor({
                   />
                 </Field>
               </div>
-              <Field
-                label={T.type}
-                description={
-                  type === "command"
-                    ? T.commandHint
-                    : type === "ssh"
-                      ? R.ssh.hint
-                      : kind?.description
-                }
-              >
+              <Field label={T.type} description={T.kindHint(type) || kind?.description}>
                 <NativeSelect size="sm" data-field="type" {...register("type")}>
                   {schema.kinds.map((k) => (
-                    <option key={k.type} value={k.type} title={k.description}>
+                    <option key={k.type} value={k.type} title={T.kindHint(k.type) || k.description}>
                       {k.type}
                     </option>
                   ))}

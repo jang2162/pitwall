@@ -252,7 +252,6 @@ export function runStrings(t: Translate) {
       scriptHint: t("run-editor-ssh-script-hint"),
       argsHint: t("run-editor-ssh-args-hint"),
       timeout: t("run-editor-ssh-timeout"),
-      hint: t("run-editor-ssh-hint"),
     },
     confirmSsh: {
       production: t("run-confirm-ssh-production"),
@@ -311,7 +310,8 @@ export function runStrings(t: Translate) {
       kept: t("run-editor-kept"),
       program: t("run-editor-program"),
       args: t("run-editor-args"),
-      commandHint: t("run-editor-command-hint"),
+      /** 종류의 설명. 앱이 모르는 종류면 빈 글이다. */
+      kindHint: (type: string) => t("run-editor-kind-hint", { type }),
       ready: t("run-editor-ready"),
       readyHint: t("run-editor-ready-hint"),
       readyNone: t("run-editor-ready-none"),
