@@ -159,6 +159,36 @@ it("edits a field, saves the file and says when it is not saved", async () => {
   expect(id("flow-run")).toHaveProperty("disabled", false);
 });
 
+it("shows the list of steps instead of the drawing where the drawing would be cut off", async () => {
+  type Seen = (entries: { contentRect: { width: number } }[]) => void;
+  const watching = new Set<Seen>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private run: Seen) {}
+      observe() {
+        watching.add(this.run);
+      }
+      unobserve() {}
+      disconnect() {
+        watching.delete(this.run);
+      }
+    },
+  );
+  const resize = (width: number) =>
+    [...watching].forEach((run) => run([{ contentRect: { width } }]));
+  await mount();
+  const drawn = () =>
+    [...document.querySelectorAll("button")].some((b) => b.textContent === "자동 정렬");
+  expect(drawn()).toBe(true);
+  // 새 창으로 뺀 흐름의 폭.
+  await act(async () => resize(620));
+  expect(drawn()).toBe(false);
+  await act(async () => resize(760));
+  expect(drawn()).toBe(true);
+  vi.unstubAllGlobals();
+});
+
 it("does not save or run when Enter is pressed in the form", async () => {
   await mount();
   await select("failed");

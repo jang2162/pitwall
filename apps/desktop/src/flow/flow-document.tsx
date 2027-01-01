@@ -49,8 +49,8 @@ import { type NewStep, Palette } from "./palette";
 import { StateText, TYPE_ICON } from "./step-look";
 import { useFlowStrings } from "./strings";
 
-/** 이보다 좁으면(px) 그림 대신 단계 목록. */
-const NARROW = 560;
+/** 이보다 좁으면(px) 그림 대신 단계 목록. 단계 목록과 양식을 뺀 나머지가 그림의 자리라, 더 좁으면 단계가 반쯤 잘린다. */
+const NARROW = 720;
 
 export function FlowDocument({ spec, panelId }: DbDocumentProps<"flow">) {
   const F = useFlowStrings();
