@@ -18,7 +18,8 @@ import {
 } from "../layout/project-layout";
 import type { ProjectStrings } from "../layout/strings";
 import type { ThemePreference } from "../theme/theme-store";
-import { focusedElement, pageDocument, raiseWindowOf } from "../window/app-windows";
+import { focusToolWindow } from "../layout/tool-window-focus";
+import { focusedElement } from "../window/app-windows";
 
 export function appActions(deps: {
   strings: AppStrings;
@@ -118,14 +119,6 @@ function focusedToolWindow(): string | undefined {
   );
 }
 
-/** 툴 윈도우의 내용에 포커스를 둔다. 에디터 탭의 새 창에서 불렀으면 본 창이 앞으로 온다. 막 다시 연 툴 윈도우는 다음 프레임에 그려진다. */
-function focusToolWindow(id: string) {
-  raiseWindowOf(pageDocument);
-  requestAnimationFrame(() =>
-    pageDocument.querySelector<HTMLElement>(`[data-tool-window="${CSS.escape(id)}"]`)?.focus(),
-  );
-}
-
 /** 레이아웃 프리셋 액션(⌃⌥1~3)과 그 영어 이름(액션 찾기의 keywords). */
 const PRESET_ACTIONS: readonly { preset: PresetId; keywords: string[] }[] = [
   { preset: "default", keywords: ["Layout Default", "Restore Default Layout"] },
@@ -151,6 +144,10 @@ export function toolWindowActions(
 ): Action[] {
   const enabled = () => getApi() !== undefined;
   const T = strings.layoutActions;
+  /** 감춘 툴 윈도우에 포커스를 두고 나오지 않는다. */
+  const toEditor = () => {
+    if (focusEditor?.enabled()) focusEditor.run();
+  };
   return [
     ...PANELS.map((panel): Action => ({
       id: `toolWindow.${panel.id}`,
@@ -159,7 +156,9 @@ export function toolWindowActions(
       enabled,
       run: () => {
         const api = getApi();
-        if (api) toggleToolWindow(api, panel.id);
+        if (!api) return;
+        if (toggleToolWindow(api, panel.id)) focusToolWindow(panel.id);
+        else toEditor();
       },
     })),
     {
@@ -169,7 +168,10 @@ export function toolWindowActions(
       enabled,
       run: () => {
         const api = getApi();
-        if (api) collapseAllDocks(api);
+        if (!api) return;
+        const inside = focusedToolWindow() !== undefined;
+        collapseAllDocks(api);
+        if (inside) toEditor();
       },
     },
     {

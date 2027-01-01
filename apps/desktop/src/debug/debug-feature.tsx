@@ -2,6 +2,7 @@
 // 에디터 거터가 쓰는 호스트(editor-host.ts)를 걸고, 디버그 액션 · `debugging` 문맥을 등록하고, 브레이크포인트 편집 · 목록 팝업을
 // 그린다. 툴 윈도우를 열지 않아도 붙는다 — 거터의 브레이크포인트와 멈춘 줄 · 키가 툴 윈도우와 상관없이 맞아야 한다.
 
+import type { DockviewApi } from "dockview-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 
@@ -11,7 +12,8 @@ import type { DocumentStore } from "../editor/documents";
 import { tabParams } from "../editor/editor-tabs";
 import type { EditorWorkspace } from "../editor/editor-workspace";
 import { provideContext } from "../keymap/context";
-import { useKeymap, useRegisterActions } from "../keymap/keymap-provider";
+import { useRegisterActions } from "../keymap/keymap-provider";
+import { showPanel } from "../layout/project-layout";
 import { outsideSources } from "../lsp/outside-sources";
 import { useNotify } from "../notifications/notifications";
 import { checkoutOfKey, LOCAL_MACHINE, qualify, unqualify } from "../checkout/checkout";
@@ -101,12 +103,14 @@ export async function openSavedBreakpoint(
 
 export function DebugFeature({
   projectId,
+  api,
   workspace,
   sessions = windowDebug(),
   breakpoints = windowBreakpointsOf(),
   attention = tauriDebugAttention,
 }: {
   projectId: string;
+  api: DockviewApi | undefined;
   workspace: EditorWorkspace;
   sessions?: DebugSessions;
   breakpoints?: Breakpoints;
@@ -117,7 +121,6 @@ export function DebugFeature({
   const { client } = useHost();
   // 디버그 연결(활성 체크아웃)의 머신 — 어댑터 · 브레이크포인트 저장은 그 머신의 것이다(M7-21).
   const machine = useActiveMachine();
-  const { registry } = useKeymap();
   const [shown] = useState(() => new Set<string>());
 
   if (client) {
@@ -179,7 +182,8 @@ export function DebugFeature({
         const id = sessions.store.getState().activeRunId;
         if (id === undefined || shown.has(id)) return;
         shown.add(id);
-        void registry.run("toolWindow.debug");
+        // 여닫는 액션(`toolWindow.debug`)이 아니다 — 이미 열려 있으면 닫고, 에디터에 치던 글의 포커스를 가져간다.
+        if (api) showPanel(api, "debug");
       },
       ended: () => breakpoints.sessionEnded(),
       storage: localStorage,

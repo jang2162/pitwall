@@ -334,6 +334,29 @@ it("opens a frame outside the project read-only through its token and ends clean
   expect(windowDebug().current.getState().frame).toBeUndefined();
 });
 
+it("shows the debug window when the program stops without taking the focus, even when it is open already", async () => {
+  host.runs = [debugRun()];
+  await mount();
+  await vi.waitFor(() => expect(host.runSubscriptions.length).toBeGreaterThan(0));
+  await settle();
+  const debugButton = () =>
+    document.querySelector<HTMLElement>('[data-tool-window-button="debug"]')!;
+  await act(async () => debugButton().click());
+  await settle();
+  expect(debugButton().getAttribute("aria-pressed")).toBe("true");
+  // 사람이 치고 있던 칸.
+  const typing = document.body.appendChild(document.createElement("input"));
+  typing.focus();
+  await act(async () => event("debug.stopped", stopped()));
+  await settle();
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-debug-state=stopped]")).not.toBeNull(),
+  );
+  await settle();
+  expect(debugButton().getAttribute("aria-pressed")).toBe("true");
+  expect(document.activeElement).toBe(typing);
+});
+
 it("ends the session when its run exits without a debug.ended (the adapter died)", async () => {
   host.runs = [debugRun()];
   host.frames = [

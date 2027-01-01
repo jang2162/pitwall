@@ -1657,7 +1657,11 @@ function ProjectWindowBody({
                               <RunPickerFeature projectId={activeProject} api={api} />
                             )}
                             {activeProject !== undefined && (
-                              <DebugFeature projectId={activeProject} workspace={workspace} />
+                              <DebugFeature
+                                projectId={activeProject}
+                                api={api}
+                                workspace={workspace}
+                              />
                             )}
                             {activeProject !== undefined && (
                               <DbStatus projectId={activeProject} workspace={workspace} api={api} />

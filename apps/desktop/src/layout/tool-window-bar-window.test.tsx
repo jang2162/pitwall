@@ -50,6 +50,8 @@ const host = vi.hoisted(() => ({
   files: new Map<string, string>(),
   /** 프로젝트 id → 저장된 프로젝트 상태(`$DATA/projects/<id>/state.json`). */
   states: new Map<string, unknown>(),
+  /** 있으면 `fs.list` 가 이것이 풀린 뒤에 답한다. */
+  listGate: undefined as Promise<void> | undefined,
   /** 사용자 `$CONFIG/keymap.toml`(설정 계층이 JSON 으로 바꾼 값). 없으면 파일이 없다. */
   keymap: undefined as unknown,
 }));
@@ -132,6 +134,24 @@ vi.mock("../tauri-transport", async () => {
           }
           case "project.claimTrustPrompt":
             return reply(false);
+          case "fs.list":
+            // 읽는 동안 트리가 없다.
+            return void (host.listGate ?? Promise.resolve()).then(() =>
+              reply({
+                path,
+                entries: [
+                  {
+                    name: "README.md",
+                    kind: "file",
+                    target: null,
+                    outside: false,
+                    size: 1,
+                    mtimeMs: 1,
+                    ignored: false,
+                  },
+                ],
+              }),
+            );
           case "fs.stat":
             if (!host.files.has(path)) return fail(`not found: ${path}`);
             return reply({
@@ -217,6 +237,7 @@ beforeEach(() => {
   host.files = new Map();
   host.states = new Map();
   host.keymap = undefined;
+  host.listGate = undefined;
   activeWorktreeStore.setState({ top: undefined });
   localStorage.clear();
 });
@@ -649,12 +670,94 @@ it("reaches the move menu with the keyboard and returns the focus to it on Escap
 });
 
 it("the focus root a shortcut focuses is the one that wraps the header", async () => {
-  // 툴 윈도우 뿌리에 포커스를 주는 단축키는 「마지막 툴 윈도우로」(F12, keymap/actions.ts `focusToolWindow`)다 — 그 뒤의 안쪽 링이
-  // 뿌리를 두르므로 머리가 뿌리 안이어야 링이 머리까지 두른다(링 자체는 perf/focus-check 가 헤드리스 WebKit 으로 본다).
+  // 목록이 없는 툴 윈도우는 뿌리가 포커스를 받는다(layout/tool-window-focus.ts) — 안쪽 링이 뿌리를 두르므로 머리가 뿌리 안이어야 링이
+  // 머리까지 두른다(링 자체는 perf/focus-check 가 헤드리스 WebKit 으로 본다).
   await mount();
+  await click("notifications");
+  await click("notifications");
   await key("F12");
-  await vi.waitFor(() => expect(document.activeElement).toBe(focusRoot("project")));
-  expect(focusRoot("project").contains(header("project"))).toBe(true);
+  await vi.waitFor(() => expect(document.activeElement).toBe(focusRoot("notifications")));
+  expect(focusRoot("notifications").contains(header("notifications"))).toBe(true);
+});
+
+const LIB = "/work/demo/src/lib.rs";
+/** 프로젝트 창만 열린 채로 에디터에 포커스를 둔다. */
+async function inEditor() {
+  host.files = new Map([[LIB, "fn lib() {}\n"]]);
+  await mount({ asSaved: true });
+  await act(async () => projectOpenInbox.push({ file: LIB }));
+  await settle();
+  await vi.waitFor(() => expect(editorFocused()).toBe(true));
+}
+const editorFocused = () => document.activeElement?.closest(".cm-editor") != null;
+const focusedIn = (id: string) => focusRoot(id)?.contains(document.activeElement) ?? false;
+const command = (digit: string) => key(`Digit${digit}`, digit, { metaKey: true });
+
+it("moves into the tool window a shortcut opens, and back to the editor when the same key closes it", async () => {
+  await inEditor();
+  await command("7");
+  await vi.waitFor(() => expect(focusedIn("structure")).toBe(true));
+  expect(button("structure").getAttribute("aria-pressed")).toBe("true");
+  await command("7");
+  expect(button("structure").getAttribute("aria-pressed")).toBe("false");
+  await vi.waitFor(() => expect(editorFocused()).toBe(true));
+});
+
+it("moves into the list of a tool window that is already on screen, and closes it only on the next press", async () => {
+  await inEditor();
+  expect(pressed()).toEqual(["project"]);
+  await command("1");
+  // 화살표와 글자를 받는 것은 뿌리가 아니라 목록이다.
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(focusRoot("project").querySelector("[role=tree]")),
+  );
+  expect(pressed()).toEqual(["project"]);
+  await command("1");
+  expect(pressed()).toEqual([]);
+  await vi.waitFor(() => expect(editorFocused()).toBe(true));
+});
+
+it("goes back to the editor with Esc and leaves the tool window open", async () => {
+  await inEditor();
+  await command("1");
+  await vi.waitFor(() => expect(focusedIn("project")).toBe(true));
+  await key("Escape");
+  await vi.waitFor(() => expect(editorFocused()).toBe(true));
+  expect(pressed()).toEqual(["project"]);
+});
+
+it("moves on to the list when it is read after the tool window opened", async () => {
+  let read!: () => void;
+  host.listGate = new Promise((done) => (read = done));
+  await inEditor();
+  await command("1");
+  await vi.waitFor(() => expect(focusedIn("project")).toBe(true));
+  await act(async () => read());
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(focusRoot("project").querySelector("[role=tree]")),
+  );
+});
+
+it("does not pull the focus back when the person left before the list was read", async () => {
+  let read!: () => void;
+  host.listGate = new Promise((done) => (read = done));
+  await inEditor();
+  await command("1");
+  await vi.waitFor(() => expect(focusedIn("project")).toBe(true));
+  await key("Escape");
+  await vi.waitFor(() => expect(editorFocused()).toBe(true));
+  await act(async () => read());
+  await settle();
+  expect(editorFocused()).toBe(true);
+});
+
+it("returns to the editor when every tool window is hidden from inside one", async () => {
+  await inEditor();
+  await command("1");
+  await vi.waitFor(() => expect(focusedIn("project")).toBe(true));
+  await key("F12", "F12", { metaKey: true, shiftKey: true });
+  expect(pressed()).toEqual([]);
+  await vi.waitFor(() => expect(editorFocused()).toBe(true));
 });
 
 it("renders one focus root for each tool window", async () => {

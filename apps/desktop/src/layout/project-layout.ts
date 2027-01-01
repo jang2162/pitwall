@@ -1149,18 +1149,19 @@ export function showPanel(api: DockviewApi, id: string) {
 
 /**
  * 툴 윈도우 열기 액션(⌘1 등). IntelliJ 처럼, 이미 활성인 툴 윈도우면 그 칸을 접어 감추고(상태는 그대로), 아니면 띄운다.
- * 가운데로 옮겨 둔 툴 윈도우는 접을 칸이 없어 늘 띄우기만 한다.
+ * 가운데로 옮겨 둔 툴 윈도우는 접을 칸이 없어 늘 띄우기만 한다. 띄웠으면 `true` — 포커스를 옮기는 것은 부르는 쪽이다.
  */
-export function toggleToolWindow(api: DockviewApi, id: string) {
+export function toggleToolWindow(api: DockviewApi, id: string): boolean {
   const existing = api.getPanel(id);
   if (existing && api.activePanel?.id === id) {
     const place = placeOf(existing.group.id);
     if (isDock(place) && isDockOpen(api, place)) {
       collapseDock(api, place);
-      return;
+      return false;
     }
   }
   showPanel(api, id);
+  return true;
 }
 
 /**
