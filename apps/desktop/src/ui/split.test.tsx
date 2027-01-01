@@ -182,6 +182,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("reads the size of a pane the same way in every language", () => {
+  // 부품의 기본은 「200픽셀」 이라 영어 화면에서도 한국어로 읽혔다.
+  draw();
+  expect(separators().map((s) => s.getAttribute("aria-valuetext"))).toEqual(["200 px", "301 px"]);
+});
+
 it("starts at the initial sizes and names both handles with their values", () => {
   draw();
   expect(shown("a")).toBe("200px");

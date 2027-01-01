@@ -171,6 +171,7 @@ export function useSplit(
             minValue={fit.min}
             maxValue={fit.max}
             defaultValue={first}
+            formatValue={(px) => `${px} px`}
             isDisabled={fit.max <= fit.min}
             className={`${divides ? "pw-document-divider" : "pw-pane-handle"} ${className ?? ""}`}
             onChange={(value) =>
