@@ -66,7 +66,7 @@ function FlowLists({ hub }: { hub: FlowHub }) {
   const F = useFlowStrings();
   const notify = useNotify();
   const { registry } = useKeymap();
-  const { list, failure, runs } = useStore(hub.store);
+  const { list, failure, runs, catalog } = useStore(hub.store);
   const [asked, setAsked] = useState<Asked>();
   const failed = (title: string) => (e: unknown) =>
     notify({ level: "error", title, body: errorText(e) });
@@ -130,6 +130,8 @@ function FlowLists({ hub }: { hub: FlowHub }) {
     );
   if (!list) return <p className="p-3 text-ui-muted-foreground">{F.editor.loading}</p>;
   const { trusted, flows, queries } = list;
+  const connectionName = (id: string | null | undefined) =>
+    catalog.connections.find((c) => c.id === id)?.name ?? id ?? "";
   const writing = writingFlows(flows);
   return (
     <div data-testid="flow-list">
@@ -222,7 +224,10 @@ function FlowLists({ hub }: { hub: FlowHub }) {
           icon: q.problem ? <Warn /> : <Mark icon={FileCode2} />,
           line: q.problem
             ? F.list.queryUnreadable
-            : [q.query?.connection ?? "", ...(q.query?.params ?? []).map((p) => `:${p.name}`)]
+            : [
+                connectionName(q.query?.connection),
+                ...(q.query?.params ?? []).map((p) => `:${p.name}`),
+              ]
                 .filter(Boolean)
                 .join(" · "),
           detail: q.problem ?? undefined,

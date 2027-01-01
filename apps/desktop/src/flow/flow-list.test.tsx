@@ -70,6 +70,31 @@ const lines = () =>
   );
 const button = (label: string) => document.querySelector(`[aria-label="${label}"]`)!;
 
+it("names the connection of a saved query, not its file", async () => {
+  const saved = (id: string, connection: string) => ({
+    id,
+    problem: null,
+    hash: "h",
+    query: { id, name: id, connection, params: [], sql: "select 1", unknown: [] },
+  });
+  const list = { trusted: true, flows: [], queries: [saved("a", "pg"), saved("b", "gone")] };
+  await mount(list);
+  const { hub } = flowHubStore.getState();
+  await act(async () =>
+    hub!.store.setState({
+      catalog: {
+        ...hub!.store.getState().catalog,
+        connections: [{ id: "pg", name: "청구 (개발)", production: false }],
+      },
+    }),
+  );
+  // 없는 연결은 파일의 이름이라도 보인다.
+  expect(lines()).toEqual([
+    ["a", "청구 (개발)"],
+    ["b", "gone"],
+  ]);
+});
+
 it("says what to do about a file it cannot use, then the details", async () => {
   await mount({
     trusted: true,
