@@ -1,13 +1,11 @@
-// 커밋 툴 윈도우(⌘0 — docs/design/13-m2-plan.md M2-16, 10-ui.md 「주요 툴 윈도우 상세」 의 커밋 그림): 위 막대 · 진행 중 작업 배너
-// 자리 · 그룹 목록(TanStack Virtual) · 커밋 메시지 칸 · 훅 출력.
+// 커밋 툴 윈도우(⌘0 — docs/design/13-m2-plan.md M2-16, 10-ui.md 「주요 툴 윈도우 상세」 의 커밋 그림): 위 막대 · 그룹 목록(TanStack Virtual) · 커밋 메시지 칸 · 훅 출력.
 //
 // - 목록은 창의 git 상태(`windowGitStatus()` — M2-12 의 감시 하나)를 읽는다. 감시를 더 열지 않는다 — 터미널 · 에이전트의 `git add` 가
 //   `git.statusChanged` 로 오면 그 저장소가 바뀌고 그룹이 다시 묶인다.
 // - 파일을 고르면 에디터 영역에 diff 미리보기 탭(스테이징됨 = HEAD ↔ index, 변경 = index ↔ 작업 트리 — 그 탭의 hunk · 줄 체크가
 //   부분 스테이징이다, staging-changes.tsx). 버전 관리 안 되는 파일은 파일 자체를 미리보기로 연다. 더블클릭 · Enter 는 고정 탭.
 // - 체크 = 스테이징(commit-model.ts). 쓰기는 commit-ops.ts.
-// - 진행 중 작업 배너(M2-19 의 `OperationBanner`, `placement="commit"`)를 위 막대와 목록 사이에 단다. 배너는 창의 키맵(액션)을 쓰므로
-//   툴 윈도우가 넘긴다 — 키맵 없이 목록만 그리는 측정 하네스는 넘기지 않는다.
+// - 진행 중 작업의 배너(`OperationBanner`)는 에디터 위에만 있다. 여기 또 두면 같은 안내와 단추가 한 화면에 둘이다.
 // - stash 는 목록 끝의 그룹이다: 만들기(메시지를 묻는다, untracked 포함 체크) · 적용 · 꺼내기 · 버리기(확인).
 
 import { Checkbox, Textarea } from "@develma/ui";
@@ -49,7 +47,6 @@ import { keep, type Picked } from "../../ui/tree/selection";
 import { TREE_ROW, TreeArrow, treePadding, treeRowClass } from "../../ui/tree/tree-row";
 import { type PickedBy, type TreeItem, useTree } from "../../ui/tree/use-tree";
 import { useViewState } from "../../ui/view-state";
-import { OperationBanner } from "../merge/operation-banner";
 import { useGitMergeStrings } from "../merge/strings";
 import {
   type CheckState,
@@ -198,19 +195,17 @@ const GROUP_NAME: Record<CommitGroup, (T: GitCommitStrings) => string> = {
 export function CommitToolWindow(_props: IDockviewPanelProps) {
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-ui-panel text-ui-foreground">
-      <CommitView banner={<OperationBanner placement="commit" />} />
+      <CommitView />
     </div>
   );
 }
 
 export interface CommitViewProps {
-  /** 위 막대 아래에 둘 진행 중 작업 배너. */
-  banner?: ReactNode;
   /** 성능 측정: 그룹 행을 그린 뒤 부른다. */
   onDrawn?(): void;
 }
 
-export function CommitView({ banner, onDrawn }: CommitViewProps) {
+export function CommitView({ onDrawn }: CommitViewProps) {
   const T = useGitCommitStrings();
   const feature = commitFeature((s) => s.current);
   const { groups, workTree, unsupported } = useCommitGroups();
@@ -221,7 +216,6 @@ export function CommitView({ banner, onDrawn }: CommitViewProps) {
       groups={groups}
       workTree={workTree}
       unsupported={unsupported}
-      banner={banner}
       onDrawn={onDrawn}
     />
   );
@@ -240,14 +234,12 @@ function CommitBody({
   groups,
   workTree,
   unsupported,
-  banner,
   onDrawn,
 }: {
   feature: CommitFeature;
   groups: CommitGroups;
   workTree: string | null;
   unsupported: boolean;
-  banner?: ReactNode;
   onDrawn?(): void;
 }) {
   const T = useGitCommitStrings();
@@ -402,8 +394,7 @@ function CommitBody({
           <FolderTree size={14} aria-hidden />
         </ToolButton>
       </div>
-      {banner}
-      {/* 배너와 메시지 칸이 자리를 다 쓰면 목록의 높이가 0 이 된다. 모자라면 툴 윈도우가 통째로 스크롤된다. 평소에는 [커밋] 이 밀려나지
+      {/* 메시지 칸이 자리를 다 쓰면 목록의 높이가 0 이 된다. 모자라면 툴 윈도우가 통째로 스크롤된다. 평소에는 [커밋] 이 밀려나지
           않을 만큼만 잡는다. */}
       <Split
         direction="column"

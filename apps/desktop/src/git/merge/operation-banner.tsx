@@ -1,6 +1,6 @@
 // 진행 중 작업 배너(13-m2-plan M2-19, 10-ui.md 「Git」): merge · rebase · cherry-pick · revert 가 충돌로 멈춰 있는 동안 종류 · 단계 ·
-// 남은 단계 · 충돌 파일 수와 [충돌 해결…] [계속] [건너뛰기] [중단] 을 한 줄로 보인다. 에디터 영역 위(프로젝트 창)와 커밋 툴 윈도우
-// (M2-16 이 비워 둔 줄)에 같은 부품을 단다.
+// 남은 단계 · 충돌 파일 수와 [충돌 해결…] [계속] [건너뛰기] [중단] 을 한 줄로 보인다. 프로젝트 창의 에디터 영역 위에 하나 단다 — 어느
+// 툴 윈도우를 열었든 보인다.
 //
 // - 읽기는 창 공용 저장소다: 진행 중 작업은 브랜치 상태(branch-state.ts 의 `git.operation` — `git.refsChanged` 로 다시 읽는다),
 //   충돌 파일 수는 git status(git-status.ts) — 감시를 따로 열지 않는다.
@@ -46,7 +46,7 @@ export function operationSummary(T: GitMergeStrings, op: OperationInfo): string[
   return parts;
 }
 
-export function OperationBanner({ placement }: { placement: "editor" | "commit" }) {
+export function OperationBanner() {
   const T = useGitMergeStrings();
   const { operation } = useBranch();
   const conflicts = useConflictCount();
@@ -60,7 +60,6 @@ export function OperationBanner({ placement }: { placement: "editor" | "commit" 
       role="region"
       aria-label={T.banner.label}
       data-testid="git-operation-banner"
-      data-placement={placement}
       data-operation={operation.kind}
       className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-ui-border bg-ui-toolbar px-3 py-1 text-ui-sm text-ui-foreground"
     >

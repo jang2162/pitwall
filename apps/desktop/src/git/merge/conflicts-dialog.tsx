@@ -7,6 +7,7 @@
 //   `CONFLICT` 거나, 보인 충돌이 다른 것이 됐으면 고르지 않고 알린 뒤 목록을 다시 읽는다. 지운 쪽을 고르면 그 파일을 지운다(`git rm`).
 // - [병합…] 은 다이얼로그를 닫고 그 파일의 3-way 머지 문서를 연다(액션 `git.openMerge { path }`). 바이너리 · 5 MiB 초과 · 한쪽에서 지움 ·
 //   서브모듈 · 심링크는 머지 문서가 없다 — 단추를 끄고 까닭을 툴팁으로 보인다(결정 M2-D4).
+// - 충돌을 다 풀면 [계속] 이 나온다 — 창을 닫고 위의 배너에서 다시 찾지 않게.
 // - 줄은 여럿 고른다(`ConflictList` — 메뉴와 단축키는 git/files). 쓰기(한쪽 고르기)는 줄의 단추로 그 줄에만 한다.
 
 import type { ConflictFile, ConflictPick, GitConflicts } from "@pitwall/rpc-client";
@@ -57,6 +58,7 @@ export function ConflictsDialog({
   worktree,
   strings: T,
   onMerge,
+  onContinue,
   notify,
 }: {
   open: boolean;
@@ -66,6 +68,8 @@ export function ConflictsDialog({
   strings: GitMergeStrings;
   /** 그 파일의 머지 문서를 연다. */
   onMerge(path: string): void;
+  /** 멈춰 있는 작업을 이어 간다. 이어 갈 작업이 없으면(스태시 적용의 충돌 등) 없다. */
+  onContinue?(): void;
   notify(level: "warning" | "error", title: string, body?: string): void;
 }) {
   const [listed, setListed] = useState<Listed>({ kind: "loading" });
@@ -124,9 +128,24 @@ export function ConflictsDialog({
       title={T.conflicts.title}
       onClose={() => onOpenChange(false)}
       footer={
-        <Button size="md" onClick={() => onOpenChange(false)}>
-          {T.conflicts.close}
-        </Button>
+        <>
+          <Button size="md" onClick={() => onOpenChange(false)}>
+            {T.conflicts.close}
+          </Button>
+          {onContinue && listed.kind === "ready" && listed.conflicts.files.length === 0 && (
+            <Button
+              size="md"
+              variant="primary"
+              data-git-conflicts-continue=""
+              onClick={() => {
+                onOpenChange(false);
+                onContinue();
+              }}
+            >
+              {T.banner.continue}
+            </Button>
+          )}
+        </>
       }
     >
       {listed.kind === "loading" && (

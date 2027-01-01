@@ -1526,7 +1526,7 @@ function ProjectWindowBody({
                           )}
                           {/* 두고 닫은 다른 머신에 다시 붙지 못했다(실기 O-13). */}
                           <ReattachBanner />
-                          {projectId !== undefined && <OperationBanner placement="editor" />}
+                          {projectId !== undefined && <OperationBanner />}
                           <div className="flex min-h-0 flex-1">
                             <ToolWindowBar side="left" api={api} />
                             {projectState.ready ? (

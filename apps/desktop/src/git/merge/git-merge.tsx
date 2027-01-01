@@ -20,13 +20,13 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { EditorWorkspace } from "../../editor/editor-workspace";
-import { useRegisterActions } from "../../keymap/keymap-provider";
+import { useKeymap, useRegisterActions } from "../../keymap/keymap-provider";
 import { type NotificationInput, useNotify } from "../../notifications/notifications";
 import { activeWorktree, useActiveWorktree } from "../../open-with/active-worktree";
 import { useHost } from "../../rpc/host";
 import { GIT_FAILED } from "../branch-ops";
 import { type GitConfirm, useGitDialogs } from "../dialogs/git-dialogs";
-import { windowBranch } from "../branch-state";
+import { useBranch, windowBranch } from "../branch-state";
 import { openGitDocument } from "../documents/git-documents";
 import { ConflictsDialog } from "./conflicts-dialog";
 import { dirtyMergeSessions } from "./merge-sessions";
@@ -181,6 +181,8 @@ export function GitMerge({
   const notify = useNotify();
   const dialogs = useGitDialogs();
   const worktree = useActiveWorktree();
+  const { registry } = useKeymap();
+  const { operation } = useBranch();
   const [conflictsOpen, setConflictsOpen] = useState(false);
 
   const live = useRef({ client, T, dialogs, notify });
@@ -232,6 +234,11 @@ export function GitMerge({
             T.doc.title(fileName(path)),
             activeWorktree(),
           )
+        }
+        onContinue={
+          operation?.actions.includes("continue")
+            ? () => void registry.run("git.continueOperation")
+            : undefined
         }
         notify={(level, title, body) => notify({ level, title, ...(body && { body }) })}
       />

@@ -705,6 +705,37 @@ it("names both sides of a merge by branch and commit", async () => {
   ]);
 });
 
+it("continues from the list once its last conflict is settled, not before", async () => {
+  host.conflicts = {
+    ...host.conflicts,
+    files: host.conflicts.files.filter((f) => f.path === "notes.txt"),
+  };
+  await mount();
+  await openList("notes.txt");
+  const dialog = () => document.querySelector("[data-testid=git-conflicts-dialog]");
+  const go = () => dialog()?.querySelector<HTMLButtonElement>("[data-git-conflicts-continue]");
+  expect(go()).toBeNull();
+  await click(pickButtons("notes.txt")[0]!);
+  await vi.waitFor(() => expect(go()).not.toBeNull());
+  expect(go()!.textContent).toBe("계속");
+  await click(go()!);
+  await vi.waitFor(() => expect(calls("git.operation.continue")).toHaveLength(1));
+  expect(dialog()).toBeNull();
+});
+
+it("offers no Continue for conflicts that no operation waits for", async () => {
+  host.operation = null;
+  host.conflicts = { ...host.conflicts, files: [] };
+  await mount();
+  await act(async () => {
+    windowRegistry()!.run("git.resolveConflicts");
+  });
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-testid=git-conflicts-empty]")).not.toBeNull(),
+  );
+  expect(document.querySelector("[data-git-conflicts-continue]")).toBeNull();
+});
+
 it("points Yours at the replayed commit in a rebase, in the list and in the merge document", async () => {
   rebasing();
   await mount();

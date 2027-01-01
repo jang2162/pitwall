@@ -724,7 +724,7 @@ it("uses the editor font setting in the diff preview", async () => {
   expect(getComputedStyle(scroller.closest(".cm-editor")!).fontSize).toBe("17px");
 });
 
-it("shows the operation-in-progress banner (M2-19) above the list while a merge is stopped", async () => {
+it("tells about a stopped merge once, above the editor, not again in this window", async () => {
   host.operation = {
     kind: "merge",
     heads: ["b".repeat(40)],
@@ -739,19 +739,15 @@ it("shows the operation-in-progress banner (M2-19) above the list while a merge 
   await act(async () => {
     windowRegistry().run("git.commit");
   });
-  const banner = await vi.waitFor(() => {
-    const b = document.querySelector<HTMLElement>(
-      '[data-tool-window="commit"] [data-testid="git-operation-banner"]',
-    );
-    expect(b).not.toBeNull();
-    return b!;
+  await vi.waitFor(() => expect(row("conflicts:src/app.rs")).not.toBeNull());
+  const banners = await vi.waitFor(() => {
+    const all = document.querySelectorAll<HTMLElement>('[data-testid="git-operation-banner"]');
+    expect(all.length).toBeGreaterThan(0);
+    return [...all];
   });
-  expect(banner.dataset.placement).toBe("commit");
-  expect(banner.dataset.operation).toBe("merge");
-  // 배너는 목록보다 위에 있다.
-  const list = document.querySelector("[data-commit-list]")!;
-  expect(banner.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(row("conflicts:src/app.rs")).not.toBeNull();
+  expect(banners).toHaveLength(1);
+  expect(banners[0]!.dataset.operation).toBe("merge");
+  expect(banners[0]!.closest("[data-tool-window]")).toBeNull();
 });
 
 it("rolls back a staged rename with the old path too (review F2)", async () => {

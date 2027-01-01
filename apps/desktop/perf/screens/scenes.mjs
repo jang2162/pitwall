@@ -283,7 +283,7 @@ export const SCENES = {
     open: async (p) => {
       await project(p);
       await commit(p);
-      await p.locator("[data-placement=commit]").waitFor();
+      await p.locator("[data-testid=git-operation-banner]").waitFor();
     },
   },
   "tw-database": {
