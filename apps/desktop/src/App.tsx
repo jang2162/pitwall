@@ -36,6 +36,7 @@ import { StatusBarProvider } from "./status-bar/status-bar";
 import { type TabsNative, tauriTabsNative, TabsNativeContext } from "./tabs/native";
 import { TabStrip } from "./tabs/tab-strip";
 import { useTheme } from "./theme/theme-switcher";
+import { PartBoundary } from "./ui/part-boundary";
 import { tauriWelcomeNative, type WelcomeNative } from "./welcome/native";
 import { WelcomeWindow } from "./welcome/welcome-window";
 import type { WindowKind } from "./window-kind";
@@ -153,41 +154,43 @@ export function App({
                         )}
                       </header>
                     )}
-                    {kind === "welcome" && (
-                      <StatusBarProvider>
-                        <WelcomeWindow native={welcomeNative} log={log} />
-                      </StatusBarProvider>
-                    )}
-                    {kind === "project" && (
-                      <ProjectWindow
-                        log={log}
-                        closeWindow={native.closeWindow}
-                        guardClose={native.guardClose}
-                        openProjectWindow={native.openProjectWindow}
-                        startProject={native.startProject}
-                        reopenProjectWindow={native.reopenProjectWindow}
-                        setTabMarks={tabsNative.setMarks}
-                        onDockApi={onDockApi}
-                      />
-                    )}
-                    {kind === "settings" && <SettingsWindow native={settingsNative} />}
-                    {/* 프로젝트 없는 MCP 승인 요청(16-m5-plan M5-14) — 프로젝트 창은 layout/project-window.tsx 가 자기 프로젝트로 둔다. */}
-                    {(kind === "welcome" || kind === "settings") && (
-                      <McpApprovals
-                        projectId={null}
-                        // 현황에서 연 승인 창이 있으면 기다린다 — 한 번에 하나다.
-                        yieldTo={OVERVIEW_APPROVALS}
-                      />
-                    )}
-                    {kind === "file" && (
-                      <FileWindow
-                        native={fileNative}
-                        log={log}
-                        closeWindow={native.closeWindow}
-                        guardClose={native.guardClose}
-                        onDockApi={onDockApi}
-                      />
-                    )}
+                    <PartBoundary>
+                      {kind === "welcome" && (
+                        <StatusBarProvider>
+                          <WelcomeWindow native={welcomeNative} log={log} />
+                        </StatusBarProvider>
+                      )}
+                      {kind === "project" && (
+                        <ProjectWindow
+                          log={log}
+                          closeWindow={native.closeWindow}
+                          guardClose={native.guardClose}
+                          openProjectWindow={native.openProjectWindow}
+                          startProject={native.startProject}
+                          reopenProjectWindow={native.reopenProjectWindow}
+                          setTabMarks={tabsNative.setMarks}
+                          onDockApi={onDockApi}
+                        />
+                      )}
+                      {kind === "settings" && <SettingsWindow native={settingsNative} />}
+                      {/* 프로젝트 없는 MCP 승인 요청(16-m5-plan M5-14) — 프로젝트 창은 layout/project-window.tsx 가 자기 프로젝트로 둔다. */}
+                      {(kind === "welcome" || kind === "settings") && (
+                        <McpApprovals
+                          projectId={null}
+                          // 현황에서 연 승인 창이 있으면 기다린다 — 한 번에 하나다.
+                          yieldTo={OVERVIEW_APPROVALS}
+                        />
+                      )}
+                      {kind === "file" && (
+                        <FileWindow
+                          native={fileNative}
+                          log={log}
+                          closeWindow={native.closeWindow}
+                          guardClose={native.guardClose}
+                          onDockApi={onDockApi}
+                        />
+                      )}
+                    </PartBoundary>
                     <KeymapErrorBar />
                   </div>
                 </KeymapProvider>

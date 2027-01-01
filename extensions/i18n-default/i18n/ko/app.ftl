@@ -676,3 +676,5 @@ part-maximize = 크게 보기
 part-clear-search = 검색어 지우기
 part-show-password = 비밀번호 보기
 part-hide-password = 비밀번호 숨기기
+part-draw-failed = 화면을 표시하지 못했습니다
+part-draw-again = 다시 시도

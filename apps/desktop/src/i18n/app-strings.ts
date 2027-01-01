@@ -22,6 +22,8 @@ export function appStrings(t: Translate) {
       clearSearch: t("part-clear-search"),
       showPassword: t("part-show-password"),
       hidePassword: t("part-hide-password"),
+      drawFailed: t("part-draw-failed"),
+      drawAgain: t("part-draw-again"),
     },
     actions: {
       find: t("action-find"),

@@ -209,6 +209,7 @@ import { windowTerminals } from "../terminal/terminal-tabs";
 import { TerminalFeature, TerminalToolWindow } from "../terminal/terminal-tool-window";
 import { CheckoutTrust, TrustProvider } from "../trust/trust";
 import { FOCUS_RING_INSET } from "../ui/focus-ring";
+import { PartBoundary } from "../ui/part-boundary";
 import { Tooltip } from "../ui/tooltip";
 import { type BundleChange, BundleChangeBanner, usePinnedWindowProject } from "./bundle-change";
 import { SLOT_COMPONENT } from "./dock-groups";
@@ -311,7 +312,9 @@ export function ToolWindow(props: IDockviewPanelProps) {
     >
       <ToolWindowHeader id={props.api.id} api={props.containerApi} />
       <div className="min-h-0 flex-1">
-        <Content {...props} />
+        <PartBoundary>
+          <Content {...props} />
+        </PartBoundary>
       </div>
     </div>
   );
@@ -377,13 +380,21 @@ function SlotTab() {
   return <span data-slot-tab hidden />;
 }
 
+function EditorTabPanel(props: IDockviewPanelProps) {
+  return (
+    <PartBoundary>
+      <EditorPanel {...props} />
+    </PartBoundary>
+  );
+}
+
 // 저장본의 contentComponent 가 이 키를 가리킨다. 에디터 탭은 저장본에서 빠진다(project-layout.ts 머리 주석).
 const COMPONENTS: Record<
   PanelComponent | typeof EDITOR_PANEL | typeof SLOT_COMPONENT,
   (props: IDockviewPanelProps) => ReactNode
 > = {
   toolWindow: ToolWindow,
-  [EDITOR_PANEL]: EditorPanel,
+  [EDITOR_PANEL]: EditorTabPanel,
   [SLOT_COMPONENT]: SlotPanel,
 };
 

@@ -692,3 +692,5 @@ part-maximize = Maximize
 part-clear-search = Clear Search
 part-show-password = Show Password
 part-hide-password = Hide Password
+part-draw-failed = Could not show this part of the window
+part-draw-again = Retry
