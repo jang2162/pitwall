@@ -7154,7 +7154,7 @@ SOFTWARE.
 
 ### MIT License (MIT)
 
-Used by: zbus 5.19.2, zbus 6.10.0, zbus_macros 5.19.2, zbus_macros 6.10.0, zbus_names 4.3.5, zbus_utils 6.2.1, zvariant 5.15.2, zvariant_derive 5.15.1
+Used by: zbus 5.19.3, zbus 6.12.0, zbus_macros 5.19.3, zbus_macros 6.12.0, zbus_names 4.3.5, zbus_utils 6.3.0, zvariant 5.15.2, zvariant_derive 5.15.1
 
 ```text
 Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
@@ -7282,7 +7282,7 @@ DEALINGS IN THE SOFTWARE.
 
 ### MIT License (MIT)
 
-Used by: zocket 0.2.2, zocket 0.3.0
+Used by: zocket 0.3.0
 
 ```text
 Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
