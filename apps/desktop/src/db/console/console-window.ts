@@ -34,6 +34,8 @@ export interface ConsoleHandle {
   explain(): void;
   /** 세션이 있고 도는 실행이 없다. */
   canRun(): boolean;
+  /** 실행 계획은 연결한 뒤에만 본다. */
+  canExplain(): boolean;
   /** 도는 실행이 있다. */
   canCancel(): boolean;
   /** 탭이 닫혔다 — 글을 마저 쓰고 세션을 닫는다. */

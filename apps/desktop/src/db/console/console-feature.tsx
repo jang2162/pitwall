@@ -97,7 +97,7 @@ export function consoleActions(deps: {
       id: "db.console.explain",
       label: T.explain,
       keywords: ["Explain Plan", "Query Plan"],
-      enabled: () => target()?.canRun() === true,
+      enabled: () => target()?.canExplain() === true,
       run: () => target()?.explain(),
     },
   ];

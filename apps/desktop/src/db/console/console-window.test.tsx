@@ -85,6 +85,9 @@ const host = vi.hoisted(() => ({
   resumeGate: null as Promise<void> | null,
   /** `3101` 의 `data.connectionId`(Host 가 비밀을 요구한 연결). */
   secretFor: "dev",
+  /** 연결 설정의 프로덕션 표지와, 연결한 뒤 Host 가 답하는 표지. */
+  listedProduction: false,
+  openedProduction: false,
 }));
 
 /** 손으로 푸는 약속(느린 Host). */
@@ -232,7 +235,12 @@ vi.mock("../../tauri-transport", async () => {
               connections: [
                 {
                   id: "dev",
-                  config: { name: "dev db", driver: "postgres", color: "db.tag.green" },
+                  config: {
+                    name: "dev db",
+                    driver: "postgres",
+                    color: "db.tag.green",
+                    production: host.listedProduction,
+                  },
                   layers: [],
                   readOnly: false,
                   state: { kind: "ready" },
@@ -275,7 +283,7 @@ vi.mock("../../tauri-transport", async () => {
                 session: session(),
                 name: "dev db",
                 readOnly: false,
-                production: false,
+                production: host.openedProduction,
                 driver: {
                   id: "postgres",
                   dialect: "postgres",
@@ -442,6 +450,8 @@ beforeEach(() => {
   host.openGate = null;
   host.resumeGate = null;
   host.secretFor = "dev";
+  host.listedProduction = false;
+  host.openedProduction = false;
   host.unattended = [];
   host.closeWork = [];
   glide.rows = [];
@@ -584,6 +594,75 @@ it("runs every selected statement and shows one result tab each", async () => {
   await click(tabs[2]!);
   const shown = document.querySelectorAll<HTMLElement>("[data-testid=db-console-result-tab]");
   expect(shown[2]!.closest("[role=tab]")!.getAttribute("aria-selected")).toBe("true");
+});
+
+it("connects and then runs when Run is pressed before connecting", async () => {
+  await mount();
+  await openConsole();
+  expect(button("db-console-run").disabled).toBe(false);
+  // 잇따라 눌러도 연결도 실행도 한 번이다.
+  await act(async () => {
+    button("db-console-run").click();
+    button("db-console-run").click();
+  });
+  await settle();
+  expect(callsOf("db.session.open")).toHaveLength(1);
+  expect(callsOf("db.query.execute").map((c) => c.params.statements)).toEqual([[0]]);
+});
+
+it("connects and runs with ⌘↩ as the button does", async () => {
+  await mount();
+  await openConsole();
+  await press(runKey);
+  expect(callsOf("db.session.open")).toHaveLength(1);
+  expect(callsOf("db.query.execute")).toHaveLength(1);
+});
+
+it("still asks before a risky statement when Run also connects", async () => {
+  host.consoleText = "DELETE FROM t";
+  host.grade = () => "unboundedWrite";
+  await mount();
+  await openConsole();
+  await click(button("db-console-run"));
+  expect(q("[data-testid=db-risk-confirm]")).not.toBeNull();
+  expect(callsOf("db.query.execute")).toEqual([]);
+  await click(q("[data-testid=db-risk-confirm] [data-action=cancel]")!);
+  expect(callsOf("db.query.execute")).toEqual([]);
+});
+
+it("asks to connect to a production connection first: neither Run nor ⌘↩ connects to it", async () => {
+  host.listedProduction = true;
+  host.openedProduction = true;
+  await mount();
+  await openConsole();
+  expect(button("db-console-run").disabled).toBe(true);
+  expect(button("db-console-run").title).toBe("프로덕션 연결은 ‘연결’을 먼저 누르세요");
+  await press(runKey);
+  expect(callsOf("db.session.open")).toEqual([]);
+  await connect();
+  expect(button("db-console-run").disabled).toBe(false);
+});
+
+it("runs nothing when the connection turns out to be production only after it opened", async () => {
+  host.openedProduction = true;
+  await mount();
+  await openConsole();
+  await click(button("db-console-run"));
+  expect(callsOf("db.session.open")).toHaveLength(1);
+  expect(callsOf("db.query.execute")).toEqual([]);
+  expect(document.body.textContent).toContain("프로덕션 연결이라 실행하지 않았습니다");
+  // 토스트는 모듈 전역이라 다음 시험에 남는다.
+  await clearToasts();
+});
+
+it("runs nothing when the password is not given", async () => {
+  await mount();
+  await openConsole();
+  host.openNeedsSecret = true;
+  await click(button("db-console-run"));
+  await click(q<HTMLElement>("[data-testid=db-access-prompt] [data-action=cancel]")!);
+  expect(callsOf("db.query.execute")).toEqual([]);
+  expect(button("db-console-run").disabled).toBe(false);
 });
 
 // 결과 칸은 flex 열 용기여야 한다 — 그 안의 결과 화면(ResultView 뿌리 `flex-1`)이 칸을 채운다. 아니면 결과 화면이 내용 높이로 줄어

@@ -247,6 +247,7 @@ function ConsoleBody({
     T,
     S,
     color: undefined as string | null | undefined,
+    connectsToRun: false,
     resolveAccess: (_error: unknown, _connectionId: string) => Promise.resolve(false),
   });
   latest.current = { ...latest.current, client, projectId, onSpec, risk, dialogs, params, T, S };
@@ -405,10 +406,29 @@ function ConsoleBody({
     return { sql, statements };
   }, [store]);
 
+  // 연결하기 전에 눌러도 되는 연결. 프로덕션은 사람이 [연결] 로 먼저 붙는다 — 무엇에 붙는지 보고 나서 실행하게. 설정을 아직 읽지 못했으면
+  // 프로덕션인지 모르므로 막는다.
+  const connectsToRun =
+    entry?.config != null && entry.config.production !== true && entry.config.driver !== "redis";
+  latest.current.connectsToRun = connectsToRun;
+
   const runNow = useCallback(
     async (all: boolean) => {
+      if (!store.getState().opened) {
+        if (!latest.current.connectsToRun) return;
+        await store.connect();
+        const now = store.getState().opened;
+        // 연결하지 못했으면 그 까닭은 연결이 보였다.
+        if (!now) return;
+        // 그사이 설정이 바뀌어 프로덕션이 됐다.
+        if (now.production) {
+          notify({ level: "warning", title: T.bar.runProductionStopped });
+          return;
+        }
+        if (now.driver.capabilities.sql === false) return;
+      }
       const view = viewRef.current;
-      if (!view || !store.getState().opened) return;
+      if (!view) return;
       if (all) return store.run(view.state.doc.toString(), undefined);
       const chosen = await scope().catch((e: unknown) => {
         notify({ level: "error", title: T.title, body: String(e) });
@@ -445,6 +465,11 @@ function ConsoleBody({
         cancel: () => void store.cancel(),
         explain: () => void explainNow(),
         canRun: () => {
+          const s = store.getState();
+          if (s.run?.running || s.busy) return false;
+          return s.opened !== undefined || (s.resumed && latest.current.connectsToRun);
+        },
+        canExplain: () => {
           const s = store.getState();
           return s.opened !== undefined && !s.run?.running && !s.busy;
         },
@@ -572,8 +597,14 @@ function ConsoleBody({
         <span className="mx-1 h-4 border-l border-ui-border" aria-hidden />
         <Button
           data-testid="db-console-run"
-          title={T.bar.runHint}
-          disabled={!opened || disconnected || running || state.busy || !sqlCapable}
+          title={
+            !opened && entry?.config?.production === true ? T.bar.runProduction : T.bar.runHint
+          }
+          disabled={
+            (opened ? disconnected || !sqlCapable : !connectsToRun || !state.resumed) ||
+            running ||
+            state.busy
+          }
           onClick={() => void runNow(false)}
         >
           <Play size={11} aria-hidden />

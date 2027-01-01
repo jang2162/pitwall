@@ -23,6 +23,8 @@ export function dbConsoleStrings(t: Translate) {
       disconnect: t("db-console-disconnect"),
       run: t("db-console-run"),
       runHint: t("db-console-run-hint"),
+      runProduction: t("db-console-run-production"),
+      runProductionStopped: t("db-console-run-production-stopped"),
       cancel: t("db-console-cancel"),
       cancelHint: t("db-console-cancel-hint"),
       explain: t("db-console-explain"),
