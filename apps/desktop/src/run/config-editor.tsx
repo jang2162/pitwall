@@ -204,17 +204,14 @@ export function RunConfigEditor({
     }
   };
 
-  // 앱이 이름을 준 칸. 나머지는 파일의 키 그대로 보인다.
+  // 공통 칸과 종류마다의 칸(`T.fields`). 이름이 없는 칸은 파일의 키 그대로 보인다.
   const labels: Readonly<Record<string, string>> = {
     id: T.id,
     name: T.name,
     cwd: T.cwd,
-    program: T.program,
-    args: T.args,
     readyPort: T.portNumber,
     readyLog: T.readyPattern,
-    host: R.ssh.host,
-    script: R.ssh.script,
+    ...T.fields,
   };
   const label = (key: string) => labels[key] ?? key;
   const problem = (key: string) =>
@@ -247,7 +244,7 @@ export function RunConfigEditor({
           {field.nullable && <option value="" />}
           {field.values.map((v) => (
             <option key={v} value={v}>
-              {v}
+              {T.choices[`${field.key}.${v}`] ?? v}
             </option>
           ))}
         </NativeSelect>

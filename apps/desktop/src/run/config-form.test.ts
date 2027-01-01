@@ -259,6 +259,22 @@ describe("the run config form", () => {
     expect(kinds.filter((type) => !/[가-힣]/.test(kindHint(type)))).toEqual([]);
   });
 
+  // 이름이 없는 칸과 값은 파일의 키(`tasks`, `per_file`)가 그대로 나온다.
+  it("names every field and choice of every kind in both languages", () => {
+    const kinds = runFormSchema(params).kinds;
+    for (const language of ["ko", "en"] as const) {
+      const { fields, choices } = runStrings(bundledTranslator(language)).editor;
+      const named = (key: string) => fields[key] !== undefined && fields[key] !== key;
+      const unnamed = kinds.flatMap((k) =>
+        k.fields.flatMap((f) => [
+          ...(named(f.key) ? [] : [`${k.type}.${f.key}`]),
+          ...f.values.filter((v) => !choices[`${f.key}.${v}`]).map((v) => `${f.key}.${v}`),
+        ]),
+      );
+      expect(unnamed).toEqual([]);
+    }
+  });
+
   it("sends nothing an ssh command cannot have when a configuration becomes one", () => {
     const schema = runFormSchema(params);
     const kept = {

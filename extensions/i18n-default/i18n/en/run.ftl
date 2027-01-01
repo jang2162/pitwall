@@ -444,6 +444,22 @@ run-history-clear-body = The records and saved logs of finished runs will be gon
 run-history-clear-confirm = Delete
 run-editor-program = Program
 run-editor-args = Arguments
+run-editor-command = Command
+run-editor-configs = Configurations to run
+run-editor-connection = Database connection
+run-editor-file = File
+run-editor-files = SQL files
+run-editor-mode = Order
+run-editor-mode-sequence = One after another
+run-editor-mode-parallel = All at once
+run-editor-module = Module
+run-editor-package = Package
+run-editor-services = Services
+run-editor-tasks = Tasks
+run-editor-transaction = Transaction
+run-editor-transaction-all = One for all files
+run-editor-transaction-per-file = One for each file
+run-editor-transaction-none = None
 # $type: the kind of the configuration
 run-editor-kind-hint = { $type ->
     [shell] Runs a command line in the login shell. Pipes and variable expansion work.

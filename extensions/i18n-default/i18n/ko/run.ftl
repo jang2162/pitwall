@@ -437,6 +437,22 @@ run-history-clear-body = 끝난 실행의 기록과 저장된 로그가 사라�
 run-history-clear-confirm = 삭제
 run-editor-program = 프로그램
 run-editor-args = 인수
+run-editor-command = 명령
+run-editor-configs = 실행할 구성
+run-editor-connection = DB 연결
+run-editor-file = 파일
+run-editor-files = SQL 파일
+run-editor-mode = 실행 순서
+run-editor-mode-sequence = 차례로 실행
+run-editor-mode-parallel = 동시에 실행
+run-editor-module = 모듈
+run-editor-package = 패키지
+run-editor-services = 서비스
+run-editor-tasks = 태스크
+run-editor-transaction = 트랜잭션
+run-editor-transaction-all = 모든 파일을 하나로
+run-editor-transaction-per-file = 파일마다 하나씩
+run-editor-transaction-none = 사용 안 함
 run-editor-kind-hint = { $type ->
     [shell] 로그인 셸에서 명령 한 줄을 실행합니다. 파이프와 변수 확장을 사용할 수 있습니다.
     [command] 셸을 거치지 않고 프로그램을 실행합니다. 파이프나 변수 확장이 필요하면 shell을 선택하세요.
