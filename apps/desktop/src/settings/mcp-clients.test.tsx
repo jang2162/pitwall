@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 설정 > MCP 의 「자동 등록」(19-v1-plan V1-23): 감지한 클라이언트마다 항목 상태를 보이고, 등록 · 해제 · 바꾸기는 `mcp.clients.plan` 의
+// 설정 > 연결 의 「자동 등록」(19-v1-plan V1-23): 감지한 클라이언트마다 항목 상태를 보이고, 등록 · 해제 · 바꾸기는 `mcp.clients.plan` 의
 // 변경(diff · CLI 명령줄)을 보인 뒤 사람이 「승인하고 쓰기」 를 누를 때만 그 `digest` 로 `mcp.clients.apply` 를 부른다. 다른 항목은
 // 「바꾸는 변경 보기」 뒤에만 `replace` 계획을 세운다. 가짜 Host 는 판정을 흉내 내지 않는다 — 돌려줄 값을 시험이 정한다(파일 ·
 // CLI 쪽은 crates/pw-mcp-clients 의 시험).

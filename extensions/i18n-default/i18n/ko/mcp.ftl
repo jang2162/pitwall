@@ -152,7 +152,6 @@ mcp-approval-notify-agent = 에이전트
 
 ## 설정 > MCP (16-m5-plan M5-15)
 
-mcp-settings-title = MCP
 mcp-settings-loading = 불러오는 중…
 # $error: Host 의 오류 글
 mcp-settings-failed = MCP 설정을 불러오지 못했습니다: { $error }
@@ -172,7 +171,7 @@ mcp-settings-retention-unit = 일
 # $max: 상한 일수, $days: 기본 일수
 mcp-settings-retention-hint = 0 ~ { $max }일 · 0은 삭제하지 않음 · 기본 { $days }일
 mcp-settings-apply = 적용
-mcp-settings-reset = 기본값으로 복원
+mcp-settings-reset = 기본값으로
 mcp-settings-groups = 툴 그룹
 mcp-settings-group-default = 프리셋에 따름
 mcp-settings-group-on = 켜기
@@ -199,6 +198,7 @@ mcp-settings-rule-glob = 패턴 { $key }
 mcp-settings-rule-group = 그룹 { $key }
 mcp-settings-rule-shared = 공유 프로젝트 설정에서 끔
 mcp-settings-project = 프로젝트별 설정 보기
+mcp-settings-connect-project = 프로젝트에 등록
 mcp-settings-project-none = 없음
 mcp-settings-project-files = 프로젝트 설정 파일
 mcp-settings-file-shared = .pitwall/project.toml(공유, 권한을 줄이는 값만 적용)

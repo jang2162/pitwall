@@ -131,7 +131,6 @@ search-symbol-kind-impl = impl
 
 ## Settings window: Appearance, and "External Tools > Open Pitwall from Orca" (docs/design/04-features.md F8-6). The keys are mapped in apps/desktop/src/settings/strings.ts.
 
-settings-appearance = Appearance
 settings-theme = Theme
 settings-size = Interface size
 settings-size-note = Size of the side buttons, tab strip, top bar and status bar
@@ -497,9 +496,47 @@ rpc-error-message-too-large = This request or its answer ({ $size }) is over the
 notification-dropped-too-large = A notification from the other machine was too large and was left out
 
 ## Settings window — table-based screen (V1-21)
-settings-keys-tabs = Settings scope
-settings-keys-tab-global = Global
-settings-keys-tab-project = Project
+## The menu of the settings window. `settings-find-*` is never shown: the search also finds a group by these words.
+settings-group-app = App
+settings-group-work = Work
+settings-group-agents = Agents
+settings-group-device = Device
+settings-group-project = Project
+settings-pane-look = Appearance
+settings-pane-editor = Editor and terminal
+settings-pane-update = Updates
+settings-pane-git = Git
+settings-pane-run = Run
+settings-pane-db = Database
+settings-pane-tools = Language tools
+settings-pane-agent-tools = Permissions and tools
+settings-pane-agent-connect = Connection
+settings-pane-sync = Settings sync
+settings-pane-cli = Command line and Orca
+settings-pane-project = Project settings
+settings-agent-connect-title = Agent connection
+settings-servers-title = Language servers and debuggers
+settings-diagnostics-title = Diagnostics
+settings-nav = Settings menu
+settings-version = Current version
+settings-check-updates = Check for Updates
+settings-checking-updates = Checking…
+settings-check-updates-failed = Could not check for updates: { $error }
+settings-open-settings-file = Open Settings File
+settings-project-of = Project settings: { $name }
+settings-find-look = theme dark light mode density
+settings-find-editor = editor terminal
+settings-find-update = update version preview
+settings-find-git = git
+settings-find-run = run history
+settings-find-db = database sql
+settings-find-tools = language server formatter debugger lsp dap
+settings-find-agent-tools = mcp agent permission
+settings-find-agent-connect = mcp agent
+settings-find-sync = sync backup
+settings-find-cli = cli shell command
+settings-find-project = project
+
 settings-keys-search = Search settings
 settings-keys-other = Other settings
 settings-keys-loading = Reading settings…

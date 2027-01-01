@@ -132,7 +132,6 @@ search-symbol-kind-impl = 구현
 
 ## 설정 창의 외관과 「외부 도구 > Orca 에서 Pitwall 열기」(docs/design/04-features.md F8-6). 키는 apps/desktop/src/settings/strings.ts 가 잇는다.
 
-settings-appearance = 외관
 settings-theme = 테마
 settings-size = 화면 크기
 settings-size-note = 양옆 버튼, 탭 줄, 상단 막대, 상태바의 크기입니다
@@ -205,7 +204,7 @@ settings-db-unit-rows = 행
 settings-db-unit-bytes = 바이트
 settings-db-unit-seconds = 초
 settings-db-apply = 적용
-settings-db-reset = 기본값으로 복원
+settings-db-reset = 기본값으로
 settings-db-default = 기본 { $value }
 settings-db-range = 범위 { $min } ~ { $max }{ $unit }
 settings-db-now = 현재 { $value }
@@ -493,10 +492,47 @@ rpc-error-message-too-large = 요청이나 응답의 크기({ $size })가 원격
 # 원격 머신의 Host 알림 하나가 다른 머신과의 링크 한도를 넘어 빠졌다(19-v1-plan V1-17)
 notification-dropped-too-large = 다른 머신에서 온 알림이 너무 커서 표시하지 못했습니다
 
-## 설정 창 — 표 기반 화면(V1-21)
-settings-keys-tabs = 설정 범위
-settings-keys-tab-global = 전역
-settings-keys-tab-project = 프로젝트
+## 설정 창의 왼쪽 메뉴. `settings-find-*` 는 화면에 보이지 않는 이름이다 — 검색이 이 말로도 그 묶음을 찾는다.
+settings-group-app = 앱
+settings-group-work = 작업
+settings-group-agents = 에이전트
+settings-group-device = 기기
+settings-group-project = 프로젝트
+settings-pane-look = 외관과 언어
+settings-pane-editor = 에디터와 터미널
+settings-pane-update = 업데이트
+settings-pane-git = Git
+settings-pane-run = 실행
+settings-pane-db = DB
+settings-pane-tools = 언어 서버와 포매터
+settings-pane-agent-tools = 권한과 툴
+settings-pane-agent-connect = 연결
+settings-pane-sync = 설정 동기화
+settings-pane-cli = 명령줄과 Orca
+settings-pane-project = 프로젝트별 설정
+settings-agent-connect-title = 에이전트 연결
+settings-servers-title = 언어 서버와 디버거
+settings-diagnostics-title = 진단 정보
+settings-nav = 설정 메뉴
+settings-version = 현재 버전
+settings-check-updates = 업데이트 확인
+settings-checking-updates = 확인하는 중…
+settings-check-updates-failed = 업데이트를 확인하지 못했습니다: { $error }
+settings-open-settings-file = 설정 파일 열기
+settings-project-of = 프로젝트별 설정: { $name }
+settings-find-look = theme dark light mode density 다크 라이트 모드
+settings-find-editor = editor terminal 폰트
+settings-find-update = update version preview 새 버전
+settings-find-git = git 깃
+settings-find-run = run history 기록
+settings-find-db = database sql 데이터베이스
+settings-find-tools = language server formatter debugger lsp dap 디버거
+settings-find-agent-tools = mcp agent permission 승인
+settings-find-agent-connect = mcp agent
+settings-find-sync = sync backup 백업
+settings-find-cli = cli shell command 셸 명령
+settings-find-project = project
+
 settings-keys-search = 설정 검색
 settings-keys-other = 기타 설정
 settings-keys-loading = 설정을 불러오는 중…
@@ -525,7 +561,7 @@ settings-keys-layer-global = 전역
 settings-keys-layer-shared-tag = 공유
 settings-keys-layer-personal-tag = 개인
 settings-keys-personal-only = 개인 파일에만 저장 가능
-settings-keys-reset = 기본값으로 복원
+settings-keys-reset = 기본값으로
 # 공유 탭에서 개인 레이어가 그 키를 이긴다(V1 실기 2회차 F-6). $file 은 개인 파일의 이름(project.local.toml).
 settings-keys-overridden = 개인 파일({ $file })의 값이 우선 적용됩니다. 여기서 변경한 값은 개인 값을 삭제해야 적용됩니다.
 settings-keys-overridden-clear = 개인 값 삭제

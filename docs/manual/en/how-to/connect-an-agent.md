@@ -4,7 +4,7 @@ Let a coding agent use Pitwall's tools over MCP (Model Context Protocol). This p
 
 ## Register Pitwall from the settings window
 
-1. Open **Settings…** and select **MCP**.
+1. Open **Settings…** and select **Connection** under **Agents**.
 2. Find your agent under **Register automatically** and select **Register…**.
 3. Read the change that Pitwall shows, then select **Approve and write**.
 
@@ -59,7 +59,7 @@ The preset decides which tools the agent sees at all:
 | `standard` (default) | Read and write tools |
 | `full` | Every tool, including runs and database writes |
 
-You can also turn single tools and groups on or off in **Settings…** under **MCP**.
+You can also turn single tools and groups on or off in **Settings…** under **Permissions and tools**.
 
 > [!WARNING]
 > Databases marked as production are blocked for agents by default. Set `mcp.policy.production = "ask"` only if you want to answer each call.
@@ -71,7 +71,7 @@ Agents can send commands only to the remote hosts that you open to them. They se
 1. Save the host in your `settings.toml`. See [Send a command to a remote host](../configuration.md#send-a-command-to-a-remote-host).
 2. Open a new tab, select **Remote Hosts**, and select **Command access…** on the host.
 3. Turn on **Allow commands from agents** and choose the approval.
-4. If your preset hides `ssh_host_list` and `ssh_run`, turn them on in **Settings…** under **MCP**.
+4. If your preset hides `ssh_host_list` and `ssh_run`, turn them on in **Settings…** under **Permissions and tools**.
 
 | Approval | Saved command that you have seen | New command |
 | --- | --- | --- |

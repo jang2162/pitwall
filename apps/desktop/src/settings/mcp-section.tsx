@@ -47,7 +47,7 @@ import {
   TextInput,
 } from "@develma/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { type McpStrings, useMcpStrings } from "../mcp/strings";
 import { useHost, useRpcQuery } from "../rpc/host";
@@ -205,9 +205,15 @@ function OpenFile({ path, native }: { path: string; native: SettingsNative }) {
   );
 }
 
-export function McpSection({ native }: { native: SettingsNative }) {
-  const S = useMcpStrings().settings;
-  const [projectId, setProjectId] = useState("");
+interface McpPartProps {
+  native: SettingsNative;
+  title: string;
+  /** 고른 프로젝트(빈 글이면 안 골랐다). 두 절이 함께 본다 — 창이 쥔다. */
+  projectId: string;
+  onProject(id: string): void;
+}
+
+function useMcpView(projectId: string) {
   // 전역 값과 고른 프로젝트의 값을 따로 읽는다 — 프로젝트를 바꾸는 사이에도 전역 칸은 그대로 남는다(다시 그려지지 않는다).
   // 프로젝트가 없으면 두 쿼리는 같은 키라 한 번만 부른다.
   const settings = useRpcQuery("mcp.settings.get", { projectId: null }, { retry: false });
@@ -216,49 +222,65 @@ export function McpSection({ native }: { native: SettingsNative }) {
     { projectId: projectId || null },
     { retry: false },
   );
-  const tools = useRpcQuery("mcp.tools.list", {}, { retry: false });
   const view = settings.data && {
     ...settings.data,
     project:
       projectId && ofProject.data?.project?.projectId === projectId ? ofProject.data.project : null,
   };
-  const failure = settings.error ?? ofProject.error ?? tools.error;
+  return { view, failure: settings.error ?? ofProject.error };
+}
+
+/** 읽는 중 · 읽지 못한 까닭 · 파일의 경고. 보일 것이 없으면 그리지 않는다. */
+function McpState({
+  view,
+  failure,
+  warnings = [],
+}: {
+  view: McpSettingsView | undefined;
+  failure: unknown;
+  warnings?: McpSettingsView["warnings"];
+}) {
+  const S = useMcpStrings().settings;
+  if (view && !failure && warnings.length === 0) return null;
   return (
-    <Section id="settings-mcp" title={S.title}>
-      {(!view || failure || view.warnings.length > 0) && (
-        <Block>
-          {!view && !failure && <span className={NOTE}>{S.loading}</span>}
-          {failure && (
-            <span role="alert" className={ALERT}>
-              {S.failed(failure instanceof Error ? failure.message : String(failure))}
-            </span>
-          )}
-          {view?.warnings.map((w) => (
-            <span key={w} data-warning="" className={WARNING}>
-              {S.warning(w)}
-            </span>
-          ))}
-        </Block>
-      )}
+    <Block>
+      {!view && !failure && <span className={NOTE}>{S.loading}</span>}
+      {failure ? (
+        <span role="alert" className={ALERT}>
+          {S.failed(failure instanceof Error ? failure.message : String(failure))}
+        </span>
+      ) : null}
+      {warnings.map((w) => (
+        <span key={w} data-warning="" className={WARNING}>
+          {S.warning(w)}
+        </span>
+      ))}
+    </Block>
+  );
+}
+
+/** 「권한과 툴」: 무엇을 열어 두고 무엇을 묻지 않는가. `children` 은 툴 목록 앞에 잇는 설정 키의 줄이다. */
+export function McpToolsSection({
+  native,
+  title,
+  projectId,
+  onProject,
+  children,
+}: McpPartProps & { children?: ReactNode }) {
+  const { view, failure } = useMcpView(projectId);
+  const tools = useRpcQuery("mcp.tools.list", {}, { retry: false });
+  return (
+    <Section id="settings-mcp" title={title}>
+      <McpState view={view} failure={failure ?? tools.error} warnings={view?.warnings} />
       {view && (
         <>
-          {native.openFile && (
-            <Block>
-              <div className="flex flex-wrap items-center gap-2">
-                <OpenFile path={view.file} native={native} />
-              </div>
-            </Block>
-          )}
           <PresetRow view={view} />
           <AutoApproveRow view={view} />
           <RetentionRow view={view} />
-          {view.http && <HttpRow http={view.http} native={native} />}
-          <ProjectPicker
-            projectId={projectId}
-            onChange={setProjectId}
-            view={view}
-            native={native}
-          />
+          {children}
+          <ProjectPicker projectId={projectId} onChange={onProject}>
+            <ProjectOverrides projectId={projectId} view={view} native={native} />
+          </ProjectPicker>
           <GroupsRow view={view} />
         </>
       )}
@@ -268,7 +290,19 @@ export function McpSection({ native }: { native: SettingsNative }) {
         ) : (
           <ToolList global={tools.data} project={undefined} />
         ))}
+    </Section>
+  );
+}
+
+/** 「에이전트 연결」: 에이전트에 Pitwall 을 등록하는 길과, 주소로 붙는 에이전트가 쓰는 HTTP. */
+export function McpConnectSection({ native, title, projectId, onProject }: McpPartProps) {
+  const { view, failure } = useMcpView(projectId);
+  return (
+    <Section id="settings-mcp-connect" title={title}>
+      <McpState view={view} failure={failure} />
+      <ProjectPicker connect projectId={projectId} onChange={onProject} />
       <ClientRegistration projectId={projectId} />
+      {view?.http && <HttpRow http={view.http} native={native} />}
       <Registration native={native} />
     </Section>
   );
@@ -297,7 +331,7 @@ function PresetRow({ view }: { view: McpSettingsView }) {
   const S = useMcpStrings().settings;
   const { save, error, busy } = useSetting();
   return (
-    <div data-setting="preset">
+    <div data-setting="preset" data-find="mcp.preset">
       <SettingsRow
         label={S.preset}
         description={<OverrideNote view={view} settingKey="preset" />}
@@ -374,7 +408,7 @@ function RetentionRow({ view }: { view: McpSettingsView }) {
     setText(String(view.retentionDays));
   }
   return (
-    <div ref={rowRef} data-setting="retentionDays">
+    <div ref={rowRef} data-setting="retentionDays" data-find="mcp.audit.retention_days">
       <SettingsRow
         label={S.retention}
         description={S.retentionHint(view.maxRetentionDays, view.defaultRetentionDays)}
@@ -457,7 +491,7 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
     return view.token;
   };
   return (
-    <div data-setting="http" className={DIVIDED}>
+    <div data-setting="http" data-find-rows="" className={DIVIDED}>
       <div data-http-enabled="">
         <SettingsRow label={H.title} description={H.intro}>
           <Switch
@@ -612,23 +646,24 @@ function HttpRow({ http, native }: { http: McpHttpStatus; native: SettingsNative
   );
 }
 
+/** `connect` 면 에이전트를 등록할 프로젝트, 아니면 설정을 견줄 프로젝트를 고른다. */
 function ProjectPicker({
+  connect = false,
   projectId,
   onChange,
-  view,
-  native,
+  children,
 }: {
+  connect?: boolean;
   projectId: string;
   onChange(id: string): void;
-  view: McpSettingsView;
-  native: SettingsNative;
+  /** 고른 프로젝트에 대해 그 줄에 이어 보일 것. */
+  children?: ReactNode;
 }) {
   const S = useMcpStrings().settings;
   const projects = useRpcQuery("project.list", null);
-  const project = view.project;
   return (
-    <div data-setting="project">
-      <SettingsRow label={S.project}>
+    <div data-setting={connect ? "connectProject" : "project"}>
+      <SettingsRow label={connect ? S.connectProject : S.project}>
         <NativeSelect
           size="sm"
           value={projectId}
@@ -643,42 +678,58 @@ function ProjectPicker({
           ))}
         </NativeSelect>
       </SettingsRow>
-      {project && project.projectId === projectId && (
-        <div data-project-overrides="" className="flex flex-col gap-1 px-3 pb-2">
-          <span data-project-note="" className={NOTE}>
-            {S.projectNote}
-          </span>
-          <span className={NOTE}>{S.projectFiles}</span>
-          {project.files.map((f) => (
-            <div key={f.path} data-file={f.kind} className="flex items-center gap-2">
-              <span>{S.file[f.kind]}</span>
-              {f.exists ? (
-                <OpenFile path={f.path} native={native} />
-              ) : (
-                <span className={NOTE}>{S.fileMissing}</span>
-              )}
-            </div>
-          ))}
-          <span className={NOTE}>{S.projectOverrides}</span>
-          {project.overrides.length === 0 ? (
-            <span className={NOTE}>{S.projectNoOverrides}</span>
+      {children}
+    </div>
+  );
+}
+
+/** 고른 프로젝트의 설정 파일과 그 파일이 덮은 값(읽기만). */
+function ProjectOverrides({
+  projectId,
+  view,
+  native,
+}: {
+  projectId: string;
+  view: McpSettingsView;
+  native: SettingsNative;
+}) {
+  const S = useMcpStrings().settings;
+  const project = view.project;
+  if (!project || project.projectId !== projectId) return null;
+  return (
+    <div data-project-overrides="" className="flex flex-col gap-1 px-3 pb-2">
+      <span data-project-note="" className={NOTE}>
+        {S.projectNote}
+      </span>
+      <span className={NOTE}>{S.projectFiles}</span>
+      {project.files.map((f) => (
+        <div key={f.path} data-file={f.kind} className="flex items-center gap-2">
+          <span>{S.file[f.kind]}</span>
+          {f.exists ? (
+            <OpenFile path={f.path} native={native} />
           ) : (
-            <ul className="font-mono text-ui-sm">
-              {project.overrides.map((o) => (
-                <li key={`${o.file}:${o.key}`} data-override-key={o.key}>
-                  {o.key} = {JSON.stringify(o.value)}{" "}
-                  <span className={NOTE}>{S.overrideFrom(S.file[o.file])}</span>
-                </li>
-              ))}
-            </ul>
+            <span className={NOTE}>{S.fileMissing}</span>
           )}
-          {project.warnings.map((w) => (
-            <span key={w} data-warning="" className={WARNING}>
-              {S.warning(w)}
-            </span>
-          ))}
         </div>
+      ))}
+      <span className={NOTE}>{S.projectOverrides}</span>
+      {project.overrides.length === 0 ? (
+        <span className={NOTE}>{S.projectNoOverrides}</span>
+      ) : (
+        <ul className="font-mono text-ui-sm">
+          {project.overrides.map((o) => (
+            <li key={`${o.file}:${o.key}`} data-override-key={o.key}>
+              {o.key} = {JSON.stringify(o.value)}{" "}
+              <span className={NOTE}>{S.overrideFrom(S.file[o.file])}</span>
+            </li>
+          ))}
+        </ul>
       )}
+      {project.warnings.map((w) => (
+        <span key={w} data-warning="" className={WARNING}>
+          {S.warning(w)}
+        </span>
+      ))}
     </div>
   );
 }

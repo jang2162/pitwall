@@ -16,7 +16,7 @@ import {
   ERROR_CODE,
   RpcCallError,
 } from "@pitwall/rpc-client";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { useHost, useRpcQuery } from "../rpc/host";
 import { ALERT, ApplyButton, Block, NOTE, rowError, Section, useRowFocus } from "./parts";
@@ -80,7 +80,8 @@ export function bytesText(value: unknown): string | undefined {
   return undefined;
 }
 
-export function DbSection() {
+/** `children` 은 상자의 끝에 잇는 설정 키의 줄이다. */
+export function DbSection({ children }: { children?: ReactNode }) {
   const T = useSettingsStrings().db;
   const query = useRpcQuery("db.settings.get", null, { retry: false });
   const [latest, setLatest] = useState<DbSettingsView>();
@@ -102,6 +103,7 @@ export function DbSection() {
       {view?.items.map((item) => (
         <SettingRow key={item.key} item={item} onSaved={setLatest} />
       ))}
+      {children}
     </Section>
   );
 }
@@ -148,7 +150,7 @@ function SettingRow({
       : undefined;
   const readable = item.unit === "bytes" ? bytesText(item.value) : undefined;
   return (
-    <div ref={rowRef} data-setting={item.key}>
+    <div ref={rowRef} data-setting={item.key} data-find={item.fileKey}>
       <SettingsRow
         label={T.labels[item.key as DbSettingKey]}
         description={[T.defaultIs(shown(item.default)), range, readable && T.now(readable)]

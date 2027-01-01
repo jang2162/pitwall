@@ -220,38 +220,19 @@ export function KeyTable({
   values,
   target,
   projectId,
-  query,
 }: {
   keys: readonly SettingKeyInfo[];
   values: ConfigValues;
   target: ConfigScope;
   projectId: string | null;
-  query: string;
 }) {
-  const S = useSettingsStrings().keys;
   const { locales } = useI18n();
   const ko = (locales[0] ?? "en").startsWith("ko");
-  const q = query.trim().toLowerCase();
-  const shown = keys.filter((def) => {
-    if (!q) return true;
-    const named = S.named[def.key];
-    const text = [
-      def.key,
-      ko ? def.description.ko : def.description.en,
-      ...(named ? [named.hint, ...Object.values(named.values)] : []),
-    ];
-    return text.join(" ").toLowerCase().includes(q);
-  });
-  if (shown.length === 0)
-    return (
-      <Block>
-        <span className={NOTE}>{S.none}</span>
-      </Block>
-    );
   return (
-    <div data-key-table="" className={DIVIDED}>
-      {shown.map((def) => (
-        <div key={def.key} className={DIVIDED}>
+    <div data-key-table="" data-find-rows="" className={DIVIDED}>
+      {keys.map((def) => (
+        // 줄에는 그 이름의 키(`lsp.rust.enabled`)가 보인다. 표의 키로도 찾게 한다.
+        <div key={def.key} data-find={def.key} className={DIVIDED}>
           {rowsFor(def, values, target).map((row) => (
             <KeyRow
               key={`${row.key}:${target}:${projectId ?? ""}`}

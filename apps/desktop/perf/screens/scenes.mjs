@@ -38,11 +38,10 @@ const action = (id, wait) => async (page) => {
   await wait?.(page);
 };
 
-const scrollTo = (text) => async (page) => {
-  const heading = page.getByRole("heading", { name: text, exact: true });
-  await heading.waitFor();
-  await settle(page, 400);
-  await heading.evaluate((el) => el.scrollIntoView({ block: "start" }));
+/** 설정 창의 묶음 하나. `text` 는 그 묶음이 다 읽힌 뒤에 보이는 글이다. */
+const pane = (id, text) => async (page) => {
+  await page.locator(`[data-settings-nav="${id}"]`).click();
+  await page.locator(`[data-settings-pane="${id}"]`).getByText(text).first().waitFor();
 };
 
 const readme = (page) => page.getByRole("treeitem", { name: /README\.md/ });
@@ -148,28 +147,28 @@ export const SCENES = {
   },
   "project-empty-editor": { kind: "project", open: project },
   "project-main": { kind: "project", open: withFile() },
-  "settings-global": {
-    kind: "settings",
-    open: (p) => p.getByText("rust-analyzer").first().waitFor(),
-  },
-  "settings-global-mcp": { kind: "settings", open: scrollTo("MCP") },
-  "settings-global-tools": { kind: "settings", open: scrollTo("도구") },
-  "settings-global-other": { kind: "settings", open: scrollTo("기타 설정") },
+  "settings-global": { kind: "settings", open: pane("look", "테마") },
+  "settings-global-mcp": { kind: "settings", open: pane("agentTools", "code_search") },
+  "settings-global-connect": { kind: "settings", open: pane("agentConnect", "자동 등록") },
+  "settings-global-tools": { kind: "settings", open: pane("tools", "rust-analyzer") },
+  "settings-global-editor": { kind: "settings", open: pane("editor", "editor.font_size") },
+  "settings-global-update": { kind: "settings", open: pane("update", "update.channel") },
   "settings-search": {
     kind: "settings",
     open: async (p) => {
-      await p.getByText("rust-analyzer").first().waitFor();
-      await p.getByRole("searchbox").first().fill("font");
+      await p.getByText("rust-analyzer").first().waitFor({ state: "attached" });
+      await p.getByRole("searchbox").first().fill("동기화");
+      await p.getByRole("heading", { name: "설정 동기화" }).waitFor();
     },
   },
   "settings-project": {
     kind: "settings",
-    open: (p) => p.getByRole("tab", { name: "프로젝트" }).click(),
+    open: pane("project", "설정을 변경할 프로젝트를 선택하세요"),
   },
   "settings-project-picked": {
     kind: "settings",
     open: async (p) => {
-      await p.getByRole("tab", { name: "프로젝트" }).click();
+      await p.locator("[data-settings-nav=project]").click();
       await p.getByRole("option", { name: "billing-api" }).waitFor({ state: "attached" });
       await p.getByRole("combobox", { name: "프로젝트" }).selectOption("p1");
       await p.getByText("files.exclude").waitFor();

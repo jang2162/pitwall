@@ -4,7 +4,9 @@ Where Pitwall keeps its settings, and what the common keys do. This page is for 
 
 ## Change a setting
 
-Open **Settings…** in the **Pitwall** menu. The settings window lists every key with its description and the file that sets it. You can also edit the files yourself.
+Open **Settings…** in the **Pitwall** menu. Choose a group in the menu on the left, or type what you look for in the search field above it. The search covers every group and also finds a key by its name, such as `editor.font_size`.
+
+To change a value for one project only, choose the project under **Project settings**. You can also edit the files yourself. **Open Settings File** at the bottom left opens your `settings.toml`.
 
 ## Files
 
@@ -38,7 +40,7 @@ channel = "preview"
 | `ui.language` | text | `"system"` | UI language: `system`, `ko`, `en` or another language tag |
 | `ui.density` | choice | `"default"` | Size of the side buttons, tab strip, top bar and status bar: `default` or `compact` (small). Not synced between machines |
 | `update.channel` | choice | `"stable"` | Update channel: `stable` or `preview` (test versions) |
-| `update.check_on_startup` | boolean | `true` | Checks for a new version on GitHub when the app starts. The menu item works even when this is off |
+| `update.check_on_startup` | boolean | `true` | Checks for a new version on GitHub when the app starts. Checking from the menu or the settings window works even when this is off |
 | `diagnostics.crash_reports` | boolean | `false` | Consent to send crash reports. Pitwall does not send anything yet |
 | `git.path` | text | none | The `git` executable. Without it, `git` on the login shell `PATH` |
 | `terminal.shell` | list | none | The shell command of a terminal. Without it, `$SHELL -l` |

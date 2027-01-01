@@ -169,7 +169,6 @@ export function mcpStrings(t: Translate) {
     },
     /** 설정 > MCP(M5-15, settings/mcp-section.tsx). */
     settings: {
-      title: t("mcp-settings-title"),
       loading: t("mcp-settings-loading"),
       failed: (error: string) => t("mcp-settings-failed", { error }),
       openFile: t("mcp-settings-open-file"),
@@ -216,6 +215,7 @@ export function mcpStrings(t: Translate) {
         shared: t("mcp-settings-rule-shared"),
       },
       project: t("mcp-settings-project"),
+      connectProject: t("mcp-settings-connect-project"),
       projectNone: t("mcp-settings-project-none"),
       projectFiles: t("mcp-settings-project-files"),
       file: {

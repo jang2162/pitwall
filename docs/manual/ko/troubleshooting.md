@@ -10,7 +10,7 @@
 
 **원인:** 프리셋, 그룹, 툴 설정 가운데 하나가 그 툴을 껐습니다.
 
-**해결:** `pitwall tool list` 로 노출된 툴을 보세요. 그다음 **설정…** 의 **MCP** 에서 프리셋이나 툴을 바꾸세요.
+**해결:** `pitwall tool list` 로 노출된 툴을 보세요. 그다음 **설정…** 의 **권한과 툴** 에서 프리셋이나 툴을 바꾸세요.
 
 ### "needs the Pitwall app" 또는 "need approval in the Pitwall app"
 

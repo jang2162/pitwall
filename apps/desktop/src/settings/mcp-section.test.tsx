@@ -249,7 +249,8 @@ afterEach(async () => {
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
 const section = () => document.querySelector('section[aria-labelledby="settings-mcp"]')!;
-const part = (name: string) => section().querySelector<HTMLElement>(`[data-setting="${name}"]`)!;
+/** 「권한과 툴」 · 「연결」 두 절의 줄. */
+const part = (name: string) => document.querySelector<HTMLElement>(`[data-setting="${name}"]`)!;
 const row = (name: string) =>
   section().querySelector(`[data-tool="${name}"]`)?.closest<HTMLElement>("[role=row]") ?? null;
 const differs = (name: string) =>
@@ -403,9 +404,6 @@ it("shows each tool's verdict in a chosen project beside the global switch, whic
   expect(native.opened).toEqual(["/work/alpha/.pitwall/project.toml"]);
   // 없는 파일은 열 단추가 없다.
   expect(overrides.querySelector('[data-file="local"] button')).toBeNull();
-  // 전역 파일도 Host 가 준 경로로 연다.
-  await click([...section().querySelectorAll("button")].find((b) => b.textContent === S.openFile)!);
-  expect(native.opened[1]).toBe("/home/me/.config/pitwall/settings.toml");
   // 프로젝트를 고르는 것은 아무것도 쓰지 않는다(위의 토글 하나뿐).
   expect(sets()).toHaveLength(1);
   // 없음으로 돌리면 프로젝트 줄이 사라진다.

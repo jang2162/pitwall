@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-// 설정 창의 표 기반 화면(19-v1-plan V1-21): 전역 · 프로젝트 탭, 검색, 키마다 레이어 표시와 「기본값으로」, 프로젝트 탭의 공유 · 개인
-// 레이어 고르기. 가짜 Host 는 `config.keys` · `config.values` · `config.set` 을 받아 부른 것을 적는다 — 판정(표 · 연결)은 Host 의
+// 설정 창(19-v1-plan V1-21): 왼쪽 메뉴와 검색, 키마다 레이어 표시와 「기본값으로」, 프로젝트별 설정의 공유 · 개인 레이어 고르기. 가짜 Host 는 `config.keys` · `config.values` · `config.set` 을 받아 부른 것을 적는다 — 판정(표 · 연결)은 Host 의
 // 일이라 crates/pw-core/src/config/{set,values}_tests.rs 가 본다. 여기서는 화면이 그 키 하나 · 고른 레이어로 부르는지를 본다.
 
 import type {
@@ -22,6 +21,8 @@ import { ThemeStoreProvider } from "../theme/theme-switcher";
 import { parseTheme } from "../theme/tokens";
 import { act, endTest, it } from "../test-support/ended-test";
 import { LONG_VALUE } from "./key-table";
+import type { SettingsNative } from "./native";
+import type { PaneId } from "./panes";
 import { settingsStrings } from "./strings";
 
 declare global {
@@ -130,7 +131,8 @@ vi.mock("../tauri-transport", async () => {
   };
 });
 
-const T = settingsStrings(bundledTranslator("ko")).keys;
+const ALL = settingsStrings(bundledTranslator("ko"));
+const T = ALL.keys;
 
 function key(
   name: string,
@@ -240,16 +242,25 @@ let root: Root | undefined;
 let opened: unknown[] = [];
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 20)));
-const table = (which: "global" | "project") =>
-  document.querySelector<HTMLElement>(`[data-settings-keys="${which}"]`);
-const tab = (id: "global" | "project") =>
-  document.querySelector<HTMLElement>(`[role=tab][data-key="${id}"]`);
+const project = () => document.querySelector<HTMLElement>("[data-settings-keys=project]");
+const pane = (id: PaneId) => document.querySelector<HTMLElement>(`[data-settings-pane="${id}"]`)!;
+const nav = (id: PaneId) => document.querySelector<HTMLElement>(`[data-settings-nav="${id}"]`);
+/** 화면에 보이는가 — 고르지 않은 묶음과 검색에 맞지 않는 줄은 그려져 있어도 보이지 않는다. */
+const visible = (el: Element | null) =>
+  el !== null && el.closest("[hidden], [data-missed]") === null;
+const visiblePanes = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-settings-pane]")]
+    .filter(visible)
+    .map((p) => p.dataset.settingsPane);
 /** 「기본값으로」. 이 자리에 적힌 값일 때만 있다. */
 const reset = (of: HTMLElement) => of.querySelector<HTMLElement>(`button[aria-label="${T.reset}"]`);
 const row = (k: string) => document.querySelector<HTMLElement>(`[data-setting-key='${k}']`);
+/** 「프로젝트별 설정」 의 줄. 같은 키가 전역 묶음에도 그려져 있다. */
+const own = (k: string) =>
+  project()?.querySelector<HTMLElement>(`[data-setting-key='${k}']`) ?? null;
 const sets = () => host.calls.filter((c) => c.method === "config.set").map((c) => c.params);
 
-async function mount() {
+async function mount(more: Partial<SettingsNative> = {}) {
   opened = [];
   const element = document.createElement("div");
   document.body.append(element);
@@ -274,6 +285,7 @@ async function mount() {
             openSettingsFile: async (target) => {
               opened.push(target);
             },
+            ...more,
           }}
         />
       </ThemeStoreProvider>,
@@ -282,7 +294,7 @@ async function mount() {
   await vi.waitFor(() => expect(row("editor.font_size")).toBeTruthy());
   // UI 언어(ko)는 `i18n.get` 응답이 따로 들여온다 — 표가 먼저 그려지면 그 사이는 기본 언어(en)다. 시험이 그 사이에 글을 읽지 않게
   // 언어가 바뀐 것까지 기다린다(Windows CI 가 en 을 읽었다, run 47308333863).
-  await vi.waitFor(() => expect(tab("global")?.textContent).toBe(T.tab.global));
+  await vi.waitFor(() => expect(nav("look")?.textContent).toBe(ALL.panes.look));
 }
 
 function setValue(input: HTMLInputElement | HTMLSelectElement, value: string) {
@@ -308,14 +320,23 @@ async function click(el: HTMLElement) {
   await settle();
 }
 
-async function openProjectTab() {
-  await click(tab("project")!);
-  const select = table("project")!.querySelector("select")!;
+async function find(text: string) {
+  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+  await act(async () => {
+    setValue(search, text);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+}
+
+async function openProject() {
+  await click(nav("project")!);
+  const select = project()!.querySelector("select")!;
   await act(async () => {
     setValue(select, "p1");
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await vi.waitFor(() => expect(row("lsp.rust.enabled")).toBeTruthy());
+  await vi.waitFor(() => expect(own("lsp.rust.enabled")).toBeTruthy());
 }
 
 it("writes only the editor key that changed, to the global settings", async () => {
@@ -342,10 +363,16 @@ it("writes only the editor key that changed, to the global settings", async () =
 it("leaves the keys of the feature sections to those sections", async () => {
   await mount();
   await vi.waitFor(() =>
-    expect(table("global")?.textContent).toContain(T.writesTo("/cfg/settings.toml")),
+    expect(document.querySelector("[data-settings-file] button")?.getAttribute("title")).toBe(
+      "/cfg/settings.toml",
+    ),
   );
   expect(row("db.grid_max_rows")).toBeNull();
-  expect(table("global")!.querySelector("[data-setting-key^='run.history']")).toBeNull();
+  // 기록의 두 설정은 「실행」 에 한 번씩만 있다.
+  for (const k of ["run.history.enabled", "run.history.logs"]) {
+    expect(document.querySelectorAll(`[data-setting-key="${k}"]`)).toHaveLength(1);
+    expect(pane("run").contains(row(k))).toBe(true);
+  }
 });
 
 it("changes the interface size at once and remembers it for the next window", async () => {
@@ -406,67 +433,163 @@ it("says why the run history could not be turned off, and stays on", async () =>
   expect(toggle().checked).toBe(true);
 });
 
-// V1 실기 2회차 O-9: 전역 탭에 다녀오면 고른 프로젝트가 풀렸다.
-it("keeps the picked project and layer across a trip to the global tab", async () => {
+// V1 실기 2회차 O-9: 다른 묶음에 다녀오면 고른 프로젝트가 풀렸다.
+it("keeps the picked project and layer across a trip to another group", async () => {
   await mount();
-  await openProjectTab();
-  await click(table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!);
-  await click(tab("global")!);
-  expect(table("project")).toBeNull();
-  await click(tab("project")!);
-  expect(table("project")!.querySelector("select")!.value).toBe("p1");
-  await vi.waitFor(() => expect(row("lsp.rust.enabled")).toBeTruthy());
-  expect(
-    table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!.checked,
-  ).toBe(true);
+  await openProject();
+  await click(project()!.querySelector<HTMLInputElement>('input[value="personal"]')!);
+  await click(nav("look")!);
+  expect(project()).toBeNull();
+  await click(nav("project")!);
+  expect(project()!.querySelector("select")!.value).toBe("p1");
+  await vi.waitFor(() => expect(own("lsp.rust.enabled")).toBeTruthy());
+  expect(project()!.querySelector<HTMLInputElement>('input[value="personal"]')!.checked).toBe(true);
 });
 
-// V1 실기 2회차 O-9: 검색은 「그 밖의 설정」 표만 거르는데 그 표가 기능별 절 아래라 맞는 줄이 안 보였다.
-it("puts the searched table above the feature sections while searching", async () => {
+it("shows one group of the menu at a time, and where each setting went", async () => {
   await mount();
-  const main = document.querySelector("main")!;
-  const other = () => [...main.querySelectorAll("h2")].find((h) => h.textContent === T.other)!;
-  const before = (a: Node, b: Node) =>
-    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-  const firstSection = () => main.querySelector("h2")!;
-  expect(firstSection()).not.toBe(other());
-  // 검색을 시작 · 끝내도 기능별 절은 다시 마운트되지 않는다 — 같은 DOM 노드가 남는다(리뷰 R-7).
-  const sectionsNode = main.querySelector("[data-settings-part=sections]")!;
-  const sectionTitle = firstSection();
-  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
+  expect(visiblePanes()).toEqual(["look"]);
+  expect(nav("look")!.getAttribute("aria-current")).not.toBeNull();
+  // 어느 묶음에도 없는 키(더 새 Host 의 것)는 첫 묶음의 「기타 설정」 에 남는다.
+  expect(visible(row("sample.api_token"))).toBe(true);
+  for (const [id, key] of [
+    ["editor", "editor.font_size"],
+    ["editor", "open_with.default"],
+    ["run", "run.history.enabled"],
+  ] as const) {
+    await click(nav(id)!);
+    expect(visiblePanes()).toEqual([id]);
+    expect(visible(row(key)), key).toBe(true);
+  }
+  expect(visible(row("sample.api_token"))).toBe(false);
+});
+
+it("keeps what was typed but not saved when the person looks at another group or searches", async () => {
+  await mount();
+  await click(nav("editor")!);
+  const input = () => row("editor.font_family")!.querySelector("input")!;
   await act(async () => {
-    setValue(search, "font");
-    search.dispatchEvent(new Event("input", { bubbles: true }));
+    setValue(input(), "Iosevka");
+    input().dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await settle();
-  expect(firstSection()).toBe(other());
-  // 표가 기능별 절의 첫 제목보다 앞에 있다.
-  expect(before(table("global")!, [...main.querySelectorAll("h2")][1]!)).toBe(true);
-  expect(sectionTitle.isConnected).toBe(true);
-  expect(main.querySelector("[data-settings-part=sections]")).toBe(sectionsNode);
-  await act(async () => {
-    setValue(search, "");
-    search.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await settle();
-  expect(firstSection()).toBe(sectionTitle);
+  await click(nav("git")!);
+  await find("테마");
+  await find("");
+  await click(nav("editor")!);
+  expect(input().value).toBe("Iosevka");
+  expect(sets()).toEqual([]);
+});
+
+it("finds settings in every group, by what the screen says and by the key", async () => {
+  await mount();
+  const S = ALL.panes;
+  for (const [text, panes] of [
+    [ALL.appearance.theme, ["look"]],
+    ["dark", ["look"]],
+    [S.sync, ["sync"]],
+    ["동기화", ["sync"]],
+    ["mcp", ["agentTools", "agentConnect"]],
+    ["font_family", ["editor"]],
+    ["run.history.logs", ["run"]],
+  ] as const) {
+    await find(text);
+    expect(visiblePanes(), text).toEqual(panes);
+  }
+  await find("font_family");
+  expect(visible(row("editor.font_family"))).toBe(true);
+  expect(visible(row("editor.font_size"))).toBe(false);
+  // 묶음의 이름은 그 말만 맡는다. 나머지 말은 줄에 있어야 한다.
+  await find("실행 로그");
+  expect(visible(row("run.history.logs"))).toBe(true);
+  expect(visible(row("run.history.enabled"))).toBe(false);
+  // 검색하는 동안에는 메뉴의 어느 것도 고른 것이 아니고, 누르면 검색을 끝내고 그리로 간다.
+  expect(document.querySelector("[data-settings-nav][aria-current]")).toBeNull();
+  await click(nav("git")!);
+  expect(document.querySelector<HTMLInputElement>('input[type="search"]')!.value).toBe("");
+  expect(visiblePanes()).toEqual(["git"]);
+});
+
+it("says when nothing matches", async () => {
+  await mount();
+  const none = () => [...document.querySelectorAll("p")].find((p) => p.textContent === T.none);
+  expect(none()).toBeUndefined();
+  await find("없는 설정");
+  expect(none()).toBeDefined();
+  expect(visiblePanes()).toEqual([]);
+  await find("테마");
+  expect(none()).toBeUndefined();
+});
+
+it("names the project in the results, apart from the same key of the global settings", async () => {
+  await mount();
+  await find("open_with");
+  expect(visiblePanes()).toEqual(["editor"]);
+  await find("");
+  await openProject();
+  await find("open_with");
+  expect(visiblePanes()).toEqual(["editor", "project"]);
+  expect(pane("project").querySelector("h2")!.textContent).toBe("프로젝트별 설정: alpha");
+  await vi.waitFor(() => expect(visible(own("open_with.default"))).toBe(true));
+  expect(visible(own("lsp.rust.enabled"))).toBe(false);
 });
 
 it("searches the keys by name and description", async () => {
   await mount();
-  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
-  await act(async () => {
-    setValue(search, "font_family");
-    search.dispatchEvent(new Event("input", { bubbles: true }));
+  await find("open_with.default 설명");
+  expect(visible(row("open_with.default"))).toBe(true);
+  expect(visible(row("editor.font_family"))).toBe(false);
+});
+
+it("shows the version of the app with the updates", async () => {
+  await mount();
+  await click(nav("update")!);
+  await vi.waitFor(() =>
+    expect(pane("update").querySelector("[data-app-version]")?.textContent).toBe("0"),
+  );
+  // 네이티브가 확인할 수 없는 곳(브라우저)에는 버튼이 없다.
+  expect(document.querySelector("[data-check-updates]")).toBeNull();
+});
+
+it("checks for updates once at a time, whoever started the check", async () => {
+  let end: () => void = () => {};
+  const check = vi.fn(() => new Promise<void>((done) => (end = done)));
+  let heard: (checking: boolean) => void = () => {};
+  const stop = vi.fn();
+  await mount({
+    checkForUpdates: check,
+    onUpdateChecking: (listener) => {
+      heard = listener;
+      return stop;
+    },
   });
-  expect(row("editor.font_family")).toBeTruthy();
-  expect(row("editor.font_size")).toBeNull();
-  await act(async () => {
-    setValue(search, "open_with.default 설명");
-    search.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(row("open_with.default")).toBeTruthy();
-  expect(row("editor.font_family")).toBeNull();
+  await click(nav("update")!);
+  const button = () => document.querySelector<HTMLButtonElement>("[data-check-updates]")!;
+  expect(button().textContent).toBe("업데이트 확인");
+  await click(button());
+  expect(button().disabled).toBe(true);
+  expect(button().textContent).toBe("확인하는 중…");
+  await click(button());
+  expect(check).toHaveBeenCalledTimes(1);
+  await act(async () => end());
+  await settle();
+  expect(button().disabled).toBe(false);
+  // 메뉴로 시작한 확인.
+  await act(async () => heard(true));
+  expect(button().disabled).toBe(true);
+  await act(async () => heard(false));
+  expect(button().disabled).toBe(false);
+  expect(check).toHaveBeenCalledTimes(1);
+});
+
+it("says why the check could not start, and lets the person try again", async () => {
+  await mount({ checkForUpdates: async () => Promise.reject(new Error("not allowed")) });
+  await click(nav("update")!);
+  const button = () => document.querySelector<HTMLButtonElement>("[data-check-updates]")!;
+  await click(button());
+  expect(pane("update").querySelector("[role=alert]")!.textContent).toBe(
+    "업데이트를 확인하지 못했습니다: not allowed",
+  );
+  expect(button().disabled).toBe(false);
 });
 
 it("names the update channels in the app's language and keeps the stored values", async () => {
@@ -498,13 +621,9 @@ it("names the update channels in the app's language and keeps the stored values"
   expect(sets()).toEqual([
     { scope: "global", projectId: null, key: "update.channel", value: "stable" },
   ]);
-  const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
-  await act(async () => {
-    setValue(search, "시험");
-    search.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  expect(row("update.channel")).toBeTruthy();
-  expect(row("editor.font_size")).toBeNull();
+  await find("시험");
+  expect(visible(row("update.channel"))).toBe(true);
+  expect(visible(row("editor.font_size"))).toBe(false);
   const en = settingsStrings(bundledTranslator("en")).keys.named["update.channel"]!;
   expect(en.values).toEqual({ stable: "Stable", preview: "Preview" });
   expect(en.hint).toContain("keeps this version until a higher stable version is released");
@@ -527,24 +646,22 @@ it("does not show a secret value", async () => {
 
 it("writes to the personal layer when it is picked", async () => {
   await mount();
-  await openProjectTab();
-  const enabled = row("lsp.rust.enabled")!;
+  await openProject();
+  const enabled = own("lsp.rust.enabled")!;
   expect(enabled.querySelector("[data-layer]")!.textContent).toBe(T.layer.shared);
-  expect(row("open_with.default")!.querySelector("[data-layer]")!.textContent).toBe(T.layer.global);
+  expect(own("open_with.default")!.querySelector("[data-layer]")!.textContent).toBe(T.layer.global);
   // 전역에만 놓이는 키는 프로젝트 탭에 없다.
-  expect(row("editor.font_size")).toBeNull();
-  expect(table("project")!.textContent).toContain(T.writesTo("/work/alpha/.pitwall/project.toml"));
+  expect(own("editor.font_size")).toBeNull();
+  expect(project()!.textContent).toContain(T.writesTo("/work/alpha/.pitwall/project.toml"));
   await click(enabled.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
   expect(sets()).toEqual([
     { scope: "shared", projectId: "p1", key: "lsp.rust.enabled", value: false },
   ]);
 
-  await click(table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!);
-  expect(table("project")!.textContent).toContain(
-    T.writesTo("/work/alpha/.pitwall/project.local.toml"),
-  );
-  expect(table("project")!.textContent).toContain(T.fileMissing);
-  await click(row("lsp.rust.enabled")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+  await click(project()!.querySelector<HTMLInputElement>('input[value="personal"]')!);
+  expect(project()!.textContent).toContain(T.writesTo("/work/alpha/.pitwall/project.local.toml"));
+  expect(project()!.textContent).toContain(T.fileMissing);
+  await click(own("lsp.rust.enabled")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
   expect(sets()[1]).toEqual({
     scope: "personal",
     projectId: "p1",
@@ -562,8 +679,8 @@ it("shows in the shared tab that the personal file wins a key, writes the shared
     { layer: "personal", entries: [entry("lsp.rust.enabled", false, "personal")] },
   ];
   await mount();
-  await openProjectTab();
-  const enabled = row("lsp.rust.enabled")!;
+  await openProject();
+  const enabled = own("lsp.rust.enabled")!;
   // 공유 파일의 값(켬)과 그 레이어 — 「기본값으로」 는 공유 파일의 그 키를 지운다.
   expect(enabled.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
   expect(enabled.querySelector("[data-layer]")!.textContent).toBe(T.layer.shared);
@@ -576,7 +693,7 @@ it("shows in the shared tab that the personal file wins a key, writes the shared
   expect(sets()).toEqual([
     { scope: "shared", projectId: "p1", key: "lsp.rust.enabled", value: false },
   ]);
-  await click(row("lsp.rust.enabled")!.querySelector<HTMLElement>("[data-clear-winner]")!);
+  await click(own("lsp.rust.enabled")!.querySelector<HTMLElement>("[data-clear-winner]")!);
   expect(sets()[1]).toEqual({
     scope: "personal",
     projectId: "p1",
@@ -585,10 +702,10 @@ it("shows in the shared tab that the personal file wins a key, writes the shared
   });
 
   // 개인 탭에서는 개인이 맨 위라 안내가 없다.
-  await click(table("project")!.querySelector<HTMLInputElement>('input[value="personal"]')!);
-  expect(row("lsp.rust.enabled")!.querySelector("[data-overridden]")).toBeNull();
+  await click(project()!.querySelector<HTMLInputElement>('input[value="personal"]')!);
+  expect(own("lsp.rust.enabled")!.querySelector("[data-overridden]")).toBeNull();
   expect(
-    row("lsp.rust.enabled")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked,
+    own("lsp.rust.enabled")!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked,
   ).toBe(false);
 });
 
@@ -602,8 +719,8 @@ it("draws neither the winning secret value nor the shared value under it", async
     { layer: "personal", entries: [secret as ConfigValues["entries"][number]] },
   ];
   await mount();
-  await openProjectTab();
-  const r = row("other.token")!;
+  await openProject();
+  const r = own("other.token")!;
   expect(r.querySelector("[data-overridden=personal]")).toBeTruthy();
   expect(r.textContent).not.toContain("winning-secret");
   expect(r.textContent).not.toContain("shared-plain");
@@ -626,8 +743,8 @@ it("words the personal-wins note in both languages", async () => {
 
 it("writes a new name under a star key", async () => {
   await mount();
-  await openProjectTab();
-  const add = document.querySelector<HTMLElement>("[data-setting-new='lsp.*.enabled']")!;
+  await openProject();
+  const add = project()!.querySelector<HTMLElement>("[data-setting-new='lsp.*.enabled']")!;
   const name = add.querySelector<HTMLInputElement>("input")!;
   await act(async () => {
     setValue(name, "my.server");
@@ -641,9 +758,7 @@ it("writes a new name under a star key", async () => {
 
 it("opens the file the host named", async () => {
   await mount();
-  await click(
-    [...table("global")!.querySelectorAll("button")].find((b) => b.textContent === T.openFile)!,
-  );
+  await click(document.querySelector<HTMLElement>("[data-settings-file] button")!);
   // 경로가 아니라 자리를 보낸다 — 열 파일은 Host 가 정한다.
   expect(opened).toEqual([{ scope: "global", projectId: null }]);
 });
@@ -678,11 +793,11 @@ it("shows why the host refused", async () => {
 it("does not offer a linked shared file", async () => {
   host.values.p1!.targets[1] = { scope: "shared", path: null, exists: false, link: true };
   await mount();
-  await openProjectTab();
-  const target = table("project")!.querySelector<HTMLElement>('[data-target="shared"]')!;
+  await openProject();
+  const target = project()!.querySelector<HTMLElement>('[data-target="shared"]')!;
   expect(target.textContent).toBe(T.link);
   expect(target.querySelector("button")).toBeNull();
-  expect(table("project")!.textContent).not.toContain("/work/alpha/.pitwall/project.toml");
+  expect(project()!.textContent).not.toContain("/work/alpha/.pitwall/project.toml");
 });
 
 /** 비밀 판정 셋은 각각 따로 잡힌다(겹친 가드가 서로를 가리지 않게 — V1-21 리뷰 R-a). */

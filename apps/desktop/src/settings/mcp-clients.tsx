@@ -1,4 +1,4 @@
-// 설정 > MCP 의 「자동 등록」(05-mcp.md 「클라이언트 자동 등록」 · F10-5, 19-v1-plan V1-23): 에이전트 클라이언트(Claude Code · Codex ·
+// 설정 > 연결 의 「자동 등록」(05-mcp.md 「클라이언트 자동 등록」 · F10-5, 19-v1-plan V1-23): 에이전트 클라이언트(Claude Code · Codex ·
 // Cursor)마다 전역 · 고른 프로젝트의 `pitwall` 항목을 보이고, 등록 · 해제 · 바꾸기를 「계획 → 승인 → 해시」 로 한다.
 //
 // - 판정은 Host 가 한다(`crates/pw-mcp-clients`): 설치 여부 · 항목 상태 · 쓰는 길(공식 CLI 또는 파일)은 `mcp.clients.detect`, 바뀔

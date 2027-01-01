@@ -178,7 +178,6 @@ mcp-approval-notify-agent = An agent
 
 ## Settings > MCP (16-m5-plan M5-15)
 
-mcp-settings-title = MCP
 mcp-settings-loading = Loading…
 # $error: the host's error text
 mcp-settings-failed = Could not load the MCP settings: { $error }
@@ -225,6 +224,7 @@ mcp-settings-rule-glob = Pattern { $key }
 mcp-settings-rule-group = Group { $key }
 mcp-settings-rule-shared = Turned off by the shared project settings
 mcp-settings-project = Show a project's overrides
+mcp-settings-connect-project = Register in a project
 mcp-settings-project-none = None
 mcp-settings-project-files = Project settings files
 mcp-settings-file-shared = .pitwall/project.toml (shared, can only narrow)

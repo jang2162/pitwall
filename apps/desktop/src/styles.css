@@ -149,6 +149,14 @@ body {
   content: "▲" / "";
 }
 
+/* 설정 검색에 맞지 않는 줄(settings/find.ts). 지우지 않고 감춘다 — 저장하지 않은 입력이 남는다. */
+[data-missed] {
+  display: none;
+}
+[data-found-last] {
+  border-bottom-width: 0;
+}
+
 /* 다른 OS 는 기본 장식(네이티브 타이틀바)을 쓰므로 웹뷰 안에 타이틀바를 그리지 않는다. */
 .titlebar {
   display: none;

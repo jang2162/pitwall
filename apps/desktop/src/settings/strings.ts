@@ -11,7 +11,6 @@ import { type Translate, translator } from "../i18n/localization";
 export function settingsStrings(t: Translate) {
   return {
     appearance: {
-      title: t("settings-appearance"),
       theme: t("settings-theme"),
       size: t("settings-size"),
       sizeNote: t("settings-size-note"),
@@ -20,10 +19,55 @@ export function settingsStrings(t: Translate) {
       languageSystem: t("settings-language-system"),
       languageFailed: (error: string) => t("settings-language-failed", { error }),
     },
-    /** 표 기반 화면(V1-21 — settings-window.tsx · key-table.tsx). */
+    /** 왼쪽 메뉴(panes.ts). */
+    nav: t("settings-nav"),
+    groups: {
+      app: t("settings-group-app"),
+      work: t("settings-group-work"),
+      agents: t("settings-group-agents"),
+      device: t("settings-group-device"),
+      project: t("settings-group-project"),
+    },
+    panes: {
+      look: t("settings-pane-look"),
+      editor: t("settings-pane-editor"),
+      update: t("settings-pane-update"),
+      git: t("settings-pane-git"),
+      run: t("settings-pane-run"),
+      db: t("settings-pane-db"),
+      tools: t("settings-pane-tools"),
+      agentTools: t("settings-pane-agent-tools"),
+      agentConnect: t("settings-pane-agent-connect"),
+      sync: t("settings-pane-sync"),
+      cli: t("settings-pane-cli"),
+      project: t("settings-pane-project"),
+    },
+    /** 화면에 보이지 않는, 검색이 찾는 다른 이름. */
+    find: {
+      look: t("settings-find-look"),
+      editor: t("settings-find-editor"),
+      update: t("settings-find-update"),
+      git: t("settings-find-git"),
+      run: t("settings-find-run"),
+      db: t("settings-find-db"),
+      tools: t("settings-find-tools"),
+      agentTools: t("settings-find-agent-tools"),
+      agentConnect: t("settings-find-agent-connect"),
+      sync: t("settings-find-sync"),
+      cli: t("settings-find-cli"),
+      project: t("settings-find-project"),
+    },
+    agentConnectTitle: t("settings-agent-connect-title"),
+    serversTitle: t("settings-servers-title"),
+    diagnosticsTitle: t("settings-diagnostics-title"),
+    version: t("settings-version"),
+    checkUpdates: t("settings-check-updates"),
+    checking: t("settings-checking-updates"),
+    checkFailed: (error: string) => t("settings-check-updates-failed", { error }),
+    openSettingsFile: t("settings-open-settings-file"),
+    projectOf: (name: string) => t("settings-project-of", { name }),
+    /** 키 표(V1-21 — key-table.tsx)와 프로젝트별 설정. */
     keys: {
-      tabs: t("settings-keys-tabs"),
-      tab: { global: t("settings-keys-tab-global"), project: t("settings-keys-tab-project") },
       search: t("settings-keys-search"),
       other: t("settings-keys-other"),
       loading: t("settings-keys-loading"),

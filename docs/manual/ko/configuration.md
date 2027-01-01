@@ -6,7 +6,9 @@ Pitwall 이 설정을 두는 곳과 자주 쓰는 항목을 설명합니다. 기
 
 ## 설정 바꾸기
 
-**Pitwall** 메뉴에서 **설정…** 을 여세요. 설정 창은 항목마다 설명과 그 값을 정한 파일을 보여 줍니다. 파일을 직접 고쳐도 됩니다.
+**Pitwall** 메뉴에서 **설정…** 을 여세요. 왼쪽 메뉴에서 묶음을 고르거나, 위의 검색 칸에 찾는 말을 치세요. 검색은 모든 묶음에서 찾고, `editor.font_size` 같은 항목 이름으로도 찾습니다.
+
+프로젝트 하나에만 쓰는 값은 **프로젝트별 설정** 에서 프로젝트를 골라 바꿉니다. 파일을 직접 고쳐도 됩니다. 왼쪽 아래의 **설정 파일 열기** 가 내 `settings.toml` 을 엽니다.
 
 ## 파일
 
@@ -40,7 +42,7 @@ channel = "preview"
 | `ui.language` | 글 | `"system"` | UI 언어: `system`, `ko`, `en` 또는 다른 언어 태그 |
 | `ui.density` | 선택 | `"default"` | 양옆 버튼, 탭 줄, 상단 막대, 상태바의 크기: `default`(기본) 또는 `compact`(작게). 기기끼리 동기화하지 않습니다 |
 | `update.channel` | 선택 | `"stable"` | 업데이트 채널: `stable`(정식) 또는 `preview`(시험) |
-| `update.check_on_startup` | 참·거짓 | `true` | 앱을 시작할 때 GitHub 에서 새 버전을 확인합니다. 꺼도 메뉴 항목은 동작합니다 |
+| `update.check_on_startup` | 참·거짓 | `true` | 앱을 시작할 때 GitHub 에서 새 버전을 확인합니다. 꺼도 메뉴와 설정 창의 업데이트 확인은 동작합니다 |
 | `diagnostics.crash_reports` | 참·거짓 | `false` | 크래시 리포트 전송 동의입니다. 아직 아무것도 보내지 않습니다 |
 | `git.path` | 글 | 없음 | `git` 실행 파일입니다. 없으면 로그인 셸 `PATH` 의 `git` 을 씁니다 |
 | `terminal.shell` | 목록 | 없음 | 터미널의 셸 명령입니다. 없으면 `$SHELL -l` 을 씁니다 |

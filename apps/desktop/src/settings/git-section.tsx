@@ -4,6 +4,7 @@
 
 import { DescriptionItem, DescriptionList } from "@develma/ui";
 import type { GitExecutable } from "@pitwall/rpc-client";
+import type { ReactNode } from "react";
 
 import { type GitDialogStrings, useGitDialogStrings } from "../git/dialogs/strings";
 import { useRpcQuery } from "../rpc/host";
@@ -29,7 +30,8 @@ export function writesText(info: GitExecutable, T: GitDialogStrings["settings"])
   }
 }
 
-export function GitSection() {
+/** `children` 은 상자의 끝에 잇는 설정 키의 줄이다. */
+export function GitSection({ children }: { children?: ReactNode }) {
   const T = useGitDialogStrings().settings;
   const query = useRpcQuery("git.executable", null, { retry: false });
   const info = query.data;
@@ -78,6 +80,7 @@ export function GitSection() {
           </Button>
         </div>
       </Block>
+      {children}
     </Section>
   );
 }

@@ -8,7 +8,7 @@ Find the message or behaviour you see, then follow the fix. This page is for any
 
 **Cause:** The preset, a group or a single setting turns the tool off.
 
-**Fix:** Run `pitwall tool list` to see the exposed tools. Then change the preset or the tool in **Settings…** under **MCP**.
+**Fix:** Run `pitwall tool list` to see the exposed tools. Then change the preset or the tool in **Settings…** under **Permissions and tools**.
 
 ### "needs the Pitwall app" or "need approval in the Pitwall app"
 

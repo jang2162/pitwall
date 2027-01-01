@@ -61,7 +61,7 @@ function Toggle({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   return (
-    <div data-setting-key={name}>
+    <div data-setting-key={name} data-find={name}>
       <SettingsRow label={label} description={hint} error={rowError(error)}>
         <Switch
           aria-label={label}
