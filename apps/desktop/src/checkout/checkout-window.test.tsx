@@ -434,9 +434,14 @@ vi.mock("../tauri-transport", async () => {
               })),
             });
           case "run.list":
+          case "run.history.list":
             if (params.projectId !== (machine === "local" ? "p1" : "r1"))
               return send({ id: m.id, error: { code: -32001, message: "not this project" } });
-            return reply({ runs: [] });
+            return reply(
+              m.method === "run.list"
+                ? { runs: [] }
+                : { entries: [], more: false, enabled: true, logs: true },
+            );
           case "events.subscribe": {
             const subscriptionId = next++;
             const topics = (params.topics ?? []) as string[];
@@ -1380,6 +1385,8 @@ it("asks that machine for language servers and runs in a remote-only bundle wind
   await settle();
   const runWindow = document.querySelector("[data-tool-window=run]");
   expect(runWindow?.textContent).not.toContain("Host에 연결되지 않았습니다");
+  // 지난 실행도 그 머신의 것을 읽는다.
+  expect(asked("run.history.list")).toContainEqual(expect.objectContaining({ projectId: "r1" }));
   expect(runWindow?.textContent).toContain("실행한 작업이 없습니다");
 
   // 언어 서버: 그 머신 파일을 열면 그 머신의 언어 서버에 열고, 상태 표가 그 머신에 그 문서의 상태를 묻는다.
